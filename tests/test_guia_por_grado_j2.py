@@ -82,3 +82,13 @@ def test_sin_grado_conocido_no_hay_escalera_de_etapa(app_db):
     _estudiante(Sesion, "sg@j2.dev", {}, "pago")
     d = _dashboard(app, "sg@j2.dev")
     assert d["tests_de_su_etapa"] == []
+
+
+def test_s5_20_el_ingles_del_gratis_sale_con_candado(app_db):
+    # S5-20 · antes el paso de inglés nunca tenía candado y la página decía
+    # "Error al cargar el test" al gratis. Con pago, sin candado.
+    app, Sesion = app_db
+    _estudiante(Sesion, "ing@j2.dev", {"life_stage": "high_school", "grade": "11"})
+    assert "ingles" in _dashboard(app, "ing@j2.dev")["funciones_con_candado"]
+    _estudiante(Sesion, "ingp@j2.dev", {"life_stage": "high_school", "grade": "11"}, "pago")
+    assert "ingles" not in _dashboard(app, "ingp@j2.dev")["funciones_con_candado"]

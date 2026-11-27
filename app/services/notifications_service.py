@@ -71,6 +71,11 @@ NOTIFICATION_TYPES = frozenset({
     "carga_externa.lista",
     # E-4 · Sprint 4 · se acerca la fecha límite de una aplicación.
     "aplicacion.fecha_cercana",
+    # G-4 · Sprint 4 · prospecto caliente del bot (`aviso_prospectos`). Se usaba
+    # sin estar aquí y cada aviso dejaba un "unknown type" en el log.
+    "prospecto.caliente",
+    # S5-18 · Sprint 5 · un estudiante pidió consultor (`aviso_solicitudes`).
+    "solicitud.consultor",
 })
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import secrets
 import logging
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -114,6 +114,9 @@ class UserResponse(BaseModel):
     # Auditoría 2026-11-02 (E11-4): si ya vio el recorrido de bienvenida. Antes
     # vivía solo en el navegador y le volvía a salir en cada equipo.
     tour_visto: bool = False
+    # S5-21 · las carreras que Hopper le sugirió en el onboarding · el inicio
+    # las muestra como "Tu primera idea de carreras".
+    carreras_sugeridas: List[str] = []
 
     model_config = {
         "from_attributes": True,
@@ -628,6 +631,8 @@ def _user_response_with_consent(user: User) -> UserResponse:
     from app.services import parental_consent_service
     resp.requires_parental_consent = parental_consent_service.needs_parental_consent(user)
     resp.tour_visto = bool((user.onboarding_answers or {}).get("tour_home_visto"))
+    carreras = (user.onboarding_answers or {}).get("carreras_sugeridas")
+    resp.carreras_sugeridas = [str(c) for c in carreras][:6] if isinstance(carreras, list) else []
     return resp
 
 

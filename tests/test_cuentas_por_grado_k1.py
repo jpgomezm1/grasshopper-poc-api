@@ -57,11 +57,12 @@ def test_sin_aplicar_no_escribe_nada(db):
     assert _por_email(db) == {}
 
 
-def test_crea_doce_y_la_vip_solo_si_se_pide(db):
+def test_crea_trece_y_la_vip_solo_si_se_pide(db):
     # 9 de K-1 + 3 gratis de D-6. La VIP no se crea por defecto (X-5).
-    assert len(script.CUENTAS) == 13
+    # 2026-11-27 · +1: prueba.nuevo.gratis (el camino gratis desde cero).
+    assert len(script.CUENTAS) == 14
     script.sembrar(db, aplicar=True)
-    assert len(_por_email(db)) == 12
+    assert len(_por_email(db)) == 13
     assert "prueba.grado11.vip@grasshopper.dev" not in _por_email(db)
     script.sembrar(db, aplicar=True, incluir_vip=True)
     assert "prueba.grado11.vip@grasshopper.dev" in _por_email(db)
@@ -136,7 +137,7 @@ def test_correrlo_dos_veces_no_duplica_ni_pisa(db):
 
     informe = script.sembrar(db, aplicar=True)
     assert {f["accion"] for f in informe} == {"ya existe (no se toca)"}
-    assert len(_por_email(db)) == 12
+    assert len(_por_email(db)) == 13
     u = _por_email(db)["prueba.grado11@grasshopper.dev"]
     assert u.onboarding_answers["voice_passion"] == "lo que escribió quien probó"
 
@@ -210,7 +211,7 @@ def test_cada_cuenta_nueva_tiene_su_clave_y_sirve_para_entrar(db):
 
     informe = script.sembrar(db, aplicar=True)
     claves = {f["email"]: f["clave"] for f in informe if f.get("clave")}
-    assert len(claves) == 12 and len(set(claves.values())) == 12
+    assert len(claves) == 13 and len(set(claves.values())) == 13
     u = _por_email(db)["prueba.grado11@grasshopper.dev"]
     assert verify_password(claves[u.email], u.hashed_password)
     # Correrlo otra vez no imprime claves: no las cambia.
@@ -231,7 +232,7 @@ def test_desactivar_las_apaga_sin_borrarlas(db):
     script.sembrar(db, aplicar=True)
     script.sembrar(db, aplicar=True, desactivar=True)
     cuentas = _por_email(db)
-    assert len(cuentas) == 12
+    assert len(cuentas) == 13
     assert not any(u.is_active for u in cuentas.values())
 
 

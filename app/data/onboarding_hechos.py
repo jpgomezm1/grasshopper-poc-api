@@ -743,7 +743,14 @@ QUE_AVERIGUAR = {
     "voice_strengths": "en qué siente que es bueno · sirve preguntarle qué le "
                        "dicen los demás que hace bien, cuesta menos responder",
     "voice_concerns": "qué le preocupa o le da miedo de esta decisión",
-    "international_interest": "si se ve estudiando fuera del país o prefiere quedarse",
+    # S5-03 · Sprint 5 (2026-11-26). Con "fuera del país o quedarse" el modelo
+    # rellenaba el "quedarse" con la capital: a Sandra le preguntó *"¿estás
+    # buscando estudiar en Bogotá?"* sin que ella hubiera nombrado ninguna
+    # ciudad. Y como respondió "estoy abierta", quedó guardada como
+    # "en Colombia". No sabemos dónde vive: se pregunta abierto.
+    "international_interest": "si se imagina estudiando en Colombia, en otro país, o "
+                              "le da igual · pregúntalo abierto, sin nombrar ninguna "
+                              "ciudad ni país: no sabes dónde vive",
     "countries": "qué países o ciudades le llaman la atención",
     "passport": "si ya tiene pasaporte vigente o le toca tramitarlo",
     "grade": "en qué grado del colegio está · 9°, 10°, 11° o 12° · se pregunta, "

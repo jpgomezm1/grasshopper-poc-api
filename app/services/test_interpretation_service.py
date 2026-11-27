@@ -629,3 +629,79 @@ def generate(
         pass
 
     return data
+
+
+# ---------------------------------------------------------------------------
+# S5-15 · Sprint 5 · la lectura se genera en segundo plano
+# ---------------------------------------------------------------------------
+#
+# Validación del 26-11: Sandra terminó el iStrong y no vio "ningún resumen de su
+# personalidad". En producción su lectura SÍ se generó, pero 33 s después de
+# guardar el test; las lecturas tardan 27–33 s y Heroku corta toda petición a los
+# 30 s. El navegador recibió el corte y mostró "Todavía no pude preparar la
+# lectura" mientras el servidor terminaba y la guardaba.
+#
+# Ahora se empieza a generar al ENVIAR el test (para cuando carga la página de
+# resultados ya va adelantada) y la pantalla consulta cada pocos segundos. Mismo
+# patrón que el informe en PDF (`report_service.generar_en_segundo_plano`).
+#
+# `_EN_CURSO` evita generar dos veces a la vez (envío + primera consulta), y
+# `_FALLO` evita reintentar en CADA consulta si el modelo está fallando: sin eso,
+# la pantalla que consulta cada 4 s sería un bucle de llamadas pagas. Son de
+# proceso (Heroku corre un dyno); con varios, lo peor es una lectura repetida.
+
+import time as _time
+
+_EN_CURSO: set = set()
+_FALLO: Dict[str, float] = {}
+ESPERA_TRAS_FALLO_S = 600
+
+
+def _clave(user_id: Any, test_id: str) -> str:
+    return f"{user_id}:{test_id}"
+
+
+def en_curso(user_id: Any, test_id: str) -> bool:
+    return _clave(user_id, test_id) in _EN_CURSO
+
+
+def fallo_reciente(user_id: Any, test_id: str) -> bool:
+    cuando = _FALLO.get(_clave(user_id, test_id))
+    return cuando is not None and _time.time() - cuando < ESPERA_TRAS_FALLO_S
+
+
+def generar_en_segundo_plano(user_id: Any, test_id: str, *, force: bool = False) -> None:
+    """Genera y guarda la lectura con su propia sesión de base · para BackgroundTasks."""
+    from app.data.vocational_tests import get_test_by_id
+    from app.db.database import SessionLocal
+
+    clave = _clave(user_id, test_id)
+    if clave in _EN_CURSO:
+        return
+    _EN_CURSO.add(clave)
+    db = SessionLocal()
+    try:
+        result = (
+            db.query(VocationalTestResult)
+            .filter(VocationalTestResult.user_id == user_id, VocationalTestResult.test_id == test_id)
+            .first()
+        )
+        if result is None:
+            return
+        user = db.query(User).filter(User.id == user_id).first()
+        test = get_test_by_id(test_id) or {}
+        generate(
+            db, result,
+            test_name=test.get("name") or test_id,
+            test_description=test.get("description") or "",
+            user=user, force=force,
+        )
+        _FALLO.pop(clave, None)
+    except TestInterpretationUnavailable:
+        _FALLO[clave] = _time.time()
+    except Exception:  # pragma: no cover · un fallo aquí no puede tumbar el worker
+        _FALLO[clave] = _time.time()
+        logger.warning("lectura en segundo plano falló", exc_info=True, extra={"clave": clave})
+    finally:
+        _EN_CURSO.discard(clave)
+        db.close()

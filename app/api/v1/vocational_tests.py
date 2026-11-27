@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 from pydantic import BaseModel
 
@@ -21,9 +22,12 @@ from app.data.vocational_tests import (
 from app.services.scoring_service import derive_test_extras
 from app.services import (
     parental_consent_service,
+    permisos_service,
     test_interpretation_service,
     vocational_bank_selector,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/vocational-tests", tags=["Vocational Tests"])
 
@@ -149,6 +153,9 @@ def get_test(test_id: str, current_user: User = Depends(get_current_user)):
 def submit_test(
     test_id: str,
     request: SubmitVocationalRequest,
+    # Opcional: FastAPI lo inyecta en cada petición; las pruebas que llaman la
+    # función directo no lo pasan y no lanzan la lectura (S5-15).
+    background: BackgroundTasks = None,
     current_user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
@@ -235,6 +242,19 @@ def submit_test(
         # Never block the test submission for a cache invalidation failure
         pass
 
+    # S5-15 · la lectura empieza a generarse YA, en segundo plano: tarda ~30 s y
+    # pedirla al cargar la página de resultados chocaba con el corte de Heroku.
+    # Solo si su plan la incluye (o es su test gratis): si no, sería gastar IA
+    # en una lectura que no puede ver.
+    try:
+        if background is not None and permisos_service.puede_lectura(db, current_user, test_id).permitido:
+            background.add_task(
+                test_interpretation_service.generar_en_segundo_plano,
+                current_user.id, test_id, force=bool(existing),
+            )
+    except Exception:  # pragma: no cover · nunca bloquea el envío del test
+        logger.warning("no se pudo lanzar la lectura en segundo plano", exc_info=True)
+
     response = {"test_id": test_id, "scores": scores}
     if extras is not None:
         response["extras"] = extras
@@ -277,6 +297,7 @@ def get_test_result(
 @router.get("/{test_id}/interpretation", dependencies=[Depends(requiere_lectura_nueva)])
 def get_test_interpretation(
     test_id: str,
+    background: BackgroundTasks,
     force: bool = False,
     only_cached: bool = False,
     current_user: User = Depends(get_current_user),
@@ -320,17 +341,22 @@ def get_test_interpretation(
             return {"available": False, "interpretation": None}
         return {"available": True, "interpretation": cacheada}
 
-    try:
-        data = test_interpretation_service.generate(
-            db,
-            result,
-            test_name=test.get("name") or test_id,
-            test_description=test.get("description") or "",
-            user=current_user,
-            force=force,
+    # S5-15 · ya NO se genera dentro de la petición: tarda ~30 s y Heroku corta a
+    # los 30 (Sandra, 26-11: la lectura se guardó, pero su pantalla recibió el
+    # corte). Si no está lista, se lanza en segundo plano y se responde
+    # `generando`; el front vuelve a preguntar cada pocos segundos.
+    data = None if force else test_interpretation_service.get_cached(result)
+    if data is None:
+        if test_interpretation_service.en_curso(current_user.id, test_id):
+            return {"available": False, "interpretation": None, "generando": True}
+        if not force and test_interpretation_service.fallo_reciente(current_user.id, test_id):
+            # El modelo falló hace poco: no se reintenta en cada consulta.
+            return {"available": False, "interpretation": None}
+        background.add_task(
+            test_interpretation_service.generar_en_segundo_plano,
+            current_user.id, test_id, force=force,
         )
-    except test_interpretation_service.TestInterpretationUnavailable:
-        return {"available": False, "interpretation": None}
+        return {"available": False, "interpretation": None, "generando": True}
 
     return {
         "available": True,

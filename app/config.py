@@ -82,7 +82,14 @@ class Settings(BaseSettings):
     # In S7 these stay empty so email_service.py uses the stub backend.
     # Real provisioning (Resend API key + DKIM/SPF + verified domain) lands in S12.
     resend_api_key: str = ""
-    email_from: str = "Mentoring <hola@grasshopper.co>"
+    # S5-09 (2026-11-27) · el remitente por defecto era hola@grasshopper.co, un
+    # dominio que NO está verificado en Resend: todos los correos (contraseña,
+    # consentimiento parental, informe) se rechazaban. Producción tenía
+    # RESEND_FROM_EMAIL con un dominio verificado, pero el código solo leía
+    # EMAIL_FROM. Ahora: EMAIL_FROM → RESEND_FROM_EMAIL → el remitente verificado.
+    # Para cambiar al dominio de Mentoring, primero verificarlo en resend.com/domains.
+    email_from: str = ""
+    resend_from_email: str = ""
 
     # Bitrix CRM integration (GH-S10 · D-020 stub default · activation in S12)
     # If BITRIX_WEBHOOK_URL is empty → bitrix_client operates in stub mode

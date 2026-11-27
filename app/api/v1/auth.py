@@ -905,7 +905,7 @@ def get_user_session(
 
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)
 def forgot_password(request: ForgotPasswordRequest, req: Request, db: DBSession = Depends(get_db)):
-    """Request a password reset. Generates a token and simulates sending it via email/SMS."""
+    """Request a password reset. Generates a token and emails the link (S5-09)."""
     user = db.query(User).filter(User.email == request.email.lower()).first()
 
     # Always return success to prevent email enumeration attacks
@@ -929,6 +929,17 @@ def forgot_password(request: ForgotPasswordRequest, req: Request, db: DBSession 
     )
     # Log neutro: solo user_id · NUNCA el token ni el email completo (PII / token hijack)
     logger.info("auth.forgot_password.requested user_id=%s", str(user.id))
+
+    # S5-09 · hasta el 2026-11-27 esto no mandaba ningún correo ("simulates
+    # sending"): Sandra lo pidió tres veces y nunca le llegó. Best-effort: si el
+    # proveedor falla, se registra y la respuesta es la misma (no se revela si el
+    # correo existe ni se cae la petición).
+    try:
+        from app.services import password_reset_email
+
+        password_reset_email.enviar(user, reset_link)
+    except Exception:  # noqa: BLE001 · el correo no puede tumbar la recuperación
+        logger.warning("auth.forgot_password.email_error user_id=%s", str(user.id), exc_info=True)
 
     if request.method == "phone" and user.phone:
         logger.info(f"[POC] SMS would be sent to {user.phone}")

@@ -394,13 +394,34 @@ def _bloque_sugerencia(recolectados: Dict[str, Any]) -> str:
     )
 
 
-def _bloque_cierre(recolectados: Dict[str, Any], pendientes: List[str]) -> str:
-    if not catalogo.listo_para_cerrar(recolectados):
+# S5-05 · tope de la conversación. Si un dato blando (lo que le gusta, en qué es
+# bueno) no termina de quedar registrado —el extractor se abstiene ante la duda,
+# a propósito—, el obligatorio no se llena y la conversación no cerraba nunca:
+# probándolo, se fue a 18 mensajes charlando de carreras. Con los datos duros
+# completos, lo blando ya está en la conversación; insistir es el interrogatorio
+# del que se queja el cliente.
+MAX_RESPUESTAS = 14
+_DUROS_PARA_TOPE = ("life_stage", "grade", "birthdate")
+
+
+def _listo(recolectados: Dict[str, Any], respuestas: int) -> bool:
+    """¿Se puede cerrar? · lo del catálogo, o el tope con los datos duros completos."""
+    if catalogo.listo_para_cerrar(recolectados):
+        return True
+    duros = [k for k in _DUROS_PARA_TOPE if catalogo.aplica(k, recolectados)]
+    return respuestas >= MAX_RESPUESTAS and bool(recolectados.get("life_stage")) and all(
+        recolectados.get(k) not in (None, "", [], {}) for k in duros
+    )
+
+
+def _bloque_cierre(recolectados: Dict[str, Any], pendientes: List[str], listo: bool = False) -> str:
+    if not (listo or catalogo.listo_para_cerrar(recolectados)):
         return ""
     return (
         "## Ya puedes cerrar\n\n"
         "Tienes lo necesario. Cierra en tu próximo mensaje: dile en una o dos "
-        "frases lo que entendiste de él —con sus palabras, no con etiquetas—, "
+        "frases lo que entendiste de él —con sus palabras, no con etiquetas, y sin "
+        "arrancar con \"Entiendo\" ni \"Perfecto\"—, "
         # S5-04 · el cierre no puede irse sin carreras: es lo que vino a buscar.
         "recuérdale las carreras que le sugeriste (las que le llamaron la atención, "
         "si te dijo) o, si todavía no le sugeriste ninguna, sugiérele 2 o 3 ahora "
@@ -492,8 +513,10 @@ _BLOQUE_POR_RUTA = {
         "de la conversación sobre su futuro — no el final. **Nada de presión "
         "por decidir.** Tu tono es curioso y ligero: se trata de que se conozca, "
         "no de que resuelva su carrera hoy.\n\n"
-        "Pregúntale por lo que le gusta del colegio, a quién admira, qué haría "
-        "si nadie le calificara. Todavía no tiene sentido hablarle de "
+        # S5-05 · "qué haría si nadie le calificara" era otra pregunta abstracta
+        # para un chico de 13 años; se cambia por algo de su día a día.
+        "Pregúntale por lo que le gusta del colegio, a quién admira, qué hace "
+        "los fines de semana. Todavía no tiene sentido hablarle de "
         "universidades ni de aplicaciones — eso está a años, y mencionarlo "
         "ahora es la misma prisa que un formulario de admisión." + _SIN_DINERO
     ),
@@ -704,7 +727,7 @@ def responder(
     # S5-04 · quién manda en este turno: el cierre, la sugerencia o "Lo que sigue".
     # Nunca dos a la vez: con órdenes que chocan, el modelo elige mal.
     respuestas = sum(1 for t in (historial or []) if t.get("role") == "user") + 1
-    listo = catalogo.listo_para_cerrar(actualizados)
+    listo = _listo(actualizados, respuestas)
     sugerir = not listo and toca_sugerir(recolectados, actualizados, respuestas)
 
     plantilla = load_prompt(PROMPT_NAME)
@@ -721,7 +744,7 @@ def responder(
             "le sugieres carreras\", más abajo)"
         ) if sugerir else _bloque_faltantes([] if listo else pendientes))
         .replace("{sugerencia}", _bloque_sugerencia(actualizados) if sugerir else "")
-        .replace("{cierre}", _bloque_cierre(actualizados, pendientes))
+        .replace("{cierre}", _bloque_cierre(actualizados, pendientes, listo))
     )
 
     recortado = list(historial or [])[-MAX_HISTORIAL:]
@@ -768,10 +791,10 @@ def responder(
             extra={"session_id": session_id,
                    "error_kind": meta.get("error_kind")},
         )
-        return MENSAJE_FALLBACK, actualizados, catalogo.listo_para_cerrar(actualizados)
+        return MENSAJE_FALLBACK, actualizados, listo
 
     respuesta = _sin_voseo(respuesta, session_id=session_id, db=db)
-    return respuesta, actualizados, catalogo.listo_para_cerrar(actualizados)
+    return respuesta, actualizados, listo
 
 
 def a_onboarding_answers(recolectados: Dict[str, Any]) -> Dict[str, Any]:

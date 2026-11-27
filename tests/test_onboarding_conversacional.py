@@ -402,7 +402,9 @@ def test_al_modelo_se_le_dice_QUE_averiguar_no_COMO_preguntarlo():
     # Ya no aparece la pregunta enlatada…
     assert "¿Qué habilidades consideras" not in bloque
     # …sino qué hay que averiguar, y la instrucción de formularla él.
-    assert "en qué siente que es bueno" in bloque
+    # (S5-05 · la redacción cambió a una con ejemplos concretos; lo que se
+    # protege —qué averiguar, no la pregunta enlatada— sigue igual.)
+    assert "en qué es bueno" in bloque
     assert "Formula tú la pregunta" in bloque
 
 

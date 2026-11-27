@@ -257,4 +257,6 @@ def test_tras_pasar_de_anio_el_lector_ya_tiene_memoria(db_session):
     # lector la resuelve con `get_hecho` para que el check-in pueda decirle a
     # la persona "antes me dijiste X sobre esto" sin exponer nombres internos.
     assert len(despues.changed_fields) == 1
-    assert "apasiona" in despues.changed_fields[0]
+    # S5-05 · la etiqueta sale de `pregunta_typeform` de voice_passion, que pasó
+    # de "¿qué te apasiona…?" a "¿Qué te gusta hacer o qué te interesa?…".
+    assert "te gusta hacer" in despues.changed_fields[0]

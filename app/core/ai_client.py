@@ -69,6 +69,80 @@ def load_prompt(prompt_name: str) -> str:
     return prompt_path.read_text(encoding="utf-8")
 
 
+# ---------------------------------------------------------------------------
+# Costos · 2026-11-27
+# ---------------------------------------------------------------------------
+# Ninguna llamada usaba caché de prompt y todo iba al modelo de redacción
+# (Sonnet), incluida la extracción de datos, que es clasificar. En un día de
+# pruebas del onboarding se fueron ~7,7 millones de tokens de entrada, casi
+# todos repitiendo las mismas instrucciones en cada turno.
+#
+# Dos herramientas, ambas opcionales para no tocar las llamadas que no las piden:
+#  - `fijo` (system o prompt): la parte que NO cambia entre llamadas va primero
+#    y se marca para caché. Leerla de caché cuesta ~10% del precio normal. El
+#    mínimo para cachear es 1024 tokens en Sonnet 4.6 y 512 en Haiku 5.5: si la
+#    parte fija es más corta, simplemente no se cachea (sin error).
+#  - `model`: tareas mecánicas (extraer, reescribir) van al modelo de
+#    extracción (Haiku 5.5, ~30 veces más barato que Sonnet 4.6).
+
+CACHE = {"type": "ephemeral"}
+
+# Los prompts que se cachean se parten con esta línea: lo de arriba no cambia
+# entre llamadas (se cachea), lo de abajo sí. Todo lo que tenga {placeholders}
+# que cambien por turno tiene que ir abajo, o la caché nunca acierta.
+MARCA_VARIABLE = "<<<PARTE_VARIABLE>>>"
+
+
+def partir_prompt(texto: str) -> tuple[str, str]:
+    """(parte fija, parte variable) · sin marca, todo es variable (sin caché)."""
+    if MARCA_VARIABLE not in texto:
+        return "", texto
+    fijo, variable = texto.split(MARCA_VARIABLE, 1)
+    return fijo.rstrip() + "\n", variable.lstrip("\n")
+
+
+def parametros_del_modelo(modelo: str, *, temperature: float, herramienta_forzada: bool = False) -> dict:
+    """Lo que cambia según la generación del modelo · mismo criterio que `document_ai`.
+
+    Claude Haiku 5.5 devuelve 400 si se le manda `temperature` distinta de la
+    por defecto, y razona por defecto. Para extraer se baja el esfuerzo; con
+    una herramienta forzada se apaga el razonamiento (permitido en Haiku 5.5 con
+    esfuerzo `high` o menor), porque forzar la herramienta y razonar no van
+    juntos.
+    """
+    if modelo.startswith("claude-haiku-5"):
+        if herramienta_forzada:
+            return {"thinking": {"type": "disabled"}, "output_config": {"effort": "low"}}
+        return {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}}
+    return {"temperature": temperature}
+
+
+def _con_fijo(fijo: Optional[str], variable: Optional[str]):
+    """Arma un `system` (o un `content`) con la parte fija cacheada primero.
+
+    Sin `fijo` devuelve `variable` tal cual (un str), que es exactamente lo que
+    se mandaba antes: las llamadas que no usan caché no cambian.
+    """
+    if not fijo:
+        return variable
+    bloques = [{"type": "text", "text": fijo, "cache_control": CACHE}]
+    if variable:
+        bloques.append({"type": "text", "text": variable})
+    return bloques
+
+
+def _anotar_uso(metadata: dict, response) -> None:
+    """Tokens y caché en la metadata · `tokens_input` sigue siendo lo NO cacheado."""
+    usage = getattr(response, "usage", None)
+    metadata["tokens_input"] = getattr(usage, "input_tokens", None)
+    metadata["tokens_output"] = getattr(usage, "output_tokens", None)
+    # Para verificar que la caché funciona: si `cache_read` queda en 0 turno tras
+    # turno, algo en la parte fija está cambiando entre llamadas.
+    metadata["cache_read_tokens"] = getattr(usage, "cache_read_input_tokens", None)
+    metadata["cache_write_tokens"] = getattr(usage, "cache_creation_input_tokens", None)
+    metadata["stop_reason"] = getattr(response, "stop_reason", None)
+
+
 def call_claude_chat(
     messages: list[dict],
     system: str,
@@ -76,8 +150,14 @@ def call_claude_chat(
     feature: str,
     max_tokens: int = 1000,
     temperature: float = 0.6,
+    system_fijo: Optional[str] = None,
+    model: Optional[str] = None,
 ) -> tuple[Optional[str], dict]:
     """Llamada conversacional a Claude (historial multi-turno + system prompt).
+
+    `system_fijo` (opcional) es la parte del system que no cambia entre turnos:
+    va primero y se cachea; `system` queda como la parte que cambia. `model`
+    (opcional) reemplaza al modelo por defecto · ver "Costos" arriba.
 
     Fase C pieza C (B-049) · chat real de Hop. A diferencia de
     :func:`call_claude` (un solo prompt user), acepta el historial completo
@@ -102,15 +182,16 @@ def call_claude_chat(
     # max_retries=2 + timeout 45s: el SDK reintenta 429/5xx/conexión solo.
     client = get_client().with_options(max_retries=2, timeout=45.0)
     start_time = time.time()
-    metadata: dict = {"model": settings.ai_model, "feature": feature}
+    modelo = model or settings.ai_model
+    metadata: dict = {"model": modelo, "feature": feature}
 
     try:
         response = client.messages.create(
-            model=settings.ai_model,
-            system=system,
+            model=modelo,
+            system=_con_fijo(system_fijo, system),
             messages=messages,
             max_tokens=max_tokens,
-            temperature=temperature,
+            **parametros_del_modelo(modelo, temperature=temperature),
         )
     except Exception as e:
         metadata["latency_ms"] = int((time.time() - start_time) * 1000)
@@ -128,10 +209,7 @@ def call_claude_chat(
         return None, metadata
 
     metadata["latency_ms"] = int((time.time() - start_time) * 1000)
-    usage = getattr(response, "usage", None)
-    metadata["tokens_input"] = getattr(usage, "input_tokens", None)
-    metadata["tokens_output"] = getattr(usage, "output_tokens", None)
-    metadata["stop_reason"] = getattr(response, "stop_reason", None)
+    _anotar_uso(metadata, response)
 
     if metadata["stop_reason"] == "max_tokens":
         logger.warning(
@@ -282,8 +360,14 @@ def call_claude_tool(
     temperature: float = 0.0,
     prompt_version: Optional[str] = None,
     timeout: float = 120.0,
+    prompt_fijo: Optional[str] = None,
+    model: Optional[str] = None,
 ) -> tuple[Optional[dict], dict]:
     """Extracción con forma garantizada · **tool use forzado**.
+
+    `prompt_fijo` (opcional) va antes de `prompt` y se cachea junto con la
+    definición de la herramienta (que se renderiza primero). `model` (opcional)
+    reemplaza al modelo por defecto · ver "Costos" arriba.
 
     Devuelve el `input` del tool call como dict ya parseado por el SDK, en vez
     de texto que haya que pasar por :func:`app.core.ai_json.parse_ai_json`. El
@@ -307,15 +391,16 @@ def call_claude_tool(
     """
     client = get_client().with_options(timeout=timeout, max_retries=2)
     start_time = time.time()
-    metadata: dict = {"model": settings.ai_model, "feature": feature}
+    modelo = model or settings.ai_model
+    metadata: dict = {"model": modelo, "feature": feature}
     if prompt_version is not None:
         metadata["prompt_version"] = prompt_version
 
     kwargs: dict = {
-        "model": settings.ai_model,
+        "model": modelo,
         "max_tokens": max_tokens,
-        "temperature": temperature,
-        "messages": [{"role": "user", "content": prompt}],
+        **parametros_del_modelo(modelo, temperature=temperature, herramienta_forzada=True),
+        "messages": [{"role": "user", "content": _con_fijo(prompt_fijo, prompt)}],
         "tools": [
             {
                 "name": tool_name,
@@ -346,10 +431,7 @@ def call_claude_tool(
         return None, metadata
 
     metadata["latency_ms"] = int((time.time() - start_time) * 1000)
-    usage = getattr(response, "usage", None)
-    metadata["tokens_input"] = getattr(usage, "input_tokens", None)
-    metadata["tokens_output"] = getattr(usage, "output_tokens", None)
-    metadata["stop_reason"] = getattr(response, "stop_reason", None)
+    _anotar_uso(metadata, response)
 
     # Un corte por max_tokens deja el JSON del tool call incompleto · mismo
     # criterio que call_claude_with_meta: se trata como fallo, no como dato.

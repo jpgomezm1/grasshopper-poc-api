@@ -8,10 +8,6 @@ Registras lo que dijo.
 
 {catalogo}
 
-## Lo que ya está registrado
-
-{ya_recolectado}
-
 ## Reglas
 
 1. **Solo lo que la persona dijo en su último mensaje.** Si algo ya estaba registrado y
@@ -38,6 +34,17 @@ Registras lo que dijo.
    "donde sea", "cualquiera de los dos" significan que todavía no eligió: usa la opción de
    "todavía no sé". Que se queda en su país solo se registra si lo dijo él ("quiero estudiar
    en Colombia", "no me quiero ir"), nunca porque la pregunta mencionara una ciudad.
+9. **Los hechos de texto libre se ubican por la pregunta.** Si le preguntaron en qué es
+   bueno o para qué lo buscan sus amigos o su familia, lo que conteste es una fortaleza;
+   si le preguntaron qué le gusta o qué materia disfruta, es lo que le gusta; si le
+   preguntaron qué hace en su tiempo libre, son sus pasatiempos; si le preguntaron qué le
+   preocupa, es su preocupación. Regístralo con sus palabras y confianza `alta`, aunque la
+   respuesta sea corta: en el texto libre no hay opción que adivinar.
+
+<<<PARTE_VARIABLE>>>
+## Lo que ya está registrado
+
+{ya_recolectado}
 
 ## Lo que le acaban de preguntar
 

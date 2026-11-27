@@ -26,7 +26,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session as DBSession
 
-from app.core.ai_client import call_claude_tool, load_prompt
+from app.config import get_settings
+from app.core.ai_client import call_claude_tool, load_prompt, partir_prompt
 from app.data import perfilador_typeform
 from app.data.perfilador_typeform import HECHOS, Hecho, get_hecho
 
@@ -241,10 +242,14 @@ def extraer(
         `descartados` son ids que el modelo propuso y no pasaron validación —
         se devuelven para poder depurar sin leer logs.
     """
-    plantilla = load_prompt(PROMPT_NAME)
+    # Costos (2026-11-27) · el prompt se parte en dos: instrucciones + catálogo +
+    # reglas, que son idénticas en cada llamada, van cacheadas; lo de esta
+    # persona (lo registrado, la pregunta, su mensaje) va aparte. Y el modelo es
+    # el de extracción: esto es clasificar, no redactar.
+    fijo, variable = partir_prompt(load_prompt(PROMPT_NAME))
+    fijo = fijo.replace("{catalogo}", _catalogo_para_prompt(catalogo))
     prompt = (
-        plantilla.replace("{catalogo}", _catalogo_para_prompt(catalogo))
-        .replace("{ya_recolectado}", _recolectado_para_prompt(recolectados))
+        variable.replace("{ya_recolectado}", _recolectado_para_prompt(recolectados))
         .replace("{pregunta_previa}", (pregunta_previa or "").strip()[:MAX_TEXTO]
                  or "(no hay · es el primer mensaje o no se sabe)")
         .replace("{mensaje}", mensaje)
@@ -252,6 +257,8 @@ def extraer(
 
     salida, meta = call_claude_tool(
         prompt,
+        prompt_fijo=fijo,
+        model=get_settings().ai_model_extraccion,
         tool_name="registrar_hechos",
         tool_description=(
             "Registra los hechos que la persona dijo en su último mensaje. "

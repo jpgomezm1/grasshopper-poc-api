@@ -234,6 +234,12 @@ class Settings(BaseSettings):
     # valor (una o varias direcciones separadas por coma) = solo ahí. Decidido
     # por JP el 2026-10-31.
     aviso_prospectos_email: str = ""
+    # S5-18 · Sprint 5 · a dónde va el aviso de "un estudiante pidió consultor".
+    # Misma regla que la de arriba (vacío = a los comerciales activos; con valor,
+    # una o varias direcciones separadas por coma = solo ahí), pero aparte: así
+    # cambiar a quién llegan las solicitudes no desvía los avisos de prospectos.
+    # JP pidió el 2026-11-27 que por ahora llegue a su correo (config de Heroku).
+    aviso_solicitudes_email: str = ""
 
     @model_validator(mode="after")
     def _assert_production_secrets(self) -> "Settings":

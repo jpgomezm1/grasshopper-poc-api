@@ -596,7 +596,13 @@ def _guia_de_su_etapa(db: DBSession, student: User) -> dict:
     return {
         "tests_de_su_etapa": pasos,
         "ingles_aplica": p.ingles.motivo != "no_es_de_su_grado",
-        "funciones_con_candado": sorted(k for k, a in p.funciones.items() if a.motivo == "plan"),
+        # S5-20 · el inglés no está en `funciones` (va aparte), así que el paso
+        # "Mide tu nivel de inglés" nunca salía con candado: el gratis lo tocaba y
+        # la página le decía "Error al cargar el test". Va en la misma lista.
+        "funciones_con_candado": sorted(
+            [k for k, a in p.funciones.items() if a.motivo == "plan"]
+            + (["ingles"] if p.ingles.motivo == "plan" else [])
+        ),
         "estilo_de_vida_respondido": estilo.respondido(student.onboarding_answers or {}),
     }
 

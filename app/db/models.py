@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from sqlalchemy import Column, String, DateTime, Date, Text, Boolean, Integer, Float, ForeignKey, JSON, Enum, UniqueConstraint, LargeBinary
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import deferred, relationship
 from sqlalchemy.types import TypeDecorator
 import enum
 
@@ -795,6 +795,11 @@ class Report(Base):
     # Storage
     file_path = Column(String(500), nullable=False)
     size_bytes = Column(Integer, nullable=True)
+    # S5-12 (2026-11-27) · el PDF mismo, en la base (migración 085). En
+    # producción el storage es `stub` y el PDF se perdía; ver
+    # `report_service.generate_and_store_report`. `deferred`: listar informes
+    # no tiene por qué traer cientos de KB por fila.
+    pdf_bytes = deferred(Column(LargeBinary, nullable=True))
 
     # Profile snapshot at render time
     profile_hash = Column(String(64), nullable=True, index=True)

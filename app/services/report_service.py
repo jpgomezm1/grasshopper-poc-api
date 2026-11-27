@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional, Tuple
 
 from sqlalchemy.orm import Session as DBSession
@@ -202,26 +202,29 @@ def generate_and_store_report(
         logger.exception("pdf render failed user_id=%s", target_user.id)
         raise ReportError(f"PDF render failed: {exc}") from exc
 
-    # 4) Persist to storage · path {user_id}/reports/<uuid>.pdf
+    # 4) S5-12 (2026-11-27) · el PDF va a la base, no al storage. En producción
+    # `STORAGE_BACKEND=stub`: el PDF quedaba solo en la memoria del servidor y el
+    # enlace era `https://stub.local/…`. "Descargar PDF" llevaba a una página de
+    # error y "Enviar por correo" no encontraba el archivo. Decisión de JP:
+    # guardarlo en la base. Se conserva SOLO el del último informe de cada
+    # estudiante (los anteriores quedan en NULL) para no crecer sin control.
     file_uuid = uuid.uuid4()
-    filename = f"{file_uuid}.pdf"
     path = storage_service.build_user_path(
-        user_id=str(target_user.id), type_="reports", filename=filename
+        user_id=str(target_user.id), type_="reports", filename=f"{file_uuid}.pdf"
     )
-    try:
-        storage_obj = storage_service.upload_file(
-            path=path, data=pdf_bytes, content_type="application/pdf"
-        )
-    except Exception as exc:
-        logger.exception("storage upload failed path=%s", path)
-        raise ReportError(f"Storage upload failed: {exc}") from exc
+    (
+        db.query(Report)
+        .filter(Report.user_id == target_user.id, Report.pdf_bytes.isnot(None))
+        .update({Report.pdf_bytes: None}, synchronize_session=False)
+    )
 
     # 5) Persist Report row
     report = Report(
         id=file_uuid,
         user_id=target_user.id,
-        file_path=storage_obj.path,
-        size_bytes=storage_obj.size_bytes,
+        file_path=path,
+        size_bytes=len(pdf_bytes),
+        pdf_bytes=pdf_bytes,
         profile_hash=profile_hash,
         school_id_at_render=school.id if school else None,
         locale="es-CO",
@@ -234,20 +237,15 @@ def generate_and_store_report(
     db.commit()
     db.refresh(report)
 
-    # 6) Signed URL for FE
-    try:
-        signed = storage_service.get_signed_url(report.file_path, expires_in_seconds=3600)
-    except Exception as exc:
-        logger.warning("signed url failed report_id=%s err=%s", report.id, exc)
-        signed = ""
-
+    # 6) Enlace de descarga firmado (ver `enlace_de_descarga`)
+    signed = enlace_de_descarga(report)
     is_stale = False  # Just generated · always fresh
 
     logger.info(
         "report generated report_id=%s user_id=%s size=%d profile_hash=%s",
         report.id,
         target_user.id,
-        storage_obj.size_bytes,
+        len(pdf_bytes),
         profile_hash,
     )
     return report, signed, is_stale
@@ -257,9 +255,56 @@ def generate_and_store_report(
 # Read
 # -----------------------------------------------------------------------------
 
+# S5-12 · el PDF se sirve desde `GET /v1/reports/{id}/pdf?t=<token>`. El token
+# firmado (misma clave del login, un uso: "report_pdf", vence en 1 hora) deja
+# que el botón del front abra el enlace sin mandar la sesión, igual que hacía
+# con la URL firmada del storage. Ruta RELATIVA: el front le antepone su base
+# de API (el backend no conoce su URL pública).
+ENLACE_MINUTOS = 60
+_USO_TOKEN = "report_pdf"
+
+
+def enlace_de_descarga(report: Report) -> str:
+    from jose import jwt
+
+    from app.config import get_settings
+
+    s = get_settings()
+    token = jwt.encode(
+        {"rid": str(report.id), "uso": _USO_TOKEN,
+         "exp": datetime.utcnow() + timedelta(minutes=ENLACE_MINUTOS)},
+        s.jwt_secret_key, algorithm=s.jwt_algorithm,
+    )
+    return f"/v1/reports/{report.id}/pdf?t={token}"
+
+
+def token_de_descarga_valido(token: str, report_id: str) -> bool:
+    from jose import JWTError, jwt
+
+    from app.config import get_settings
+
+    s = get_settings()
+    try:
+        datos = jwt.decode(token, s.jwt_secret_key, algorithms=[s.jwt_algorithm])
+    except JWTError:
+        return False
+    return datos.get("uso") == _USO_TOKEN and datos.get("rid") == str(report_id)
+
+
+def bytes_del_pdf(report: Report) -> bytes:
+    """El PDF de un informe · de la base; los anteriores a S5-12, del storage."""
+    if report.pdf_bytes:
+        return report.pdf_bytes
+    try:
+        signed = storage_service.get_signed_url(report.file_path, expires_in_seconds=3600)
+    except Exception as exc:
+        raise ReportError(f"PDF no disponible: {exc}") from exc
+    return _fetch_pdf_bytes(report, signed)
+
 
 def get_signed_download_url(report: Report) -> str:
-    return storage_service.get_signed_url(report.file_path, expires_in_seconds=3600)
+    # Se conserva el nombre: lo usan los endpoints que ya devolvían la URL.
+    return enlace_de_descarga(report)
 
 
 def get_target_user(db: DBSession, report: Report) -> Optional[User]:
@@ -313,13 +358,8 @@ def send_report_via_email(
     if not recipient:
         raise ReportError("Sin destinatario · el usuario no tiene email registrado.")
 
-    # Read PDF bytes from storage
-    try:
-        signed = storage_service.get_signed_url(report.file_path, expires_in_seconds=3600)
-    except Exception as exc:
-        raise ReportError(f"Storage signed URL failed: {exc}") from exc
-
-    pdf_bytes = _fetch_pdf_bytes(report, signed)
+    # S5-12 · de la base (los informes viejos, del storage)
+    pdf_bytes = bytes_del_pdf(report)
 
     school = _resolve_school(db, target_user)
     school_name = school.name if school else None

@@ -29,6 +29,19 @@ Registras lo que dijo.
    sistema algo que la persona nunca dijo, y eso después aparece en su perfil y en el
    CRM. No registrar simplemente hace que se le vuelva a preguntar, que es barato.
 6. **Nunca inventes datos de contacto.** Correo, celular y nombre solo si los escribió.
+7. **Una respuesta corta se lee contra la pregunta que le acaban de hacer.** Si le
+   preguntaron "¿en qué grado estás?" y escribe "11", es el grado, con confianza `alta`.
+   Si le preguntaron "¿en qué año naciste?" y escribe "2009", es el año de nacimiento.
+   Lo mismo con "sí", "no", "colegio" o un número suelto. Sin pregunta previa, un número
+   suelto no se registra.
+8. **Dónde quiere estudiar: "abierto" no es elegir.** "Estoy abierta", "me da igual",
+   "donde sea", "cualquiera de los dos" significan que todavía no eligió: usa la opción de
+   "todavía no sé". Que se queda en su país solo se registra si lo dijo él ("quiero estudiar
+   en Colombia", "no me quiero ir"), nunca porque la pregunta mencionara una ciudad.
+
+## Lo que le acaban de preguntar
+
+{pregunta_previa}
 
 ## El mensaje de la persona
 

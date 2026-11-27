@@ -432,7 +432,13 @@ HECHOS: List[Hecho] = [
     # -----------------------------------------------------------------------
     Hecho(
         id="voice_passion",
-        pregunta_typeform="Cuéntame sobre ti: ¿qué te apasiona y qué te gustaría lograr en tu vida?",
+        # S5-05 · el extractor reconoce este hecho por esta frase. Con la
+        # anterior ("¿qué te apasiona y qué te gustaría lograr en tu vida?"),
+        # al preguntar ahora por la materia o la actividad que más disfruta,
+        # "Matemáticas" no le sonaba a pasión: el hecho —obligatorio— no se
+        # llenaba nunca y la conversación no cerraba (18 mensajes, probado).
+        pregunta_typeform="¿Qué te gusta hacer o qué te interesa? Puede ser una materia, "
+                          "un tema o una actividad.",
         bloque="persona",
         tipo="texto",
         onboarding_key="voice_passion",
@@ -736,14 +742,34 @@ QUE_AVERIGUAR = {
     "main_goal": "qué espera sacar de esta orientación · descubrir qué estudiar, "
                  "elegir dónde, aprender un idioma, irse a vivir afuera",
     "modality": "si se imagina estudiando presencial, en línea o le da igual",
-    "voice_passion": "qué le mueve de verdad y qué le gustaría llegar a hacer",
-    "voice_hobbies": "en qué se le va el tiempo cuando nadie lo obliga",
-    "voice_experience": "qué ha hecho o probado hasta ahora, y qué le gustó y "
-                        "qué no de eso",
-    "voice_strengths": "en qué siente que es bueno · sirve preguntarle qué le "
-                       "dicen los demás que hace bien, cuesta menos responder",
-    "voice_concerns": "qué le preocupa o le da miedo de esta decisión",
-    "international_interest": "si se ve estudiando fuera del país o prefiere quedarse",
+    # S5-05 · Sprint 5 (2026-11-26). Estas descripciones sembraban preguntas que
+    # un chico de 15-16 años no entiende: "qué le mueve de verdad" salía como
+    # *"¿Qué te mueve de verdad?"* y "en qué se le va el tiempo cuando nadie lo
+    # obliga" como *"¿qué te quita la noción del tiempo?"*. A Sandra, *"¿Qué te
+    # piden tus amigos que les ayudes a hacer?"* la dejó en *"no entiendo la
+    # pregunta"*. Ahora dicen qué averiguar sobre su vida de HOY, con ejemplos,
+    # y no sobre un futuro que todavía no puede imaginar.
+    "voice_passion": "qué le gusta hacer o le interesa hoy: materias, temas, "
+                     "actividades · pregúntale por su vida de ahora y con ejemplos "
+                     "(\"¿qué materia o qué actividad es la que más disfrutas?\"), "
+                     "nunca \"qué te mueve\" ni cómo se imagina el futuro",
+    "voice_hobbies": "qué hace en su tiempo libre: después del colegio, los fines "
+                     "de semana",
+    "voice_experience": "qué ha hecho o probado hasta ahora (un curso, un deporte, "
+                        "un voluntariado, un trabajo, un proyecto del colegio) y qué "
+                        "le gustó y qué no de eso",
+    "voice_strengths": "en qué es bueno · cuesta menos si le preguntas para qué lo "
+                       "buscan los demás, con ejemplos: que les explique algo, que "
+                       "organice un plan, que les arregle algo, que los escuche",
+    "voice_concerns": "qué le preocupa de tener que elegir qué estudiar",
+    # S5-03 · Sprint 5 (2026-11-26). Con "fuera del país o quedarse" el modelo
+    # rellenaba el "quedarse" con la capital: a Sandra le preguntó *"¿estás
+    # buscando estudiar en Bogotá?"* sin que ella hubiera nombrado ninguna
+    # ciudad. Y como respondió "estoy abierta", quedó guardada como
+    # "en Colombia". No sabemos dónde vive: se pregunta abierto.
+    "international_interest": "si se imagina estudiando en Colombia, en otro país, o "
+                              "le da igual · pregúntalo abierto, sin nombrar ninguna "
+                              "ciudad ni país: no sabes dónde vive",
     "countries": "qué países o ciudades le llaman la atención",
     "passport": "si ya tiene pasaporte vigente o le toca tramitarlo",
     "grade": "en qué grado del colegio está · 9°, 10°, 11° o 12° · se pregunta, "

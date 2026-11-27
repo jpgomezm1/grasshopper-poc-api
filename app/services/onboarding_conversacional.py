@@ -30,6 +30,7 @@ que leían: no saben que la pantalla cambió.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -52,9 +53,47 @@ PROMPT_NAME = "onboarding_conversacional"
 PROMPT_VERSION = "onboarding_conversacional_v1"
 FEATURE = "onboarding_conversacion"
 
-# Cuántos turnos previos se le pasan al modelo. Suficiente para que la
-# conversación tenga memoria corta y no para que el prompt crezca sin control.
-MAX_HISTORIAL = 16
+# Cuántos mensajes previos se le pasan al modelo.
+#
+# S5-01 · Sprint 5 (2026-11-26). Eran 16 (8 idas y vueltas) y el onboarding real
+# dura bastante más: la conversación de Sandra pasó de 30 mensajes. Pasada la
+# mitad, el modelo ya no veía el principio y volvió a preguntarle por la materia
+# que le gusta y por "qué te piden tus amigos", que ya había contestado — *"ya te
+# había contestado que me gustan las matemáticas"*. Los mensajes son cortos; 60
+# cubre una conversación entera sin que el prompt crezca sin control.
+MAX_HISTORIAL = 60
+
+# S5-01 · el grado dice la etapa. Si alguien está en 11°, está en el colegio:
+# no es una deducción ambigua como la edad, es lo mismo dicho de otra forma.
+# Sin esto, "Colegio" no se guardaba (el catálogo distingue 9°-10° de 11° y la
+# respuesta no alcanza para elegir), y mientras faltara la etapa el grado y el
+# año de nacimiento se descartaban. El bot los volvía a pedir.
+ETAPA_POR_GRADO = {
+    "9": "high_school_early",
+    "10": "high_school_early",
+    "11": "high_school",
+    "12": "high_school",
+}
+
+# Etapas de colegio · un grado explícito puede corregir cuál de las dos es,
+# pero nunca convierte en colegial a quien dijo que está en la universidad.
+_ETAPAS_COLEGIO = ("high_school_early", "high_school", None, "")
+
+
+def _etapa_desde_grado(hechos: Dict[str, Any]) -> Dict[str, Any]:
+    """Completa (o corrige) la etapa de colegio a partir del grado · dict NUEVO."""
+    etapa = ETAPA_POR_GRADO.get(str(hechos.get("grade") or "").strip())
+    if etapa and hechos.get("life_stage") in _ETAPAS_COLEGIO:
+        return {**hechos, "life_stage": etapa}
+    return hechos
+
+
+def _ultima_pregunta_del_bot(historial: List[Dict[str, str]]) -> Optional[str]:
+    """Lo último que dijo Hopper · el extractor lo necesita para leer "11" o "2009"."""
+    for t in reversed(historial or []):
+        if t.get("role") == "assistant" and (t.get("content") or "").strip():
+            return t["content"]
+    return None
 
 # Si el modelo no responde, la conversación no puede quedarse muda: la persona
 # está en el primer minuto del producto y un silencio se lee como que se rompió.
@@ -292,14 +331,102 @@ def _bloque_faltantes(pendientes: List[str]) -> str:
     return "\n".join(lineas)
 
 
-def _bloque_cierre(recolectados: Dict[str, Any], pendientes: List[str]) -> str:
-    if not catalogo.listo_para_cerrar(recolectados):
+# S5-04 · Sprint 5 (2026-11-26) · sugerirle carreras temprano.
+#
+# Antes el onboarding no sugería nada: recogía el perfil y mandaba a los tests.
+# Las carreras que Sandra vio en la validación del 26-11 (en el turno ~20) las
+# improvisó el modelo. JP: *"Empezar a dar recomendaciones de carrera más
+# rápido"*. Sandra: *"en el bot anterior sí me recomendó algunas cosas en ese
+# perfilamiento antes de hacer estos test"*. Verónica también lo pidió.
+#
+# Con dos de estos cuatro datos ya hay con qué decir algo con sentido, siempre
+# como primera idea que los tests afinan. Pedir más es volver al interrogatorio
+# del que se quejan; pedir menos es adivinar.
+VOCACIONALES = ("voice_passion", "voice_strengths", "voice_hobbies", "voice_experience")
+MIN_VOCACIONALES_PARA_SUGERIR = 2
+# Respaldo · probándolo, en una de tres conversaciones el extractor guardó un
+# solo dato vocacional (el resto quedó en respuestas que no mapeaban limpio) y
+# la sugerencia nunca llegó. Si la persona ya respondió esto y hay al menos un
+# dato vocacional, se sugiere igual: esperar más es lo que se reportó.
+RESPUESTAS_PARA_SUGERIR_IGUAL = 5
+
+_QUE_SUGERIR_POR_RUTA = {
+    # 9°: tiene 13-15 años y la clienta pide "nada de presión". Áreas antes que
+    # nombres de carrera, para no sonar a que tiene que decidir ya.
+    catalogo.RUTA_GRADO_9: "2 o 3 áreas o tipos de carrera (no hace falta el nombre exacto de una carrera)",
+    catalogo.RUTA_PROFESIONAL: "2 a 4 caminos concretos: carreras, especializaciones o roles",
+}
+_QUE_SUGERIR_DEFAULT = "2 a 4 carreras concretas, con el nombre con que se estudian en una universidad"
+
+
+def _hay_para_sugerir(recolectados: Dict[str, Any], respuestas: int) -> bool:
+    """¿Ya hay con qué sugerir carreras? · `respuestas` = mensajes de la persona."""
+    conocidos = [k for k in VOCACIONALES if recolectados.get(k) not in (None, "", [], {})]
+    return len(conocidos) >= MIN_VOCACIONALES_PARA_SUGERIR or (
+        bool(conocidos) and respuestas >= RESPUESTAS_PARA_SUGERIR_IGUAL
+    )
+
+
+def toca_sugerir(antes: Dict[str, Any], ahora: Dict[str, Any], respuestas: int) -> bool:
+    """¿Este es EL turno de sugerir carreras? · una sola vez, cuando se cruza el umbral.
+
+    La primera versión dejaba el bloque activo todos los turnos con un "si
+    todavía no le sugeriste…" y que el modelo decidiera. Probándolo, lo ignoraba:
+    "Lo que sigue" le pedía al mismo tiempo el objetivo o el año, y elegía eso.
+    En el último turno además chocaba con "cierra sin preguntas" y terminaba
+    haciendo una pregunta cualquiera. El momento lo decide el código: el turno en
+    que se junta lo suficiente por primera vez, y ese turno no lleva otra pregunta.
+    """
+    return _hay_para_sugerir(ahora, respuestas) and not _hay_para_sugerir(antes, respuestas - 1)
+
+
+def _bloque_sugerencia(recolectados: Dict[str, Any]) -> str:
+    """La instrucción de sugerir carreras en ESTE mensaje."""
+    que = _QUE_SUGERIR_POR_RUTA.get(catalogo.ruta(recolectados), _QUE_SUGERIR_DEFAULT)
+    return (
+        "## En este mensaje le sugieres carreras\n\n"
+        "Ya sabes lo suficiente de lo que le gusta y en qué es bueno. **En este "
+        f"mensaje, sugiérele {que}** que conecten con lo que te contó, cada una con "
+        "media frase de por qué encaja con algo que te dijo. Dile que es una primera "
+        "idea y que los tests la van a afinar. Termina preguntándole cuál le llama la "
+        "atención o cuál descartaría: esa es tu única pregunta. Este mensaje puede ser "
+        "más largo que los demás."
+    )
+
+
+# S5-05 · tope de la conversación. Si un dato blando (lo que le gusta, en qué es
+# bueno) no termina de quedar registrado —el extractor se abstiene ante la duda,
+# a propósito—, el obligatorio no se llena y la conversación no cerraba nunca:
+# probándolo, se fue a 18 mensajes charlando de carreras. Con los datos duros
+# completos, lo blando ya está en la conversación; insistir es el interrogatorio
+# del que se queja el cliente.
+MAX_RESPUESTAS = 14
+_DUROS_PARA_TOPE = ("life_stage", "grade", "birthdate")
+
+
+def _listo(recolectados: Dict[str, Any], respuestas: int) -> bool:
+    """¿Se puede cerrar? · lo del catálogo, o el tope con los datos duros completos."""
+    if catalogo.listo_para_cerrar(recolectados):
+        return True
+    duros = [k for k in _DUROS_PARA_TOPE if catalogo.aplica(k, recolectados)]
+    return respuestas >= MAX_RESPUESTAS and bool(recolectados.get("life_stage")) and all(
+        recolectados.get(k) not in (None, "", [], {}) for k in duros
+    )
+
+
+def _bloque_cierre(recolectados: Dict[str, Any], pendientes: List[str], listo: bool = False) -> str:
+    if not (listo or catalogo.listo_para_cerrar(recolectados)):
         return ""
     return (
         "## Ya puedes cerrar\n\n"
         "Tienes lo necesario. Cierra en tu próximo mensaje: dile en una o dos "
-        "frases lo que entendiste de él —con sus palabras, no con etiquetas— y "
-        "que ya puede empezar. No hagas más preguntas."
+        "frases lo que entendiste de él —con sus palabras, no con etiquetas, y sin "
+        "arrancar con \"Entiendo\" ni \"Perfecto\"—, "
+        # S5-04 · el cierre no puede irse sin carreras: es lo que vino a buscar.
+        "recuérdale las carreras que le sugeriste (las que le llamaron la atención, "
+        "si te dijo) o, si todavía no le sugeriste ninguna, sugiérele 2 o 3 ahora "
+        "como primera idea, y dile que el siguiente paso son los tests para "
+        "afinarlas. No hagas más preguntas."
     )
 
 
@@ -386,8 +513,10 @@ _BLOQUE_POR_RUTA = {
         "de la conversación sobre su futuro — no el final. **Nada de presión "
         "por decidir.** Tu tono es curioso y ligero: se trata de que se conozca, "
         "no de que resuelva su carrera hoy.\n\n"
-        "Pregúntale por lo que le gusta del colegio, a quién admira, qué haría "
-        "si nadie le calificara. Todavía no tiene sentido hablarle de "
+        # S5-05 · "qué haría si nadie le calificara" era otra pregunta abstracta
+        # para un chico de 13 años; se cambia por algo de su día a día.
+        "Pregúntale por lo que le gusta del colegio, a quién admira, qué hace "
+        "los fines de semana. Todavía no tiene sentido hablarle de "
         "universidades ni de aplicaciones — eso está a años, y mencionarlo "
         "ahora es la misma prisa que un formulario de admisión." + _SIN_DINERO
     ),
@@ -478,6 +607,51 @@ def _bloque_perfil(recolectados: Dict[str, Any]) -> str:
     return _BLOQUE_SIN_ETAPA
 
 
+# S5-04 · red de seguridad contra el voseo.
+#
+# El prompt ya lo prohíbe ("nunca dibujás, resolvés, querés") y aun así, probando
+# S5-04 con el modelo real, salió en 2 de 13 conversaciones ("¿Qué hacés con
+# números…?", "me contás", "de vos"). El producto es para Colombia; el cliente ya
+# lo había marcado. Pedirlo más fuerte en el prompt "mejora el tono pero no
+# alcanza" (la lección de este repo), así que se revisa la salida.
+#
+# Lista de formas conocidas y no una regla general: "estás", "además", "inglés"
+# terminan igual y son correctas. Ante una de estas, se pide reescribir al tú.
+_VOSEO = re.compile(
+    r"\b(vos|querés|tenés|podés|sabés|hacés|decís|sentís|contás|usás|encontrás|"
+    r"esperás|pensás|imaginás|preferís|elegís|venís|salís|vivís|escribís|"
+    r"necesitás|buscás|llamás|trabajás|estudiás|disfrutás|gustás|ayudás|"
+    r"contame|decime|mirá|fijate|pensá|imaginate|sentite)\b",
+    re.IGNORECASE,
+)
+
+
+def _sin_voseo(texto: str, *, session_id: str, db: Optional[DBSession]) -> str:
+    """Si el texto trae voseo, lo reescribe al tú · ante cualquier fallo, el original."""
+    if not texto or not _VOSEO.search(texto):
+        return texto
+    corregido, meta = call_claude_chat(
+        [{"role": "user", "content": (
+            "Reescribe este mensaje cambiando el voseo por tuteo de español neutro "
+            "(\"querés\" → \"quieres\", \"vos\" → \"tú\", \"contame\" → \"cuéntame\"). "
+            "No cambies nada más: ni el contenido, ni el formato, ni el largo. "
+            "Responde solo con el mensaje reescrito.\n\n" + texto
+        )}],
+        system="Corriges textos al español neutro con tuteo, sin cambiar nada más.",
+        session_id=session_id, feature=FEATURE,
+    )
+    if db is not None:
+        record_ai_usage(
+            db, provider="anthropic", model=meta.get("model"), feature=FEATURE,
+            tokens_input=meta.get("tokens_input"), tokens_output=meta.get("tokens_output"),
+            latency_ms=meta.get("latency_ms"),
+        )
+    if not corregido or _VOSEO.search(corregido):
+        logger.warning("onboarding · no se pudo quitar el voseo", extra={"session_id": session_id})
+        return corregido or texto
+    return corregido
+
+
 def responder(
     mensaje: str,
     historial: List[Dict[str, str]],
@@ -497,12 +671,30 @@ def responder(
     # correcciones ("no, en realidad estoy en décimo").
     nuevos, descartados = extraer(
         mensaje, recolectados, session_id=session_id, db=db, catalogo=catalogo,
+        pregunta_previa=_ultima_pregunta_del_bot(historial),
     )
+    # S5-01 · si llegó el grado, la etapa sale de él (ver `ETAPA_POR_GRADO`).
+    # Se calcula ANTES del filtro de abajo: con la etapa ya puesta, el grado y
+    # el año de nacimiento dejan de verse como "datos que no le aplican".
+    combinados = _etapa_desde_grado({**recolectados, **nuevos})
+    if combinados.get("life_stage") != recolectados.get("life_stage"):
+        nuevos["life_stage"] = combinados["life_stage"]
+
     # C-4 · Sprint 4 · un dato que no corresponde a su etapa no se guarda: con
     # una estudiante de 11°, "me gustan la biología y la química" terminaba como
     # `g9_materias_favoritas`, un hecho que solo existe para 9° y que nadie lee
     # para 11°. Mismo criterio de `aplica()` con el que no se le pregunta.
-    no_aplican = [k for k in list(nuevos) if not catalogo.aplica(k, {**recolectados, **nuevos})]
+    #
+    # S5-01 · pero SÓLO cuando ya se sabe la etapa. Con la etapa desconocida,
+    # `aplica()` devuelve False para todo lo de colegio, y este filtro tiraba el
+    # año de nacimiento que la persona acababa de dar: se le volvía a preguntar
+    # (a Sandra, tres veces). "No sé si le aplica" no es "no le aplica".
+    def _descartar(k: str) -> bool:
+        if k in catalogo.SOLO_PERFIL and catalogo.perfil(combinados) is None:
+            return False
+        return not catalogo.aplica(k, combinados)
+
+    no_aplican = [k for k in list(nuevos) if _descartar(k)]
     for k in no_aplican:
         nuevos.pop(k, None)
     if no_aplican:
@@ -532,18 +724,49 @@ def responder(
         actualizados,
     )
 
+    # S5-04 · quién manda en este turno: el cierre, la sugerencia o "Lo que sigue".
+    # Nunca dos a la vez: con órdenes que chocan, el modelo elige mal.
+    respuestas = sum(1 for t in (historial or []) if t.get("role") == "user") + 1
+    listo = _listo(actualizados, respuestas)
+    sugerir = not listo and toca_sugerir(recolectados, actualizados, respuestas)
+
     plantilla = load_prompt(PROMPT_NAME)
     system = (
         plantilla.replace("{perfil}", _bloque_perfil(actualizados))
         .replace("{momento}", _bloque_momento(actualizados))
         .replace("{recolectado}", _bloque_recolectado(actualizados, set(nuevos)))
-        .replace("{faltantes}", _bloque_faltantes(pendientes))
-        .replace("{cierre}", _bloque_cierre(actualizados, pendientes))
+        # S5-04 · con todo lo necesario, "Lo que sigue" se vacía. Antes convivía
+        # con "Ya puedes cerrar · No hagas más preguntas" y le marcaba un dato
+        # opcional para preguntar: probándolo, Hopper elegía preguntar y la
+        # conversación no cerraba (ni retomaba las carreras sugeridas).
+        .replace("{faltantes}", (
+            "(en este mensaje no preguntas nada de esta lista · ver \"En este mensaje "
+            "le sugieres carreras\", más abajo)"
+        ) if sugerir else _bloque_faltantes([] if listo else pendientes))
+        .replace("{sugerencia}", _bloque_sugerencia(actualizados) if sugerir else "")
+        .replace("{cierre}", _bloque_cierre(actualizados, pendientes, listo))
     )
 
     recortado = list(historial or [])[-MAX_HISTORIAL:]
     mensajes = [{"role": t["role"], "content": t["content"]} for t in recortado]
-    mensajes.append({"role": "user", "content": mensaje})
+    # S5-04 · en los dos turnos que deciden la conversación, la orden se repite
+    # pegada al último mensaje. Probándolo, aun con el momento decidido en código,
+    # el modelo a veces seguía de largo: la instrucción vivía al final de un
+    # system prompt largo y otras partes la tapaban (preguntó el año de nacimiento
+    # en el turno de sugerir; cerró con una pregunta). Esta nota va SÓLO en la
+    # copia que se le manda al modelo: el historial que guarda el front, y que la
+    # persona ve, lleva su mensaje tal cual lo escribió.
+    nota = ""
+    if listo:
+        nota = ("Este es tu mensaje de cierre: sigue \"Ya puedes cerrar\". Sin "
+                "preguntas.")
+    elif sugerir:
+        nota = ("En este mensaje le sugieres carreras: sigue \"En este mensaje le "
+                "sugieres carreras\". No preguntes ningún otro dato.")
+    contenido = mensaje if not nota else (
+        f"{mensaje}\n\n[Nota del sistema para ti, no la menciones ni la cites: {nota}]"
+    )
+    mensajes.append({"role": "user", "content": contenido})
 
     respuesta, meta = call_claude_chat(
         mensajes, system=system, session_id=session_id, feature=FEATURE,
@@ -568,9 +791,10 @@ def responder(
             extra={"session_id": session_id,
                    "error_kind": meta.get("error_kind")},
         )
-        return MENSAJE_FALLBACK, actualizados, catalogo.listo_para_cerrar(actualizados)
+        return MENSAJE_FALLBACK, actualizados, listo
 
-    return respuesta, actualizados, catalogo.listo_para_cerrar(actualizados)
+    respuesta = _sin_voseo(respuesta, session_id=session_id, db=db)
+    return respuesta, actualizados, listo
 
 
 def a_onboarding_answers(recolectados: Dict[str, Any]) -> Dict[str, Any]:

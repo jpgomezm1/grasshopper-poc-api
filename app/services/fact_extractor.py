@@ -216,6 +216,7 @@ def extraer(
     session_id: str,
     db: Optional[DBSession] = None,
     catalogo=perfilador_typeform,
+    pregunta_previa: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], List[str]]:
     """Extrae los hechos del último mensaje de la persona.
 
@@ -226,6 +227,13 @@ def extraer(
         db: sesión para `record_ai_usage`. Sin ella no se registra consumo.
         catalogo: módulo con `HECHOS` y `get_hecho` · por defecto el perfilador
             comercial. El onboarding pasa `app.data.onboarding_hechos`.
+        pregunta_previa: lo último que le preguntó el bot, si se sabe.
+
+            S5-01 · Sprint 5 (2026-11-26). Sin esto el extractor recibía "11" o
+            "2009" a secas y no tenía cómo saber que eran el grado y el año de
+            nacimiento: se abstenía —que es lo correcto ante la duda— y el bot
+            volvía a preguntarlo. A Sandra le preguntó el grado cuatro veces.
+            Con la pregunta al lado, la respuesta corta deja de ser ambigua.
 
     Returns:
         (hechos_validos, descartados). `hechos_validos` ya viene con las claves
@@ -237,6 +245,8 @@ def extraer(
     prompt = (
         plantilla.replace("{catalogo}", _catalogo_para_prompt(catalogo))
         .replace("{ya_recolectado}", _recolectado_para_prompt(recolectados))
+        .replace("{pregunta_previa}", (pregunta_previa or "").strip()[:MAX_TEXTO]
+                 or "(no hay · es el primer mensaje o no se sabe)")
         .replace("{mensaje}", mensaje)
     )
 

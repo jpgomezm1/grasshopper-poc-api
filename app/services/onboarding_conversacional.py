@@ -820,7 +820,33 @@ def responder(
         return MENSAJE_FALLBACK, actualizados, listo
 
     respuesta = _sin_voseo(respuesta, session_id=session_id, db=db)
+
+    # S5-21 · las carreras que sugirió quedan guardadas. Antes solo vivían en el
+    # texto del chat (cuyo historial está en el navegador): el inicio no podía
+    # mostrarlas y el estudiante —gratis sobre todo— perdía lo único de valor
+    # que se llevó. Son los nombres que Hopper pone en negrita al sugerir
+    # (el prompt lo pide así); con menos de dos no se toma como sugerencia.
+    if sugerir or listo:
+        carreras = carreras_en_negrita(respuesta)
+        if len(carreras) >= 2 or (carreras and recolectados.get(CLAVE_CARRERAS)):
+            actualizados = {**actualizados, CLAVE_CARRERAS: carreras}
     return respuesta, actualizados, listo
+
+
+CLAVE_CARRERAS = "carreras_sugeridas"
+# El nombre empieza con letra: sin eso, en "**A**: x **Economía**" se tomaba
+# como "nombre" el pedazo ENTRE dos negritas (": x") — lo atrapó la prueba.
+_NEGRITA = re.compile(r"\*\*([A-Za-zÁÉÍÓÚÑÜáéíóúñü][^*\n]{2,59})\*\*")
+
+
+def carreras_en_negrita(texto: str, maximo: int = 6) -> List[str]:
+    """Los nombres en **negrita** de un mensaje de Hopper, sin repetir, en orden."""
+    vistas: List[str] = []
+    for m in _NEGRITA.finditer(texto or ""):
+        nombre = m.group(1).strip().rstrip(":").strip()
+        if nombre and nombre.lower() not in (v.lower() for v in vistas):
+            vistas.append(nombre)
+    return vistas[:maximo]
 
 
 def a_onboarding_answers(recolectados: Dict[str, Any]) -> Dict[str, Any]:
@@ -845,6 +871,9 @@ def a_onboarding_answers(recolectados: Dict[str, Any]) -> Dict[str, Any]:
     `birthdate` → `user.birthdate`.
     """
     fuera = catalogo.a_onboarding_answers(recolectados)
+    # S5-21 · no es un hecho del catálogo (no se le pregunta): viaja aparte.
+    if recolectados.get(CLAVE_CARRERAS):
+        fuera[CLAVE_CARRERAS] = list(recolectados[CLAVE_CARRERAS])
 
     anio = fuera.get("birthdate")
     if isinstance(anio, int):

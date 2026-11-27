@@ -15,7 +15,7 @@ import logging
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session as DBSession
 
 from app.api.v1.auth import get_current_user
@@ -57,6 +57,21 @@ def _get_user_or_404(db: DBSession, user_id: UUID) -> User:
     return user
 
 
+def _lanzar_en_segundo_plano(background: BackgroundTasks, user_id, force_refresh: bool):
+    """202 + la hora de inicio · ver `report_service.generar_en_segundo_plano`."""
+    from datetime import datetime
+
+    from fastapi.responses import JSONResponse
+
+    desde = datetime.utcnow().isoformat()
+    background.add_task(
+        report_service.generar_en_segundo_plano, user_id,
+        force_refresh_recommendations=force_refresh,
+    )
+    return JSONResponse(status_code=status.HTTP_202_ACCEPTED,
+                        content={"estado": "generando", "desde": desde})
+
+
 def _get_report_or_404(db: DBSession, report_id: UUID) -> Report:
     rep = db.query(Report).filter(Report.id == report_id).first()
     if rep is None:
@@ -81,7 +96,9 @@ def _get_report_or_404(db: DBSession, report_id: UUID) -> Report:
     dependencies=[Depends(requiere("reporte_pdf"))],
 )
 def post_generate(
+    background: BackgroundTasks,
     force_refresh: bool = False,
+    en_segundo_plano: bool = False,
     current_user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
@@ -89,6 +106,10 @@ def post_generate(
 
     Estudiantes generan el suyo. Para generar el de otro estudiante usa
     `POST /reports/generate/{user_id}` (psicólogo/admin/super).
+
+    `en_segundo_plano=true` (2026-11-27) responde 202 de inmediato y genera
+    después: la primera generación tarda ~90 s y Heroku corta a los 30 (H12).
+    El front consulta `/reports/me` hasta ver un informe posterior a `desde`.
     """
     if current_user.role != UserRole.STUDENT:
         raise HTTPException(
@@ -98,6 +119,9 @@ def post_generate(
                 "reporte. Usa /reports/generate/{user_id} para staff."
             ),
         )
+
+    if en_segundo_plano:
+        return _lanzar_en_segundo_plano(background, current_user.id, force_refresh)
 
     try:
         report, signed, is_stale = report_service.generate_and_store_report(
@@ -120,7 +144,9 @@ def post_generate(
 )
 def post_generate_for(
     user_id: UUID,
+    background: BackgroundTasks,
     force_refresh: bool = False,
+    en_segundo_plano: bool = False,
     current_user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
@@ -132,6 +158,9 @@ def post_generate_for(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="No tienes permisos para generar el reporte de este estudiante.",
         )
+
+    if en_segundo_plano:
+        return _lanzar_en_segundo_plano(background, target.id, force_refresh)
 
     try:
         report, signed, is_stale = report_service.generate_and_store_report(

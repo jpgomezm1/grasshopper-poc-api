@@ -26,7 +26,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session as DBSession
 
@@ -141,6 +141,8 @@ def _student_to_summary(user: User, school: Optional[School]) -> GhStudentSummar
 )
 def request_gh_contact(
     body: GhContactRequestIn,
+    # Opcional: FastAPI lo inyecta; quien llame la función directo no avisa.
+    background: BackgroundTasks = None,
     db: DBSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -174,6 +176,14 @@ def request_gh_contact(
 
     db.commit()
     db.refresh(current_user)
+
+    # S5-18 · avisarle al equipo (correo + campana), en segundo plano y una sola
+    # vez por solicitud: volver a tocar el botón con una ya pendiente la refresca
+    # pero no manda otro correo.
+    if background is not None and previous_status != "pending":
+        from app.services import aviso_solicitudes
+
+        background.add_task(aviso_solicitudes.avisar_en_segundo_plano, current_user.id)
 
     return GhContactRequestOut(
         requested_at=current_user.gh_contact_requested_at,

@@ -121,6 +121,31 @@ def test_la_parte_cacheada_del_extractor_no_cambia_entre_llamadas(cliente_tool):
     assert a == b
 
 
+def test_un_texto_libre_que_llega_como_lista_se_guarda(monkeypatch):
+    # Haiku 5.5 manda "soy organizada y explico bien" como lista en `valores`
+    # con `valor` vacío. Se descartaba y Hopper le volvía a preguntar.
+    def falso_tool(prompt, **kw):
+        return {"hechos": [{"id": "voice_strengths", "confianza": "alta", "valor": "",
+                            "valores": ["Soy organizada", "Explico bien las cosas"]}]}, {"model": "x"}
+
+    monkeypatch.setattr(fe, "call_claude_tool", falso_tool)
+    hechos, descartados = fe.extraer("soy organizada y explico bien", {}, session_id="t",
+                                     catalogo=oc.catalogo)
+    assert hechos["voice_strengths"] == "Soy organizada, Explico bien las cosas"
+    assert descartados == []
+
+
+def test_una_opcion_que_llega_como_lista_sigue_sin_adivinarse(monkeypatch):
+    # Para hechos con opciones, elegir entre dos valores sería adivinar.
+    def falso_tool(prompt, **kw):
+        return {"hechos": [{"id": "international_interest", "confianza": "alta",
+                            "valores": ["intl_yes", "intl_no"]}]}, {"model": "x"}
+
+    monkeypatch.setattr(fe, "call_claude_tool", falso_tool)
+    hechos, _ = fe.extraer("no sé", {}, session_id="t", catalogo=oc.catalogo)
+    assert "international_interest" not in hechos
+
+
 def test_los_placeholders_del_extractor_van_abajo_de_la_marca():
     fijo, _ = partir_prompt(load_prompt(fe.PROMPT_NAME))
     for ph in ("{ya_recolectado}", "{pregunta_previa}", "{mensaje}"):

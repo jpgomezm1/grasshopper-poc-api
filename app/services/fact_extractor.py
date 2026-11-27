@@ -186,6 +186,16 @@ def _coercionar(hecho: Hecho, item: Dict[str, Any]) -> Optional[Any]:
                 validos.append(codigo)
         return validos or None
 
+    # Un hecho de TEXTO que llega como lista en `valores`. Lo hace Haiku 5.5 (el
+    # extractor desde 2026-11-27) cuando la persona cuenta dos cosas: "soy
+    # organizada y explico bien" llegaba como ["Soy organizada", "Explico bien
+    # las cosas"] con `valor` vacío, se descartaba, y Hopper le volvía a
+    # preguntar en qué era buena. En texto libre no hay vocabulario que validar:
+    # se unen. (Para `opcion` NO se hace: ahí elegir entre dos valores es adivinar.)
+    if (hecho.tipo == "texto" and (not isinstance(crudo, str) or not crudo.strip())
+            and isinstance(crudos_lista, list)):
+        crudo = ", ".join(str(x).strip() for x in crudos_lista if str(x).strip())
+
     if not isinstance(crudo, str) or not crudo.strip():
         return None
     valor = crudo.strip()

@@ -214,6 +214,35 @@ def get_report(
     )
 
 
+@router.get("/{report_id}/pdf")
+def get_report_pdf(report_id: UUID, t: str = "", db: DBSession = Depends(get_db)):
+    """El PDF mismo · S5-12 (2026-11-27).
+
+    Sin sesión a propósito: el botón del front abre este enlace en el navegador,
+    como antes abría la URL firmada del storage. Lo protege el token `t` (firmado,
+    de un solo uso por informe, vence en 1 hora), que solo entrega quien ya pasó
+    los permisos de `/reports/me` o `/reports/{id}`.
+    """
+    if not t or not report_service.token_de_descarga_valido(t, str(report_id)):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="El enlace venció. Vuelve a descargar.")
+    rep = _get_report_or_404(db, report_id)
+    try:
+        contenido = report_service.bytes_del_pdf(rep)
+    except report_service.ReportError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Este informe ya no está disponible. Genera uno nuevo.",
+        )
+    from fastapi.responses import Response
+
+    return Response(
+        content=contenido,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="informe-mentoring.pdf"',
+                 "Cache-Control": "private, no-store"},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Send by email
 # ---------------------------------------------------------------------------

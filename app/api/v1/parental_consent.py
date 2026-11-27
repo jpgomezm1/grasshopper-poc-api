@@ -12,6 +12,8 @@ que aún no tienen consentimiento parental firmado.
 """
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DBSession
@@ -56,7 +58,10 @@ def require_parental_consent_if_minor(
 
 
 class RequestConsentBody(BaseModel):
-    parent_email: str
+    # S5-11 · opcional: sin correo se REENVÍA al acudiente ya registrado. La
+    # pantalla del estudiante solo conoce el correo enmascarado (s***@…), así que
+    # para reenviar tenía que adivinarlo y escribirlo de nuevo.
+    parent_email: Optional[str] = None
 
 
 @router_me.get("/status", summary="M-006 · estado del consentimiento parental")
@@ -79,9 +84,14 @@ def request_consent(
         raise HTTPException(status_code=403, detail="student-only endpoint")
     if current_user.consent_parental_at is not None:
         raise HTTPException(status_code=400, detail="El consentimiento ya fue otorgado.")
+    correo = (body.parent_email or "").strip() or current_user.parental_consent_parent_email
+    if not correo:
+        raise HTTPException(status_code=400, detail="Escribe el correo de tu acudiente.")
     try:
+        # Reenviar genera un enlace nuevo y el anterior deja de servir: así no
+        # quedan dos enlaces de firma vivos para el mismo menor.
         return parental_consent_service.request_consent(
-            db, current_user, body.parent_email, request=request
+            db, current_user, correo, request=request
         )
     except ParentalConsentError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

@@ -265,13 +265,25 @@ class _ResendBackend:
 _backend: EmailBackend | None = None
 
 
+# Dominio verificado en Resend (2026-11-27). Ver la nota en `config.email_from`.
+REMITENTE_VERIFICADO = "Mentoring <notifications@updates.stayirrelevant.com>"
+
+
+def remitente(settings) -> str:
+    """EMAIL_FROM → RESEND_FROM_EMAIL → el remitente verificado · nunca uno sin verificar."""
+    for valor in (getattr(settings, "email_from", ""), getattr(settings, "resend_from_email", "")):
+        if (valor or "").strip():
+            return valor.strip()
+    return REMITENTE_VERIFICADO
+
+
 def _build_backend() -> EmailBackend:
     """Resolve which backend to use based on env."""
     from app.config import get_settings
 
     settings = get_settings()
     api_key = (settings.resend_api_key or "").strip()
-    from_email = (settings.email_from or "Mentoring <hola@grasshopper.co>").strip()
+    from_email = remitente(settings)
 
     if not api_key:
         return _StubBackend()

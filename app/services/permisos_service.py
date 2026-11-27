@@ -34,6 +34,9 @@ class Permisos:
     funciones: Dict[str, Acceso] = field(default_factory=dict)
     tests: Dict[str, Acceso] = field(default_factory=dict)
     ingles: Acceso = field(default_factory=lambda: Acceso(False))
+    # 2026-11-27 · el test que su plan gratis sí incluye (con su lectura) · None
+    # si no es gratis o no se sabe su grado. Ver `TEST_GRATIS_POR_TRAMO`.
+    test_gratis: Optional[str] = None
 
 
 def tramo_de(user: Any) -> Optional[str]:
@@ -87,10 +90,13 @@ def permisos(db: Any, user: Any) -> Permisos:
 
     puede_tests = _alcanza(p.plan, matriz.FUNCIONES["tests"]["plan"])
     de_su_grado = matriz.TESTS_POR_TRAMO.get(tramo, ()) if tramo else ()
+    if not puede_tests and tramo:
+        gratis = matriz.TEST_GRATIS_POR_TRAMO.get(tramo)
+        resultado.test_gratis = gratis if gratis in de_su_grado else None
     for test_id in _todos_los_tests():
         if not sin_filtro_de_grado and test_id not in de_su_grado:
             resultado.tests[test_id] = Acceso(False, "no_es_de_su_grado", "pago")
-        elif not puede_tests:
+        elif not puede_tests and test_id != resultado.test_gratis:
             resultado.tests[test_id] = Acceso(False, "plan", "pago")
         else:
             resultado.tests[test_id] = Acceso(True)
@@ -107,6 +113,15 @@ def permisos(db: Any, user: Any) -> Permisos:
 def puede(db: Any, user: Any, funcion: str) -> Acceso:
     """Atajo para el bloqueo en el backend (D-3)."""
     return permisos(db, user).funciones[funcion]
+
+
+def puede_lectura(db: Any, user: Any, test_id: Optional[str] = None) -> Acceso:
+    """La lectura de un test · la del plan, o la de SU test gratis (2026-11-27)."""
+    p = permisos(db, user)
+    acceso = p.funciones["lectura_tests"]
+    if acceso.permitido or (test_id and test_id == p.test_gratis):
+        return Acceso(True)
+    return acceso
 
 
 def puede_test(db: Any, user: Any, test_id: str) -> Acceso:

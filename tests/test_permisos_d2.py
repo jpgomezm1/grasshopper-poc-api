@@ -61,7 +61,9 @@ def test_gratis_solo_tiene_el_bot_y_el_onboarding(db):
     assert abiertas == {"onboarding", "senal_preliminar"}
     assert p.funciones["tests"].motivo == "plan"
     assert p.funciones["tests"].plan_requerido == "pago"
-    assert not any(a.permitido for a in p.tests.values())
+    # 2026-11-27 · solo su test gratis (el primero de 11°) queda abierto.
+    assert {t for t, a in p.tests.items() if a.permitido} == {"istrong"}
+    assert p.test_gratis == "istrong"
 
 
 def test_pago_abre_todo_menos_lo_vip(db):

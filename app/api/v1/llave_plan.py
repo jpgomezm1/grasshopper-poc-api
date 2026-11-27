@@ -93,14 +93,18 @@ def requiere_ingles(
 
 
 def requiere_lectura_nueva(
+    test_id: str = "",
     only_cached: bool = False,
     db: DBSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> None:
     """La lectura de un test: generarla es pago; leer una ya guardada
-    (`?only_cached=true`, lo que usan el perfil y el PDF) no se bloquea."""
+    (`?only_cached=true`, lo que usan el perfil y el PDF) no se bloquea.
+
+    `test_id` llega del path (`/{test_id}/interpretation`): la lectura del test
+    gratis de su grado no se bloquea (2026-11-27, `TEST_GRATIS_POR_TRAMO`)."""
     if only_cached:
         return
-    acceso = permisos_service.puede(db, current_user, "lectura_tests")
+    acceso = permisos_service.puede_lectura(db, current_user, test_id or None)
     if not acceso.permitido:
         raise _negar("lectura_tests", acceso)

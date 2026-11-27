@@ -99,5 +99,24 @@ TESTS_POR_TRAMO: Dict[str, Tuple[str, ...]] = {
     RUTA_PROFESIONAL: ("mbti", "istrong", "values", "career-anchors"),
 }
 
+# El test que el plan GRATIS puede hacer, con su lectura · uno por grado.
+#
+# Propuesta de JP/irrelevant del 2026-11-27 para abrir la conversación con
+# Verónica (docs/Estado y planes/RECORRIDO_USUARIO_NUEVO_2026-11-27.md). Hasta
+# hoy el gratis terminaba el chat y TODO tenía candado: llegaba al muro de pago
+# con las manos vacías. Con esto vive el producto de verdad (chat + carreras +
+# un test con su lectura) antes de toparse con el pago. Retoma lo que ella
+# misma pidió en el Sprint 2: "un pedazo gratis de plataforma".
+#
+# Es el PRIMERO de la malla de su grado (el que `nextStep` le pide primero).
+# Para cambiarlo o quitarlo (dejar el dict vacío = como antes), solo aquí.
+TEST_GRATIS_POR_TRAMO: Dict[str, str] = {
+    RUTA_GRADO_9: "vark",
+    RUTA_GRADO_10: "bigfive",
+    RUTA_GRADO_11: "istrong",
+    RUTA_GRADO_12: "recheck",
+    RUTA_PROFESIONAL: "mbti",
+}
+
 # El test de inglés (AMES) va aparte: no es un test vocacional. Opcional en 10°.
 INGLES_EN_TRAMOS: Tuple[str, ...] = (RUTA_GRADO_10, RUTA_GRADO_11, RUTA_GRADO_12, RUTA_PROFESIONAL)

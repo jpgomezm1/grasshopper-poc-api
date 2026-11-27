@@ -1,0 +1,108 @@
+# Versiones EXACTAS que corrían en producción (Heroku v112, pip freeze, 2026-11-27).
+#
+# Por qué existe: requirements.txt pide rangos ("sentry-sdk>=1.40.0") y cada build
+# de Heroku instala lo último que haya. El 27-11 el deploy v113 instaló
+# sentry-sdk 3.0.1, que ya no acepta `send_default_pii`, y la API no arrancó
+# (H10 · rollback a v112). Las pruebas no lo vieron: en local Sentry no se activa.
+#
+# requirements.txt carga este archivo con `-c`: los rangos de allá dicen qué se
+# necesita; esto fija qué versión exacta se instala, igual en local y en Heroku.
+#
+# Para subir una librería: cambiar su línea aquí, correr la suite completa y
+# desplegar. Para regenerarlo desde producción:
+#     heroku run -a grasshopper-api "pip freeze"
+
+alembic==1.13.1
+annotated-types==0.8.0
+anthropic==0.112.0
+anyio==4.15.1
+bcrypt==5.0.0
+brotli==1.2.1
+certifi==2026.10.23
+cffi==2.1.1
+charset-normalizer==3.5.2
+click==8.5.0
+cryptography==50.0.2
+cssselect2==0.10.1
+Deprecated==1.3.1
+deprecation==2.1.0
+distro==1.9.0
+dnspython==2.9.1
+docstring_parser==0.18.0
+ecdsa==0.19.2
+email-validator==2.3.0
+et_xmlfile==2.0.0
+fastapi==0.109.2
+fonttools==4.68.0
+fpdf2==2.9.0
+gotrue==2.12.4
+greenlet==3.5.6
+h11==0.16.0
+h2==4.4.1
+hpack==4.2.0
+httpcore==1.0.9
+httpcore2==2.16.0
+httptools==0.9.0
+httpx==0.26.0
+httpx2==2.16.0
+hyperframe==6.1.0
+idna==3.20
+Jinja2==3.1.6
+jiter==0.18.0
+limits==5.8.0
+lxml==6.1.3
+Mako==1.4.3
+MarkupSafe==3.0.4
+openai==3.42.0
+openpyxl==3.1.5
+packaging==26.3
+passlib==1.7.4
+pdfminer.six==20260107
+pdfplumber==0.11.10
+pillow==13.0.0
+postgrest==1.1.1
+psycopg2-binary==2.9.10
+pyasn1==0.4.8
+pycparser==3.12
+pydantic==2.5.3
+pydantic-settings==2.1.0
+pydantic_core==2.14.6
+pydyf==0.13.0
+PyJWT==2.15.1
+pypdfium2==5.14.0
+pyphen==0.18.1
+python-dateutil==2.9.0.post0
+python-docx==1.1.2
+python-dotenv==1.2.2
+python-jose==3.4.0
+python-multipart==0.0.33
+PyYAML==6.0.3
+realtime==2.5.3
+requests==2.34.2
+resend==2.50.1
+rsa==4.9.1
+sentry-sdk==2.73.0
+six==1.17.0
+slowapi==0.1.10
+sniffio==1.3.1
+SQLAlchemy==2.0.25
+starlette==0.36.3
+storage3==0.12.1
+StrEnum==0.4.15
+structlog==26.1.0
+supabase==2.16.0
+supafunc==0.10.2
+tenacity==9.2.1
+tinycss2==1.5.1
+tinyhtml5==2.1.0
+truststore==0.10.5
+typing_extensions==4.16.0
+urllib3==2.8.0
+uvicorn==0.27.0
+uvloop==0.23.0
+watchfiles==1.3.0
+weasyprint==68.1
+webencodings==0.6.1
+websockets==15.0.1
+wrapt==2.5.2
+zopfli==0.4.3

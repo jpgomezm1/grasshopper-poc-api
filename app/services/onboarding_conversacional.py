@@ -52,9 +52,47 @@ PROMPT_NAME = "onboarding_conversacional"
 PROMPT_VERSION = "onboarding_conversacional_v1"
 FEATURE = "onboarding_conversacion"
 
-# Cuántos turnos previos se le pasan al modelo. Suficiente para que la
-# conversación tenga memoria corta y no para que el prompt crezca sin control.
-MAX_HISTORIAL = 16
+# Cuántos mensajes previos se le pasan al modelo.
+#
+# S5-01 · Sprint 5 (2026-11-26). Eran 16 (8 idas y vueltas) y el onboarding real
+# dura bastante más: la conversación de Sandra pasó de 30 mensajes. Pasada la
+# mitad, el modelo ya no veía el principio y volvió a preguntarle por la materia
+# que le gusta y por "qué te piden tus amigos", que ya había contestado — *"ya te
+# había contestado que me gustan las matemáticas"*. Los mensajes son cortos; 60
+# cubre una conversación entera sin que el prompt crezca sin control.
+MAX_HISTORIAL = 60
+
+# S5-01 · el grado dice la etapa. Si alguien está en 11°, está en el colegio:
+# no es una deducción ambigua como la edad, es lo mismo dicho de otra forma.
+# Sin esto, "Colegio" no se guardaba (el catálogo distingue 9°-10° de 11° y la
+# respuesta no alcanza para elegir), y mientras faltara la etapa el grado y el
+# año de nacimiento se descartaban. El bot los volvía a pedir.
+ETAPA_POR_GRADO = {
+    "9": "high_school_early",
+    "10": "high_school_early",
+    "11": "high_school",
+    "12": "high_school",
+}
+
+# Etapas de colegio · un grado explícito puede corregir cuál de las dos es,
+# pero nunca convierte en colegial a quien dijo que está en la universidad.
+_ETAPAS_COLEGIO = ("high_school_early", "high_school", None, "")
+
+
+def _etapa_desde_grado(hechos: Dict[str, Any]) -> Dict[str, Any]:
+    """Completa (o corrige) la etapa de colegio a partir del grado · dict NUEVO."""
+    etapa = ETAPA_POR_GRADO.get(str(hechos.get("grade") or "").strip())
+    if etapa and hechos.get("life_stage") in _ETAPAS_COLEGIO:
+        return {**hechos, "life_stage": etapa}
+    return hechos
+
+
+def _ultima_pregunta_del_bot(historial: List[Dict[str, str]]) -> Optional[str]:
+    """Lo último que dijo Hopper · el extractor lo necesita para leer "11" o "2009"."""
+    for t in reversed(historial or []):
+        if t.get("role") == "assistant" and (t.get("content") or "").strip():
+            return t["content"]
+    return None
 
 # Si el modelo no responde, la conversación no puede quedarse muda: la persona
 # está en el primer minuto del producto y un silencio se lee como que se rompió.
@@ -497,12 +535,30 @@ def responder(
     # correcciones ("no, en realidad estoy en décimo").
     nuevos, descartados = extraer(
         mensaje, recolectados, session_id=session_id, db=db, catalogo=catalogo,
+        pregunta_previa=_ultima_pregunta_del_bot(historial),
     )
+    # S5-01 · si llegó el grado, la etapa sale de él (ver `ETAPA_POR_GRADO`).
+    # Se calcula ANTES del filtro de abajo: con la etapa ya puesta, el grado y
+    # el año de nacimiento dejan de verse como "datos que no le aplican".
+    combinados = _etapa_desde_grado({**recolectados, **nuevos})
+    if combinados.get("life_stage") != recolectados.get("life_stage"):
+        nuevos["life_stage"] = combinados["life_stage"]
+
     # C-4 · Sprint 4 · un dato que no corresponde a su etapa no se guarda: con
     # una estudiante de 11°, "me gustan la biología y la química" terminaba como
     # `g9_materias_favoritas`, un hecho que solo existe para 9° y que nadie lee
     # para 11°. Mismo criterio de `aplica()` con el que no se le pregunta.
-    no_aplican = [k for k in list(nuevos) if not catalogo.aplica(k, {**recolectados, **nuevos})]
+    #
+    # S5-01 · pero SÓLO cuando ya se sabe la etapa. Con la etapa desconocida,
+    # `aplica()` devuelve False para todo lo de colegio, y este filtro tiraba el
+    # año de nacimiento que la persona acababa de dar: se le volvía a preguntar
+    # (a Sandra, tres veces). "No sé si le aplica" no es "no le aplica".
+    def _descartar(k: str) -> bool:
+        if k in catalogo.SOLO_PERFIL and catalogo.perfil(combinados) is None:
+            return False
+        return not catalogo.aplica(k, combinados)
+
+    no_aplican = [k for k in list(nuevos) if _descartar(k)]
     for k in no_aplican:
         nuevos.pop(k, None)
     if no_aplican:

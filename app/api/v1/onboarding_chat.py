@@ -25,9 +25,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session as DBSession
 
-from app.api.v1.auth import _sync_onboarding_to_user_columns, get_current_user
+from app.api.v1.auth import _sync_onboarding_to_user_columns, get_current_user, marcar_onboarding_completo
 from app.db.database import get_db
-from app.db.models import User
+from app.db.models import OnboardingStatus, User
 from app.services import onboarding_conversacional as conv
 
 logger = logging.getLogger(__name__)
@@ -168,6 +168,24 @@ def turno(
         _persistir(db, user, actualizados)
     except Exception:  # pragma: no cover · guardar no puede tumbar el turno
         logger.warning("no se pudo persistir el onboarding conversacional",
+                       exc_info=True, extra={"user_id": str(user.id)})
+        db.rollback()
+
+    # 2026-11-27 · el estado lo marca el servidor, no solo el botón final:
+    #  - al llegar al cierre, "terminado" (antes, quien cerraba la pestaña sin
+    #    tocar "Terminar" quedaba "sin empezar" aunque hubiera respondido todo, y
+    #    el inicio le seguía pidiendo "Termina de contarme quién eres");
+    #  - mientras conversa, "en curso" (los paneles del colegio lo contaban
+    #    como "sin empezar").
+    try:
+        if listo and user.onboarding_status != OnboardingStatus.COMPLETED:
+            marcar_onboarding_completo(db, user)
+            db.commit()
+        elif actualizados and user.onboarding_status == OnboardingStatus.NOT_STARTED:
+            user.onboarding_status = OnboardingStatus.IN_PROGRESS
+            db.commit()
+    except Exception:  # pragma: no cover · el estado no puede tumbar el turno
+        logger.warning("no se pudo marcar el estado del onboarding",
                        exc_info=True, extra={"user_id": str(user.id)})
         db.rollback()
 

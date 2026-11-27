@@ -101,10 +101,13 @@ def test_el_chat_sin_parte_fija_manda_lo_mismo_que_antes(cliente_texto):
 # --- extractor -------------------------------------------------------------
 
 
-def test_el_extractor_usa_el_modelo_de_extraccion_y_cachea_catalogo_y_reglas(cliente_tool):
+def test_el_extractor_usa_sonnet_y_cachea_catalogo_y_reglas(cliente_tool):
+    # Sonnet y NO Haiku: probado en un recorrido real, Haiku dejó sin guardar
+    # una fortaleza 2 de cada 10 veces y Hopper la volvió a preguntar (S5-01).
     fe.extraer("me gustan las matemáticas", {}, session_id="t", catalogo=oc.catalogo)
     k = cliente_tool.llamadas[0]
-    assert k["model"] == get_settings().ai_model_extraccion
+    assert k["model"] == get_settings().ai_model
+    assert k["model"] != get_settings().ai_model_extraccion
     fijo, variable = k["messages"][0]["content"]
     assert fijo["cache_control"] == {"type": "ephemeral"}
     assert "## Reglas" in fijo["text"] and "voice_passion" in fijo["text"]

@@ -58,6 +58,9 @@ class PermisosResponse(BaseModel):
     funciones: Dict[str, AccesoOut]
     tests: Dict[str, AccesoOut]
     ingles: AccesoOut
+    # 2026-11-27 · el test que su plan gratis incluye, con su lectura · None si
+    # no aplica. El front lo usa para decirle cuál es su test gratis.
+    test_gratis: Optional[str] = None
 
 
 def _a(acceso) -> AccesoOut:
@@ -80,4 +83,5 @@ def mis_permisos(
         funciones={k: _a(v) for k, v in p.funciones.items()},
         tests={k: _a(v) for k, v in p.tests.items()},
         ingles=_a(p.ingles),
+        test_gratis=p.test_gratis,
     )

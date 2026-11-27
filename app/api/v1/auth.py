@@ -852,6 +852,21 @@ def complete_onboarding(
     db: DBSession = Depends(get_db)
 ):
     """Mark onboarding as completed and create initial journey session."""
+    marcar_onboarding_completo(db, current_user)
+    db.commit()
+    db.refresh(current_user)
+
+    return _user_response_with_consent(current_user)
+
+
+def marcar_onboarding_completo(db: DBSession, current_user: User) -> None:
+    """Lo que hace "terminar el onboarding", sin commit · una sola definición.
+
+    La usan el botón final (`POST /me/complete-onboarding`) y, desde 2026-11-27,
+    el turno del chat que llega a `listo`: quien cerraba la pestaña sin tocar el
+    botón quedaba con el onboarding "sin empezar" aunque hubiera respondido todo.
+    Es idempotente: re-siembra la misma sesión con las mismas respuestas.
+    """
     current_user.onboarding_status = OnboardingStatus.COMPLETED
 
     # Create initial session for user if they don't have one. B-02: la sembramos
@@ -871,11 +886,6 @@ def complete_onboarding(
         db.add(session)
     else:
         seed_session_from_onboarding(existing_session, current_user.onboarding_answers)
-
-    db.commit()
-    db.refresh(current_user)
-
-    return _user_response_with_consent(current_user)
 
 
 @router.get("/me/session")

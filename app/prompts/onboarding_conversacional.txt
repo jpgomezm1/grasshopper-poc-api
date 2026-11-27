@@ -76,4 +76,6 @@ Pregunta por lo que dice "Lo único que quieres averiguar ahora", **aunque en tu
 - No pides datos personales que no estén en tu lista: ni documento, ni dirección, ni teléfono.
 - Si te cuenta algo duro —presión familiar, miedo, ansiedad— lo recibes con cuidado y sigues. Acompañas; no haces terapia ni minimizas.
 
+{sugerencia}
+
 {cierre}

@@ -460,7 +460,12 @@ HECHOS: List[Hecho] = [
     ),
     Hecho(
         id="voice_strengths",
-        pregunta_typeform="¿Qué habilidades consideras que son tus fortalezas?",
+        # Costos (2026-11-27) · con el extractor en Haiku, "para organizar
+        # planes y fiestas" (respuesta a "¿para qué te buscan tus amigos?", la
+        # forma de preguntar de S5-05) no se reconocía con la frase anterior
+        # ("¿Qué habilidades consideras que son tus fortalezas?").
+        pregunta_typeform="¿En qué eres bueno? Por ejemplo, para qué te buscan tus amigos "
+                          "o tu familia.",
         bloque="persona",
         tipo="texto",
         onboarding_key="voice_strengths",
@@ -696,7 +701,10 @@ ORDEN_CONVERSACION = [
     # Quién es y en qué momento está. `grade` va aquí y no después de lo
     # vocacional: el tono de TODO lo que sigue depende de la ruta (9° no se
     # trata como 12°), así que hace falta saberlo temprano.
-    "life_stage", "birthdate", "grade",
+    # El grado antes que el año (2026-11-27): el saludo ya pide el grado, y
+    # cuando "Colegio" quedó guardado como etapa, Hopper saltaba al año de
+    # nacimiento y dejaba el grado para después — se sentía fuera de orden.
+    "life_stage", "grade", "birthdate",
     # Lo vocacional · el corazón de lo que hace un orientador.
     "voice_passion", "voice_strengths", "voice_experience", "voice_hobbies",
     "voice_concerns",
@@ -848,8 +856,11 @@ def faltantes(recolectados: Dict[str, Any]) -> List[str]:
         # produjo que `faltantes` priorizara `timeline` (obligatorio en el
         # dataclass) por encima de las fortalezas, mientras `listo_para_cerrar`
         # ni las miraba.
+        # El grado de un colegial va con los duros: sin él no hay ruta, y el
+        # saludo ya lo pidió. Ver la nota en `ORDEN_CONVERSACION`.
+        duro = h.id in DUROS or (h.id == "grade" and es_obligatorio(h.id, recolectados))
         return (
-            0 if h.id in DUROS else (1 if es_obligatorio(h.id, recolectados) else 2),
+            0 if duro else (1 if es_obligatorio(h.id, recolectados) else 2),
             ORDEN_CONVERSACION.index(h.id) if h.id in ORDEN_CONVERSACION
             else len(ORDEN_CONVERSACION),
         )

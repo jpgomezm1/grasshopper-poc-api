@@ -110,7 +110,10 @@ def test_lo_duro_se_pregunta_primero():
     assert "budget" not in cat.DUROS
 
     orden_colegio = cat.faltantes({"life_stage": "high_school"})
-    assert orden_colegio[0] == "birthdate"
+    # 2026-11-27 · el grado va antes que el año: el saludo ya pide el grado, y
+    # preguntar el año primero se sentía fuera de orden. El año sigue entre los
+    # primeros, justo después.
+    assert orden_colegio[:2] == ["grade", "birthdate"]
 
 
 def test_se_cierra_sin_haber_preguntado_las_catorce():

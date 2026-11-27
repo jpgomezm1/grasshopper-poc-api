@@ -36,7 +36,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session as DBSession
 
-from app.core.ai_client import call_claude_chat, load_prompt
+from app.config import get_settings
+from app.core.ai_client import call_claude_chat, load_prompt, partir_prompt
 from app.data import onboarding_hechos as catalogo
 from app.services.ai_usage_service import record_ai_usage
 # Se importa en vez de duplicarse · es una función pura sobre listas y está
@@ -86,6 +87,17 @@ def _etapa_desde_grado(hechos: Dict[str, Any]) -> Dict[str, Any]:
     if etapa and hechos.get("life_stage") in _ETAPAS_COLEGIO:
         return {**hechos, "life_stage": etapa}
     return hechos
+
+
+_COLEGIO = re.compile(r"\b(colegio|bachillerato|bachiller)\b", re.IGNORECASE)
+# "Ya terminé el colegio", "me gradué del colegio", "salí del colegio" dicen otra
+# etapa (`school_grad`): esos los resuelve el extractor, no esta regla.
+_YA_NO = re.compile(r"\b(termin|gradu|sal[ií]|acab)", re.IGNORECASE)
+
+
+def _dice_colegio(mensaje: str) -> bool:
+    """¿Dijo que está en el colegio, sin decir que ya terminó?"""
+    return bool(_COLEGIO.search(mensaje or "")) and not _YA_NO.search(mensaje or "")
 
 
 def _ultima_pregunta_del_bot(historial: List[Dict[str, str]]) -> Optional[str]:
@@ -639,6 +651,8 @@ def _sin_voseo(texto: str, *, session_id: str, db: Optional[DBSession]) -> str:
         )}],
         system="Corriges textos al español neutro con tuteo, sin cambiar nada más.",
         session_id=session_id, feature=FEATURE,
+        # Costos · cambiar formas verbales es mecánico: modelo de extracción.
+        model=get_settings().ai_model_extraccion,
     )
     if db is not None:
         record_ai_usage(
@@ -673,6 +687,15 @@ def responder(
         mensaje, recolectados, session_id=session_id, db=db, catalogo=catalogo,
         pregunta_previa=_ultima_pregunta_del_bot(historial),
     )
+    # Costos (2026-11-27) · "Colegio" a secas. El catálogo distingue 9°-10° de
+    # 11° y la respuesta no alcanza para elegir: Sonnet a veces lo guardaba,
+    # Haiku (el extractor ahora) se abstiene. Sin etapa, Hopper la volvía a
+    # preguntar — lo mismo que arregló S5-01. Se guarda provisional como colegio
+    # y el grado la corrige después (`_etapa_desde_grado`), que es obligatorio
+    # para colegio y se pregunta enseguida.
+    if not recolectados.get("life_stage") and "life_stage" not in nuevos and _dice_colegio(mensaje):
+        nuevos["life_stage"] = "high_school_early"
+
     # S5-01 · si llegó el grado, la etapa sale de él (ver `ETAPA_POR_GRADO`).
     # Se calcula ANTES del filtro de abajo: con la etapa ya puesta, el grado y
     # el año de nacimiento dejan de verse como "datos que no le aplican".
@@ -730,7 +753,9 @@ def responder(
     listo = _listo(actualizados, respuestas)
     sugerir = not listo and toca_sugerir(recolectados, actualizados, respuestas)
 
-    plantilla = load_prompt(PROMPT_NAME)
+    # Costos (2026-11-27) · las reglas de Hopper (arriba de la marca del prompt)
+    # son idénticas en cada turno y van cacheadas; abajo va lo de este turno.
+    system_fijo, plantilla = partir_prompt(load_prompt(PROMPT_NAME))
     system = (
         plantilla.replace("{perfil}", _bloque_perfil(actualizados))
         .replace("{momento}", _bloque_momento(actualizados))
@@ -769,7 +794,8 @@ def responder(
     mensajes.append({"role": "user", "content": contenido})
 
     respuesta, meta = call_claude_chat(
-        mensajes, system=system, session_id=session_id, feature=FEATURE,
+        mensajes, system=system, system_fijo=system_fijo,
+        session_id=session_id, feature=FEATURE,
     )
 
     if db is not None:

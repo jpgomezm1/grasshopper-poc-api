@@ -252,6 +252,46 @@ def generate_and_store_report(
 
 
 # -----------------------------------------------------------------------------
+# En segundo plano · 2026-11-27
+# -----------------------------------------------------------------------------
+# Probándolo en producción, la primera generación de un estudiante tardó ~90 s
+# (consolidar el perfil + recomendaciones con IA + render). Heroku corta todo
+# pedido a los 30 s (H12): el estudiante veía un error aunque el informe se
+# terminaba de generar por detrás. Ahora la ruta responde de inmediato y esto
+# corre después, con su propia sesión de base (la del pedido ya se cerró).
+#
+# `_EN_CURSO` evita generar dos veces a la vez para el mismo estudiante dentro
+# de un mismo proceso (doble clic). Con dos procesos web no es global, y no
+# hace falta: lo peor es un informe repetido, y solo se guarda el PDF del último.
+_EN_CURSO: set = set()
+
+
+def generar_en_segundo_plano(user_id, *, force_refresh_recommendations: bool = False) -> None:
+    from app.db.database import SessionLocal
+
+    clave = str(user_id)
+    if clave in _EN_CURSO:
+        logger.info("report background skipped (ya en curso) user_id=%s", clave)
+        return
+    _EN_CURSO.add(clave)
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.id == user_id).first()
+        if user is None:
+            logger.warning("report background · user not found user_id=%s", clave)
+            return
+        generate_and_store_report(
+            db, user, force_refresh_recommendations=force_refresh_recommendations,
+        )
+    except Exception:  # noqa: BLE001 · fuera del pedido nadie más lo va a registrar
+        logger.exception("report background failed user_id=%s", clave)
+        db.rollback()
+    finally:
+        db.close()
+        _EN_CURSO.discard(clave)
+
+
+# -----------------------------------------------------------------------------
 # Read
 # -----------------------------------------------------------------------------
 

@@ -167,6 +167,13 @@ CUENTAS: List[Cuenta] = [
            _onboarding("working", budget="5k_15k", **_CARRERA), 1994, plan="gratis"),
     Cuenta("grado11.vip", "Prueba Grado 11 VIP", "Colegio · 11° · plan VIP (sesión 1:1 abierta)",
            _colegio("high_school", 11, 12, 2010), 2010, 11, plan="vip"),
+    # 2026-11-27 · las `nuevoN` son de pago: nadie del cliente podía vivir el
+    # camino GRATIS desde cero (registro → chat → qué puede hacer sin pagar),
+    # que es justo lo que preguntó Sandra el 26-11: "¿qué seguiría si no quiero
+    # pagar?". Ver docs/Estado y planes/RECORRIDO_USUARIO_NUEVO_2026-11-27.md.
+    Cuenta("nuevo.gratis", "Prueba Nueva Gratis",
+           "Sin onboarding · plan GRATIS · para vivir el camino gratis desde cero",
+           plan="gratis"),
 ]
 
 METODO_PLAN_PRUEBA = "cuenta de prueba (K-1/D-6)"

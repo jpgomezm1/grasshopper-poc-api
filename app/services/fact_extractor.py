@@ -254,8 +254,15 @@ def extraer(
     """
     # Costos (2026-11-27) · el prompt se parte en dos: instrucciones + catálogo +
     # reglas, que son idénticas en cada llamada, van cacheadas; lo de esta
-    # persona (lo registrado, la pregunta, su mensaje) va aparte. Y el modelo es
-    # el de extracción: esto es clasificar, no redactar.
+    # persona (lo registrado, la pregunta, su mensaje) va aparte.
+    #
+    # El MODELO es el de redacción (Sonnet), no el de extracción (Haiku), a
+    # propósito. Se probó Haiku el mismo día: en un recorrido real del
+    # onboarding, "Que soy organizada y explico bien las cosas" no quedó como
+    # fortaleza y Hopper la volvió a preguntar tres veces — la queja #1 de
+    # Verónica (S5-01). Medido en ese caso: Haiku 8/10, Sonnet 10/10. Con la
+    # caché, Sonnet cuesta ~0,16 centavos de dólar por extracción: no vale el
+    # riesgo de que el estudiante sienta que no lo escuchan.
     fijo, variable = partir_prompt(load_prompt(PROMPT_NAME))
     fijo = fijo.replace("{catalogo}", _catalogo_para_prompt(catalogo))
     prompt = (
@@ -268,7 +275,7 @@ def extraer(
     salida, meta = call_claude_tool(
         prompt,
         prompt_fijo=fijo,
-        model=get_settings().ai_model_extraccion,
+        model=get_settings().ai_model,
         tool_name="registrar_hechos",
         tool_description=(
             "Registra los hechos que la persona dijo en su último mensaje. "

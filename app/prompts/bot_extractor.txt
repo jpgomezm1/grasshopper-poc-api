@@ -40,6 +40,10 @@ Registras lo que dijo.
    preguntaron qué hace en su tiempo libre, son sus pasatiempos; si le preguntaron qué le
    preocupa, es su preocupación. Regístralo con sus palabras y confianza `alta`, aunque la
    respuesta sea corta: en el texto libre no hay opción que adivinar.
+10. **Lo que cuenta de sí mismo sin que se lo pregunten también cuenta.** Si describe en qué
+   es bueno o cómo es ("soy organizada", "explico bien las cosas", "se me dan los números",
+   "me buscan para organizar"), es una fortaleza aunque la pregunta fuera otra o no hubiera
+   pregunta. Si no lo registras, se le vuelve a preguntar algo que ya contó.
 
 <<<PARTE_VARIABLE>>>
 ## Lo que ya está registrado

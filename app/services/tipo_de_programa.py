@@ -33,6 +33,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
+from app.data.onboarding_hechos import RUTA_GRADO_12
+
 CAMPAMENTO = "campamento"
 IDIOMAS = "idiomas"
 COLEGIO = "colegio"
@@ -60,6 +62,23 @@ ETIQUETAS: Dict[str, str] = {
 # Lo que no es una carrera: el recomendador lo pone después de los estudios
 # formales para que un campamento no quede en el puesto 1 entre pregrados.
 NO_SON_ESTUDIOS = frozenset({CAMPAMENTO, IDIOMAS, VACACIONES})
+
+# S5-26 · Verónica (26-11 [01:01:58]): el campamento le interesa al estudiante
+# "hasta once, o sea un año antes de graduarse"; al que está a punto de
+# graduarse, "solo las opciones de universidades". Los programas de vacaciones
+# de una universidad caen en lo mismo. Los cursos de idiomas NO: prepararse el
+# inglés antes de entrar es parte del camino a la universidad.
+SOLO_ANTES_DEL_ULTIMO_ANO = frozenset({CAMPAMENTO, VACACIONES})
+TRAMOS_SIN_CAMPAMENTOS = frozenset({RUTA_GRADO_12})
+
+
+def no_es_para_su_grado(codigo: Optional[str], tramo: Optional[str]) -> bool:
+    """¿Este tipo de programa sobra para el grado de la persona?
+
+    Sin tramo conocido no se descarta nada: esconderle oferta a alguien por un
+    dato que no tenemos sería peor que mostrarle un campamento de más.
+    """
+    return tramo in TRAMOS_SIN_CAMPAMENTOS and codigo in SOLO_ANTES_DEL_ULTIMO_ANO
 
 _POSGRADOS = {"maestria", "mba", "posgrado", "doctorado", "especializacion"}
 _PREGRADOS = {"pregrado", "bachelor"}

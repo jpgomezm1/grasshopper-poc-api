@@ -242,6 +242,7 @@ def filter_catalog(
     cap: int = CATALOG_CAP_FOR_PROMPT,
     life_stage: Optional[str] = None,
     programas_por_ficha: Optional[Dict[str, List[Dict[str, str]]]] = None,
+    tramo: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """Filter the catalog before passing to AI.
 
@@ -301,6 +302,9 @@ def filter_catalog(
         o for o in all_ofertas
         if academic_level.evaluar(o.get("programType"), life_stage)
         != academic_level.IMPOSIBLE
+        # S5-26 · a 12° no se le recomiendan campamentos. Va aquí, con el nivel,
+        # para que el fallback de abajo tampoco los vuelva a meter.
+        and not tipo_de_programa.no_es_para_su_grado(o.get("tipo"), tramo)
     ]
     if life_stage and len(viables) < len(all_ofertas):
         logger.info(
@@ -763,8 +767,23 @@ def _call_claude_for_recommendations(
 from app.core.ai_json import strip_code_fences as _strip_code_fences  # noqa: E402
 
 
+def tramo_del_estudiante(user: User) -> Optional[str]:
+    """La ruta de la malla (grado_9…12, profesional), o None si no se sabe.
+
+    Nunca lanza: el grado afina la recomendación, no es requisito para darla.
+    """
+    try:
+        from app.services.permisos_service import tramo_de
+        return tramo_de(user)
+    except Exception:
+        logger.debug("no se pudo resolver el tramo del estudiante", exc_info=True)
+        return None
+
+
 def completar_y_ordenar_por_tipo(
-    db: DBSession, recs: List[RecommendedProgram]
+    db: DBSession,
+    recs: List[RecommendedProgram],
+    tramo: Optional[str] = None,
 ) -> List[RecommendedProgram]:
     """Pone el tipo visible a cada recomendación y deja las carreras primero · S5-25.
 
@@ -806,6 +825,10 @@ def completar_y_ordenar_por_tipo(
                 if codigo:
                     r.tipo = codigo
                     r.tipo_label = tipo_de_programa.etiqueta(codigo)
+
+    # S5-26 · una recomendación guardada cuando el estudiante estaba en 11° no
+    # le puede seguir mostrando campamentos ahora que está en 12°.
+    recs = [r for r in recs if not tipo_de_programa.no_es_para_su_grado(r.tipo, tramo)]
 
     # `sorted` es estable: dentro de cada grupo se conserva el orden por afinidad.
     return sorted(recs, key=lambda r: r.tipo in tipo_de_programa.NO_SON_ESTUDIOS)
@@ -914,7 +937,9 @@ def peek_recommendations_bundle(
         return None
     if not _cached_recs_match_catalog(db, recs):
         return None
-    return profile, completar_y_ordenar_por_tipo(db, recs[:limit]), cache_row
+    return profile, completar_y_ordenar_por_tipo(
+        db, recs[:limit], tramo_del_estudiante(user)
+    ), cache_row
 
 
 def user_has_tests(db: DBSession, user: User) -> bool:
@@ -964,7 +989,9 @@ def generate_recommendations(
                     "Recommendation cache HIT",
                     extra={"user_id": str(user.id), "count": len(recs)},
                 )
-                return profile, completar_y_ordenar_por_tipo(db, recs[:limit]), cache_row, True
+                return profile, completar_y_ordenar_por_tipo(
+                    db, recs[:limit], tramo_del_estudiante(user)
+                ), cache_row, True
             logger.info(
                 "Recommendation cache STALE · referencias fuera del catálogo "
                 "vigente · regenerando",
@@ -992,9 +1019,10 @@ def generate_recommendations(
             extra={"user_id": str(user.id)},
         )
 
+    tramo = tramo_del_estudiante(user)
     catalog = filter_catalog(
         user, profile, catalog=catalog_source, life_stage=life_stage,
-        programas_por_ficha=por_ficha,
+        programas_por_ficha=por_ficha, tramo=tramo,
     )
     if not catalog:
         raise RecommendationFailure(
@@ -1046,7 +1074,7 @@ def generate_recommendations(
 
     # Sort by score desc + cap
     valid_recs.sort(key=lambda r: r.match_score, reverse=True)
-    valid_recs = completar_y_ordenar_por_tipo(db, valid_recs[:limit])
+    valid_recs = completar_y_ordenar_por_tipo(db, valid_recs[:limit], tramo)
 
     if not valid_recs:
         raise RecommendationFailure(

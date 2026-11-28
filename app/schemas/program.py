@@ -402,6 +402,14 @@ class ProgramResponse(ProgramBase):
         from app.services.prioridad_comercial import nivel
         return nivel(self.priority)
 
+    # S5-29 · lo que el panel del catálogo necesita para filtrar y leer sin
+    # adivinar: el tipo visible (S5-25), el país en español y su continente.
+    # Los llena `list_programs`; en el resto de endpoints quedan en None.
+    tipo: Optional[str] = None
+    tipo_label: Optional[str] = None
+    pais_nombre: Optional[str] = None
+    continente: Optional[str] = None
+
     model_config = ConfigDict(from_attributes=True)
 
     # Override (mismo nombre = reemplaza al de ProgramBase): la respuesta no

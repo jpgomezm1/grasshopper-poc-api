@@ -66,6 +66,26 @@ def ajuste_de_puntaje(priority: Any) -> float:
     return (priority - NEUTRO) * PESO_EN_PUNTAJE
 
 
+SIN_PRIORIZAR = "sin"
+
+
+def filtro_sql(columna: Any, nivel_pedido: Any):
+    """La condición SQL para filtrar el panel por nivel · mismos rangos que `nivel()`.
+
+    `nivel_pedido`: 1, 2, 3 o "sin". Devuelve None si no es ninguno de esos.
+    """
+    from sqlalchemy import and_, or_
+
+    rangos = {PRIORIDAD_1: (8, 10), PRIORIDAD_2: (4, 7), PRIORIDAD_3: (1, 3)}
+    if str(nivel_pedido) == SIN_PRIORIZAR:
+        return or_(columna.is_(None), columna < 1, columna > 10)
+    try:
+        lo, hi = rangos[int(nivel_pedido)]
+    except (KeyError, TypeError, ValueError):
+        return None
+    return and_(columna >= lo, columna <= hi)
+
+
 def orden(nivel_prioridad: Optional[int]) -> int:
     """Clave de orden: 0 primero. Sin priorizar va con la prioridad 2."""
     return {PRIORIDAD_1: 0, PRIORIDAD_2: 1, None: 1, PRIORIDAD_3: 2}.get(nivel_prioridad, 1)

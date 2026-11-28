@@ -32,7 +32,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from sqlalchemy import or_
+from sqlalchemy import false, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 
@@ -56,7 +56,8 @@ from app.schemas.program import (
     ProgramUpdate,
 )
 from app.schemas.roi import RoiCalculation
-from app.services import roi_service
+from app.services import prioridad_comercial, roi_service
+from app.services.tipo_de_programa import etiqueta as etiqueta_tipo, tipo_de_ficha
 from app.services.audit_service import log_action
 
 logger = logging.getLogger(__name__)
@@ -82,6 +83,56 @@ def _ensure_super_admin(user: User) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Forbidden · only super_admin can manage the program catalogue.",
         )
+
+
+# ---------------------------------------------------------------------------
+# S5-29 · datos derivados para el panel: tipo visible, país canónico, continente
+# ---------------------------------------------------------------------------
+#
+# Ninguno de los tres está en una columna: el tipo sale de tres señales de la
+# fila (tipo_de_programa.py) y el país viene escrito de varias formas ("USA",
+# "Estados Unidos"). Por eso se filtran en Python sobre las columnas mínimas y
+# después se le pasa a SQL la lista de ids. Con 2.508 fichas son milisegundos, y
+# así el panel, el recomendador y la tarjeta del estudiante usan la MISMA regla.
+
+
+def _derivados(country, ptype, raw, subject) -> dict:
+    from app.services.lugares import continente as continente_de, pais_canonico
+
+    canon = pais_canonico(country)
+    codigo = tipo_de_ficha(ptype, raw, subject, country)
+    return {
+        "pais_iso": canon.iso if canon else None,
+        "pais_nombre": canon.nombre if canon else (country or None),
+        "continente": continente_de(country),
+        "tipo": codigo,
+        "tipo_label": etiqueta_tipo(codigo),
+    }
+
+
+def _filtrar_por_derivados(q, *, continente=None, pais=None, tipo=None):
+    filas = q.with_entities(
+        Program.id, Program.country, Program.type, Program.raw, Program.subject
+    ).all()
+    ids = []
+    for f in filas:
+        d = _derivados(f.country, f.type, f.raw, f.subject)
+        if continente and d["continente"] != continente:
+            continue
+        if pais and d["pais_iso"] != pais.upper():
+            continue
+        if tipo and d["tipo"] != tipo:
+            continue
+        ids.append(f.id)
+    return q.filter(Program.id.in_(ids)) if ids else q.filter(false())
+
+
+def _con_derivados(p: Program) -> ProgramResponse:
+    r = ProgramResponse.model_validate(p)
+    d = _derivados(p.country, p.type, p.raw, p.subject)
+    r.tipo, r.tipo_label = d["tipo"], d["tipo_label"]
+    r.pais_nombre, r.continente = d["pais_nombre"], d["continente"]
+    return r
 
 
 def _slugify(value: str) -> str:
@@ -203,6 +254,13 @@ def list_programs(
         None,
         description="F-003 · filtrar programas con/sin beca LatAm curada. None → no filtra.",
     ),
+    # S5-29 · filtros del panel (JP a Verónica, 26-11: "por continente, por
+    # país, por tipo de programa"). `country` (texto exacto) se deja por
+    # compatibilidad; `pais` es el código ISO y junta las variantes de escritura.
+    continente: Optional[str] = Query(None),
+    pais: Optional[str] = Query(None, description="Código ISO (US, GB, CA…)."),
+    tipo: Optional[str] = Query(None, description="Tipo visible de S5-25 (pregrado, campamento…)."),
+    prioridad: Optional[str] = Query(None, description="1, 2, 3 o 'sin'."),
 ):
     q = db.query(Program)
 
@@ -233,6 +291,13 @@ def list_programs(
             )
         )
 
+    if prioridad:
+        condicion = prioridad_comercial.filtro_sql(Program.priority, prioridad)
+        if condicion is not None:
+            q = q.filter(condicion)
+    if continente or pais or tipo:
+        q = _filtrar_por_derivados(q, continente=continente, pais=pais, tipo=tipo)
+
     total = q.count()
     rows = (
         q.order_by(Program.country.asc(), Program.institution.asc(), Program.name.asc())
@@ -243,12 +308,71 @@ def list_programs(
     total_pages = max(1, math.ceil(total / page_size)) if total else 0
 
     return ProgramListResponse(
-        items=[ProgramResponse.model_validate(r) for r in rows],
+        items=[_con_derivados(r) for r in rows],
         total=total,
         page=page,
         page_size=page_size,
         total_pages=total_pages,
     )
+
+
+@router.get(
+    "/facetas",
+    summary="S5-29 · conteos por continente, país, tipo y prioridad para los filtros del panel",
+)
+def facetas(
+    db: DBSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    active: Optional[bool] = Query(True),
+):
+    """Lo que alimenta los menús de filtro del panel, con cuántas fichas hay en
+    cada opción. Sin conteos, Verónica tendría que adivinar qué filtro trae algo.
+
+    Va antes de `/{program_id}`: si no, FastAPI intentaría leer "facetas" como
+    un UUID y respondería 422.
+    """
+    from collections import Counter
+
+    q = db.query(Program.country, Program.type, Program.raw, Program.subject, Program.priority)
+    # Misma regla que el listado: solo el super_admin ve (y cuenta) los inactivos.
+    if current_user.role != UserRole.SUPER_ADMIN:
+        q = q.filter(Program.active.is_(True))
+    elif active is not None:
+        q = q.filter(Program.active.is_(active))
+
+    continentes, paises, tipos, prioridades = Counter(), Counter(), Counter(), Counter()
+    nombres_pais, continente_de_pais = {}, {}
+    for f in q.all():
+        d = _derivados(f.country, f.type, f.raw, f.subject)
+        continentes[d["continente"]] += 1
+        if d["pais_iso"]:
+            paises[d["pais_iso"]] += 1
+            nombres_pais[d["pais_iso"]] = d["pais_nombre"]
+            continente_de_pais[d["pais_iso"]] = d["continente"]
+        tipos[d["tipo"]] += 1
+        prioridades[prioridad_comercial.nivel(f.priority) or prioridad_comercial.SIN_PRIORIZAR] += 1
+
+    from app.services.lugares import NOMBRE_CONTINENTE
+    from app.services.tipo_de_programa import ETIQUETAS
+
+    return {
+        "continentes": [
+            {"id": k, "nombre": NOMBRE_CONTINENTE.get(k, "Sin continente"), "total": n}
+            for k, n in continentes.most_common()
+        ],
+        "paises": sorted(
+            (
+                {"iso": k, "nombre": nombres_pais[k], "continente": continente_de_pais[k], "total": n}
+                for k, n in paises.items()
+            ),
+            key=lambda x: x["nombre"],
+        ),
+        "tipos": [
+            {"id": k, "nombre": ETIQUETAS.get(k, "Sin tipo"), "total": n}
+            for k, n in tipos.most_common()
+        ],
+        "prioridades": {str(k): n for k, n in prioridades.items()},
+    }
 
 
 @router.post(
@@ -481,7 +605,10 @@ def update_program(
             request=request,
         )
 
-    return ProgramResponse.model_validate(program)
+    # S5-29 · con los derivados, como el listado: el panel reemplaza la fila con
+    # esta respuesta al cambiar la prioridad o desactivar, y sin ellos la fila
+    # perdía el tipo y el país hasta recargar.
+    return _con_derivados(program)
 
 
 @router.delete(

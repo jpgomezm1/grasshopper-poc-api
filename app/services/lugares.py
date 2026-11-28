@@ -129,6 +129,55 @@ def pais_canonico(texto: Optional[str]) -> Optional[Pais]:
     return _PAISES.get(_plano(texto))
 
 
+# S5-29 · el continente de cada país, para el filtro del panel del catálogo
+# (JP a Verónica, 26-11 [01:08:39]: *"que tú los puedas filtrar por continente,
+# por país, por tipo de programa"*). Va por código ISO y no por nombre, para que
+# las variantes de escritura ("USA", "Estados Unidos") no se separen.
+NORTEAMERICA = "norteamerica"
+EUROPA = "europa"
+OCEANIA = "oceania"
+ASIA = "asia"
+LATINOAMERICA = "latinoamerica"
+VARIOS = "varios"
+
+NOMBRE_CONTINENTE = {
+    NORTEAMERICA: "Norteamérica",
+    EUROPA: "Europa",
+    OCEANIA: "Oceanía",
+    ASIA: "Asia y Medio Oriente",
+    LATINOAMERICA: "Latinoamérica",
+    VARIOS: "Varios destinos",
+}
+
+_CONTINENTE_POR_ISO = {
+    "US": NORTEAMERICA, "CA": NORTEAMERICA,
+    "AU": OCEANIA, "NZ": OCEANIA,
+    "CN": ASIA, "IN": ASIA, "MY": ASIA, "AE": ASIA,
+    **{iso: EUROPA for iso in (
+        "AT", "BE", "BG", "CH", "CZ", "DE", "ES", "FR", "GB", "IE", "IT",
+        "MT", "NL", "PL", "PT", "XNC",
+    )},
+}
+
+
+def continente(texto: Optional[str]) -> Optional[str]:
+    """El continente de un país tal como venga escrito, o None si no se sabe.
+
+    "ASIA" (que la agencia usa como país) cae en Asia; "International" y
+    "Varios destinos", en "varios". Un país que no está en la tabla da None:
+    el panel lo muestra como "sin continente" para que alguien lo mire.
+    """
+    plano = _plano(texto)
+    if plano == "asia":
+        return ASIA
+    if plano in NO_SON_PAISES:
+        return VARIOS
+    p = pais_canonico(texto)
+    if p is None:
+        return None
+    return _CONTINENTE_POR_ISO.get(p.iso)
+
+
 def es_pais_desconocido(texto: Optional[str]) -> bool:
     """Hay algo escrito, no es un "no-país" conocido, y aun así no lo tenemos.
 

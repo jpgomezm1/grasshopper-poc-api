@@ -255,6 +255,17 @@ def submit_test(
     except Exception:  # pragma: no cover · nunca bloquea el envío del test
         logger.warning("no se pudo lanzar la lectura en segundo plano", exc_info=True)
 
+    # S5-19 · y la lectura completa (cruce de tests + programas, ~90 s) también,
+    # después de la del test: BackgroundTasks las corre en orden, así la que la
+    # persona está esperando en la pantalla de resultados sale primero.
+    try:
+        if background is not None:
+            from app.api.v1.recommendations import pregenerar_al_terminar_test
+
+            pregenerar_al_terminar_test(background, db, current_user)
+    except Exception:  # pragma: no cover · nunca bloquea el envío del test
+        logger.warning("no se pudo lanzar la lectura completa en segundo plano", exc_info=True)
+
     response = {"test_id": test_id, "scores": scores}
     if extras is not None:
         response["extras"] = extras

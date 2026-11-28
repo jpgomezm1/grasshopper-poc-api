@@ -103,3 +103,20 @@ def _plan_pago_por_defecto(request, monkeypatch):
 
     monkeypatch.setattr(plan_service, "plan_vigente", _pago_si_no_tiene)
     yield
+
+
+# S5-19 (2026-11-27) · la clave del `.env` local es la de PRODUCCIÓN. Desde que
+# guardar un test lanza lecturas en segundo plano (S5-15, S5-19), cualquier prueba
+# que envíe un test con plan pago llegaba al modelo de verdad. Ninguna prueba sale
+# a la API: la que necesite un cliente lo simula con su propio monkeypatch (que
+# corre después de este y lo reemplaza).
+@pytest.fixture(autouse=True)
+def _sin_llamadas_reales_al_modelo(monkeypatch):
+    from app.core import ai_client
+
+    def _bloqueado():
+        raise RuntimeError("Las pruebas no llaman al modelo real (clave de producción).")
+
+    monkeypatch.setattr(ai_client, "get_client", _bloqueado)
+    monkeypatch.setattr(ai_client, "_client", None)
+    yield

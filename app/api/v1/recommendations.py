@@ -149,6 +149,38 @@ def _run_generation_bg(user_id_str: str, limit: int, force_refresh: bool) -> Non
         db.close()
 
 
+def pregenerar_al_terminar_test(background_tasks: BackgroundTasks, db: DBSession, user: User) -> bool:
+    """S5-19 · Sprint 5 (2026-11-27) · la lectura completa empieza al guardar un test.
+
+    Medido en producción: son dos llamadas a la IA seguidas (~65 s + ~21 s) y la
+    persona las esperaba enteras al tocar "Ver mi lectura completa". JP eligió
+    prepararla apenas termina cada test (~US$0,11 por test), como ya se hacía con
+    la lectura de cada test (S5-15): cuando la abre, está lista o casi.
+
+    Solo si su plan incluye la lectura completa y es estudiante: si no, sería IA
+    que no puede ver. Si ya hay una generación en curso no lanza otra (la que
+    corre no tiene el test nuevo; al abrir la lectura el hash distinto la
+    regenera). Devuelve si la encoló.
+    """
+    from app.services import permisos_service
+
+    if user.role != UserRole.STUDENT:
+        return False
+    if not permisos_service.puede(db, user, "lectura_tests").permitido:
+        return False
+    uid = str(user.id)
+    now = time.time()
+    started = _GENERATING.get(uid)
+    if started is not None and (now - started) < _GENERATION_TIMEOUT_S:
+        return False
+    # Datos nuevos: un fallo anterior ya no aplica.
+    _FAILURES.pop(uid, None)
+    _GENERATING[uid] = now
+    background_tasks.add_task(_run_generation_bg, uid, 5, False)
+    logger.info("recommendations.pregeneracion_al_terminar_test", extra={"user_id": uid})
+    return True
+
+
 def _resolve_bundle(
     background_tasks: BackgroundTasks,
     db: DBSession,

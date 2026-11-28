@@ -19,7 +19,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import or_, nullslast
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session as DBSession, load_only
 
 from app.api.v1.auth import get_current_user
@@ -27,6 +27,7 @@ from app.db.database import get_db
 from app.db.models import Program, SavedOferta, User
 from app.services import admission_fit_service, busqueda_programas
 from app.services.catalog_service import display_name_for_program
+from app.services import prioridad_comercial
 from app.services.tipo_de_programa import etiqueta as etiqueta_tipo, tipo_de_ficha
 
 logger = logging.getLogger(__name__)
@@ -56,20 +57,26 @@ def orden_del_catalogo():
     """A8 · El orden en que el estudiante ve el catálogo.
 
     Verónica, 21-07: *"¿tengo cómo ponerle estrellas para que determine qué
-    sale primero?"*. Primero lo que la agencia priorizó (10 → 1), después el
-    resto por nombre como siempre.
+    sale primero?"*. Primero lo que la agencia priorizó (10 → 1), con lo no
+    priorizado en el medio (S5-28, ver `prioridad_comercial.py`), y después por
+    nombre como siempre.
 
-    `nullslast()` no es decorativo: **en Postgres, `ORDER BY x DESC` pone los
-    NULL PRIMERO**. Hoy las 2.511 filas están sin priorizar, así que sin esto
-    el catálogo entero se ordenaría por un campo vacío y la prioridad no
-    ordenaría nada. SQLite (los tests) los pone al revés y dejaría pasar el
-    bug, por eso hay un test que compila esto contra el dialecto de Postgres.
+    Ojo con los NULL: **en Postgres, `ORDER BY x DESC` los pone PRIMERO** y
+    SQLite (los tests) al revés. Por eso el NULL se convierte en número antes
+    de ordenar, y hay un test que compila esto contra el dialecto de Postgres.
 
     Vive en una función y no inline para que el test pueda afirmar sobre EL
     MISMO objeto que usa el endpoint · misma regla que `nextStep.ts` en el
     front: una decisión, una función.
     """
-    return (nullslast(Program.priority.desc()), Program.name.asc())
+    # S5-28 · `coalesce` en vez de `nullslast`: lo no priorizado cuenta como el
+    # neutro (5), entre la prioridad 2 y la 3. Así la 3 ("casi no trabajo con
+    # ellos") sale después del resto y no antes, como pasaba con NULLS LAST. Y
+    # de paso se acaba el problema de dónde pone Postgres los NULL.
+    return (
+        func.coalesce(Program.priority, prioridad_comercial.NEUTRO).desc(),
+        Program.name.asc(),
+    )
 
 
 _TYPE_TO_CATEGORY = {

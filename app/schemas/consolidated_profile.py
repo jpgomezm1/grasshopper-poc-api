@@ -424,6 +424,11 @@ class RecommendedProgram(BaseModel):
     ranking_nivel: Optional[str] = Field(default=None)
     ranking_label: Optional[str] = Field(default=None)
 
+    # S5-28 · prioridad comercial 1 / 2 / 3 (o None), de `programs.priority`.
+    # Se lee al servir, no al generar: si la agencia cambia una prioridad, la
+    # recomendación ya guardada se reordena sin volver a llamar a la IA.
+    prioridad: Optional[int] = Field(default=None)
+
     # Dimensiones del perfil que más pesaron en este match
     matching_dimensions: List[str] = Field(
         default_factory=list,

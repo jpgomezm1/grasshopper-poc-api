@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Optional, List, Any, Dict
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 
 VALID_BUDGET_TIERS = {"low", "medium", "high", "premium"}
@@ -392,6 +392,15 @@ class ProgramResponse(ProgramBase):
     # A8 · None = sin priorizar, que NO es prioridad baja. El panel debe
     # mostrarlo como "sin priorizar" y no como un 0.
     priority: Optional[int] = None
+
+    # S5-28 · el nivel 1 / 2 / 3 que ve el panel, derivado de `priority` con la
+    # única traducción que hay (`prioridad_comercial.nivel`). Se calcula aquí
+    # para que el front no repita los rangos.
+    @computed_field  # type: ignore[misc]
+    @property
+    def prioridad(self) -> Optional[int]:
+        from app.services.prioridad_comercial import nivel
+        return nivel(self.priority)
 
     model_config = ConfigDict(from_attributes=True)
 

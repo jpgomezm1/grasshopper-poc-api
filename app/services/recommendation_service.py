@@ -31,7 +31,7 @@ from app.db.models import ConsolidatedProfileCache, Program, User
 from app.services import areas as areas_mod
 from app.services.catalog_service import get_catalog_for_recommender
 from app.services import academic_level
-from app.services import rankings, tipo_de_programa
+from app.services import prioridad_comercial, rankings, tipo_de_programa
 from app.schemas.consolidated_profile import (
     ConsolidatedProfile,
     RecommendedProgram,
@@ -418,9 +418,9 @@ def filter_catalog(
         # None y no suma nada — no es lo mismo "no priorizada" que "prioridad
         # baja". El techo de 0.9 la deja por debajo de un match de nivel: la
         # prioridad desempata, no decide por encima del encaje con la persona.
-        prioridad = o.get("priority")
-        if isinstance(prioridad, int) and 1 <= prioridad <= 10:
-            score += prioridad * 0.09
+        # S5-28 · ahora con resta: la prioridad 3 ("casi no trabajo con
+        # ellos", Verónica) tiene que quedar debajo de lo no priorizado.
+        score += prioridad_comercial.ajuste_de_puntaje(o.get("priority"))
 
         filtered.append((score, o, kind))
 
@@ -847,21 +847,30 @@ TOTAL_RECOMENDACIONES = ESTUDIOS_MAX + EXPERIENCIAS_MAX
 MAX_TOKENS_RECOMENDACION = 4000
 
 
+def _clave(r: RecommendedProgram) -> tuple:
+    """S5-28 · dentro de cada grupo, primero la prioridad de la agencia y después
+    la afinidad. Es lo que pidió Verónica (*"sácame los que más necesito
+    promover"*): la prioridad ordena entre opciones que ya encajan, porque a la
+    lista solo llega lo que la IA calificó para esta persona."""
+    return (prioridad_comercial.orden(r.prioridad), -r.match_score)
+
+
 def armar_mezcla(recs: List[RecommendedProgram]) -> List[RecommendedProgram]:
     """Estudios (con 1-2 de ranking alto) primero, experiencias después · S5-27.
 
-    Pura y determinista: misma entrada, misma salida. Cada grupo va por afinidad.
+    Pura y determinista: misma entrada, misma salida. Cada grupo va por
+    prioridad de la agencia y luego por afinidad (S5-28).
     """
-    por_afinidad = sorted(recs, key=lambda r: r.match_score, reverse=True)
+    por_afinidad = sorted(recs, key=_clave)
     estudios = [r for r in por_afinidad if r.tipo not in tipo_de_programa.NO_SON_ESTUDIOS]
     experiencias = [r for r in por_afinidad if r.tipo in tipo_de_programa.NO_SON_ESTUDIOS]
 
     altos = [r for r in estudios if r.ranking_nivel in NIVELES_RANKING_ALTO][:RANKING_ALTO_MAX]
     resto = [r for r in estudios if r not in altos]
     elegidos = altos + resto[: max(0, ESTUDIOS_MAX - len(altos))]
-    # Se vuelven a ordenar por afinidad: el de ranking alto entra a la lista,
-    # pero no salta al primer puesto si no es el que más encaja.
-    elegidos.sort(key=lambda r: r.match_score, reverse=True)
+    # Se vuelven a ordenar: el de ranking alto entra a la lista, pero no salta
+    # al primer puesto si no es el que más encaja (ni el más prioritario).
+    elegidos.sort(key=_clave)
     return elegidos + experiencias[:EXPERIENCIAS_MAX]
 
 
@@ -892,7 +901,7 @@ def completar_y_ordenar_por_tipo(
             filas = (
                 db.query(
                     Program.id, Program.type, Program.raw, Program.subject,
-                    Program.country, Program.ranking,
+                    Program.country, Program.ranking, Program.priority,
                 )
                 .filter(Program.id.in_(uuids))
                 .all()
@@ -912,6 +921,7 @@ def completar_y_ordenar_por_tipo(
                 r.tipo_label = tipo_de_programa.etiqueta(codigo)
         r.ranking_nivel = rankings.nivel(f.ranking)
         r.ranking_label = rankings.resumen(f.ranking)
+        r.prioridad = prioridad_comercial.nivel(f.priority)
 
     # S5-26 · una recomendación guardada cuando el estudiante estaba en 11° no
     # le puede seguir mostrando campamentos ahora que está en 12°.

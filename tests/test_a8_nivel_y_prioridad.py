@@ -423,7 +423,7 @@ class TestPrioridad:
         from app.api.v1.ofertas import orden_del_catalogo
         from app.db.models import Program
 
-        for nombre, prio in [("Zeta", None), ("Alfa", None), ("Beta", 9), ("Delta", 3)]:
+        for nombre, prio in [("Zeta", None), ("Alfa", None), ("Beta", 9), ("Delta", 3), ("Eco", 6)]:
             db_session.add(Program(
                 program_id=nombre.lower(), name=nombre, slug=nombre.lower(),
                 country="CO", institution=nombre, type="pregrado",
@@ -435,13 +435,14 @@ class TestPrioridad:
             p.name for p in
             db_session.query(Program).order_by(*orden_del_catalogo()).all()
         ]
-        # Priorizadas primero (9 antes que 3), y el resto alfabético como antes.
-        assert orden == ["Beta", "Delta", "Alfa", "Zeta"]
+        # S5-28 · prioridad 1 (9) primero, luego la 2 (6), luego lo no
+        # priorizado por nombre, y la 3 (3, "casi no trabajo con ellos") al final.
+        assert orden == ["Beta", "Eco", "Alfa", "Zeta", "Delta"]
 
     def test_sin_priorizar_no_se_ordena_como_si_fuera_lo_mejor(self):
-        """En Postgres, `ORDER BY x DESC` pone los NULL PRIMERO — sin
-        `nullslast`, las 2.511 filas sin priorizar se irían al tope y la
-        prioridad no ordenaría nada.
+        """En Postgres, `ORDER BY x DESC` pone los NULL PRIMERO — sin convertir
+        el NULL en el neutro, las 2.511 filas sin priorizar se irían al tope y
+        la prioridad no ordenaría nada.
 
         Compilado contra el dialecto de PRODUCCIÓN a propósito: SQLite (donde
         corren los tests) ordena los NULL al revés y el test de arriba pasaría
@@ -456,7 +457,7 @@ class TestPrioridad:
             .order_by(*orden_del_catalogo())
             .compile(dialect=postgresql.dialect())
         )
-        assert "NULLS LAST" in sql.upper()
+        assert "COALESCE(PROGRAMS.PRIORITY" in sql.upper()
 
     def test_la_prioridad_viaja_de_la_columna_al_catalogo(self, db_session):
         from app.db.models import Program

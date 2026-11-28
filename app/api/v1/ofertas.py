@@ -27,6 +27,7 @@ from app.db.database import get_db
 from app.db.models import Program, SavedOferta, User
 from app.services import admission_fit_service, busqueda_programas
 from app.services.catalog_service import display_name_for_program
+from app.services.tipo_de_programa import etiqueta as etiqueta_tipo, tipo_de_ficha
 
 logger = logging.getLogger(__name__)
 
@@ -207,6 +208,8 @@ def _program_to_oferta(p: Program) -> dict:
                     }
                 )
 
+    _tipo = tipo_de_ficha(p.type, p.raw, p.subject, p.country)
+
     return {
         "id": str(p.id),
         "slug": p.slug,
@@ -216,6 +219,11 @@ def _program_to_oferta(p: Program) -> dict:
         or f"{display}, ofrecido por {p.institution} en {p.country}.",
         "highlights": p.highlights if isinstance(p.highlights, list) else [],
         "category": _TYPE_TO_CATEGORY.get(p.type, "carrera_completa"),
+        # S5-25 · `category` es el balde viejo del POC (manda todo `vacacional` a
+        # "Cursos de idiomas", incluidos los campamentos). La etiqueta que ve el
+        # estudiante sale de `tipoLabel`; ver `tipo_de_programa.py`.
+        "tipo": _tipo,
+        "tipoLabel": etiqueta_tipo(_tipo),
         "tags": p.tags if isinstance(p.tags, list) else [],
         "provider": {
             "id": p.program_id,
@@ -331,6 +339,9 @@ def list_ofertas(
             Program.min_sat, Program.avg_sat,
             Program.min_english_level,
             Program.subject, Program.area,
+            # S5-25 · `raw.category` (la clase de institución) decide si la
+            # ficha es un campamento o una academia de idiomas.
+            Program.raw,
         ))
 
     if category:

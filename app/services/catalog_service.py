@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session as DBSession, load_only
 
 from app.db.models import Program
+from app.services.tipo_de_programa import tipo_de_ficha
 
 logger = logging.getLogger(__name__)
 
@@ -234,6 +235,9 @@ def _row_to_oferta_dict(p: Program) -> Dict[str, Any]:
         # sirve para saber si un programa le queda grande a la persona. El
         # filtro de nivel (academic_level.py) necesita el tipo sin colapsar.
         "programType": p.type,
+        # S5-25 · el tipo que ve el estudiante, decidido con las tres señales de
+        # la fila (ver `tipo_de_programa.py`). Viaja al prompt y a la tarjeta.
+        "tipo": tipo_de_ficha(p.type, p.raw, p.subject, p.country),
         "tags": tags,
         "countries": [p.country],
         "cities": [p.city] if p.city else [],

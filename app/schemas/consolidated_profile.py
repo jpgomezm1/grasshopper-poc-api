@@ -409,6 +409,14 @@ class RecommendedProgram(BaseModel):
     duration_label: Optional[str] = Field(default=None)
     budget_tier: Optional[str] = Field(default=None)
 
+    # S5-25 · el tipo visible ("Pregrado", "Campamento de verano"…). Lo pone el
+    # backend desde la fila del catálogo (`tipo_de_programa.py`), nunca la IA:
+    # el modelo no puede rotular un campamento como carrera aunque quiera.
+    # Opcional porque las recomendaciones guardadas antes no lo traen; se
+    # completan al leerlas.
+    tipo: Optional[str] = Field(default=None)
+    tipo_label: Optional[str] = Field(default=None)
+
     # Dimensiones del perfil que más pesaron en este match
     matching_dimensions: List[str] = Field(
         default_factory=list,

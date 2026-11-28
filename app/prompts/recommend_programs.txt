@@ -46,6 +46,7 @@ CRITERIOS DE RANKING:
    - Quien está cursando la universidad todavía no tiene título: puede planear una maestría, pero no un doctorado.
    - Cuando el catálogo NO trae `nivel=`, no infieras el nivel del nombre: trátalo como dato desconocido y decide por los demás criterios.
    Si la etapa no aparece en el contexto, no apliques esta regla — no adivines en qué grado está.
+   - Cuando la entrada trae `tipo=`, ese es el tipo de programa que verá el estudiante en la tarjeta. En `why_match` nunca presentes un "Campamento de verano", un "Curso de idiomas" o un "Programa de vacaciones" como una carrera: di que es una experiencia corta para explorar o prepararse.
 
 9. Datos pendientes: si `costo` o `duración` dicen "a confirmar" (o `budget_fit_hint=unknown`), trátalo como dato aún no confirmado por la institución — NO asumas que es gratis, barato ni corto; usa `budget_fit: "unknown"` (NUNCA "match": afirmar que entra en el presupuesto de alguien sin conocer el precio es una promesa que no podemos sostener) y, si el costo es relevante para este estudiante, menciona en `why_match` que está por confirmar.
 

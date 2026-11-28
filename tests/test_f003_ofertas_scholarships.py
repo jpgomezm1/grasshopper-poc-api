@@ -22,6 +22,8 @@ def _fake_program(**over):
         type="carrera",
         area=None,
         subject=None,
+        # S5-25 · el mapper lee `raw.category` para decidir el tipo visible.
+        raw=None,
         description_long=None,
         highlights=[],
         tags=[],

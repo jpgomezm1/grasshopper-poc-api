@@ -31,6 +31,7 @@ from app.db.models import ConsolidatedProfileCache, Program, User
 from app.services import areas as areas_mod
 from app.services.catalog_service import get_catalog_for_recommender
 from app.services import academic_level
+from app.services import tipo_de_programa
 from app.schemas.consolidated_profile import (
     ConsolidatedProfile,
     RecommendedProgram,
@@ -446,6 +447,7 @@ def filter_catalog(
             # de un doctorado y el modelo necesita esa diferencia para no
             # proponerle a alguien algo que le queda grande.
             "program_type": o.get("programType"),
+            "tipo": o.get("tipo"),
             "countries": o.get("countries", []),
             "duration": o.get("duration"),
             "budget_tier": o.get("budgetTier"),
@@ -670,6 +672,14 @@ def _format_catalog_block(catalog: List[Dict[str, Any]]) -> str:
             # de escribir "-": el catálogo demo no trae tipo y decirle "nivel=-"
             # al modelo lo invita a razonar sobre un guion.
             *([f"nivel={c['program_type']}"] if c.get("program_type") else []),
+            # S5-25 · el tipo en palabras, que es lo que verá el estudiante en la
+            # tarjeta. Sin esto el modelo escribía sobre Summer Discovery como si
+            # fuera una carrera, porque su `nivel` dice sólo "vacacional".
+            *(
+                [f"tipo={tipo_de_programa.etiqueta(c['tipo'])}"]
+                if c.get("tipo") in tipo_de_programa.ETIQUETAS
+                else []
+            ),
             f"países={', '.join(c.get('countries') or [])}",
             f"duración={dur_str}",
             f"costo={cost_str}",
@@ -753,6 +763,54 @@ def _call_claude_for_recommendations(
 from app.core.ai_json import strip_code_fences as _strip_code_fences  # noqa: E402
 
 
+def completar_y_ordenar_por_tipo(
+    db: DBSession, recs: List[RecommendedProgram]
+) -> List[RecommendedProgram]:
+    """Pone el tipo visible a cada recomendación y deja las carreras primero · S5-25.
+
+    Completa el tipo en las recomendaciones guardadas antes de S5-25 leyéndolo
+    de `programs`, sin regenerar nada: regenerar sería volver a llamar al
+    modelo, unos US$0,11 por estudiante, solo para ponerle una etiqueta.
+
+    Después ordena: primero lo que es estudio formal y después los campamentos,
+    los cursos de idiomas y los programas de vacaciones, cada grupo por
+    afinidad. Lo acordado el 26-11 fue que pueden salir juntos con su etiqueta
+    [59:16], pero un campamento en el puesto 1 de una lista de pregrados es
+    justo lo que confundió a Verónica [56:21].
+    """
+    faltan = [r for r in recs if not r.tipo]
+    if faltan:
+        uuids = []
+        for r in faltan:
+            try:
+                uuids.append(UUID(str(r.program_id)))
+            except (TypeError, ValueError):
+                pass  # id del catálogo demo · no tiene fila en `programs`
+        if uuids:
+            try:
+                filas = (
+                    db.query(Program.id, Program.type, Program.raw, Program.subject, Program.country)
+                    .filter(Program.id.in_(uuids))
+                    .all()
+                )
+            except Exception:
+                # Una etiqueta que falta no puede tumbar la lectura completa.
+                logger.debug("no se pudo completar el tipo de programa", exc_info=True)
+                filas = []
+            por_id = {
+                str(f.id): tipo_de_programa.tipo_de_ficha(f.type, f.raw, f.subject, f.country)
+                for f in filas
+            }
+            for r in faltan:
+                codigo = por_id.get(str(r.program_id))
+                if codigo:
+                    r.tipo = codigo
+                    r.tipo_label = tipo_de_programa.etiqueta(codigo)
+
+    # `sorted` es estable: dentro de cada grupo se conserva el orden por afinidad.
+    return sorted(recs, key=lambda r: r.tipo in tipo_de_programa.NO_SON_ESTUDIOS)
+
+
 def validate_against_catalog(
     raw_recs: List[Dict[str, Any]],
     catalog: List[Dict[str, Any]],
@@ -779,6 +837,9 @@ def validate_against_catalog(
             "program_name": r.get("program_name") or cat["program_name"],
             "countries": r.get("countries") or cat.get("countries", []),
             "budget_tier": r.get("budget_tier") or cat.get("budget_tier"),
+            # S5-25 · del catálogo, nunca de lo que diga el modelo.
+            "tipo": cat.get("tipo"),
+            "tipo_label": tipo_de_programa.etiqueta(cat.get("tipo")),
         }
         # C1 · el hint puede ser "unknown" (costo a confirmar) pero el schema
         # P1-19 · Antes esto normalizaba a "match" cualquier valor no reconocido,
@@ -853,7 +914,7 @@ def peek_recommendations_bundle(
         return None
     if not _cached_recs_match_catalog(db, recs):
         return None
-    return profile, recs[:limit], cache_row
+    return profile, completar_y_ordenar_por_tipo(db, recs[:limit]), cache_row
 
 
 def user_has_tests(db: DBSession, user: User) -> bool:
@@ -903,7 +964,7 @@ def generate_recommendations(
                     "Recommendation cache HIT",
                     extra={"user_id": str(user.id), "count": len(recs)},
                 )
-                return profile, recs[:limit], cache_row, True
+                return profile, completar_y_ordenar_por_tipo(db, recs[:limit]), cache_row, True
             logger.info(
                 "Recommendation cache STALE · referencias fuera del catálogo "
                 "vigente · regenerando",
@@ -985,7 +1046,7 @@ def generate_recommendations(
 
     # Sort by score desc + cap
     valid_recs.sort(key=lambda r: r.match_score, reverse=True)
-    valid_recs = valid_recs[:limit]
+    valid_recs = completar_y_ordenar_por_tipo(db, valid_recs[:limit])
 
     if not valid_recs:
         raise RecommendationFailure(

@@ -417,6 +417,13 @@ class RecommendedProgram(BaseModel):
     tipo: Optional[str] = Field(default=None)
     tipo_label: Optional[str] = Field(default=None)
 
+    # S5-27 · la posición en los rankings mundiales, del dato cruzado
+    # (`app/services/rankings.py`), nunca de lo que la IA crea saber.
+    # `ranking_nivel`: top_100 / top_200 / top_500 / rankeada, o None si la
+    # institución no aparece en ninguno ("sin ranking" también es un dato).
+    ranking_nivel: Optional[str] = Field(default=None)
+    ranking_label: Optional[str] = Field(default=None)
+
     # Dimensiones del perfil que más pesaron en este match
     matching_dimensions: List[str] = Field(
         default_factory=list,
@@ -470,7 +477,8 @@ class GenerateRecommendationsRequest(BaseModel):
         default=False,
         description="Si True ignora cache y regenera.",
     )
-    limit: int = Field(default=5, ge=1, le=10)
+    # S5-27 · hasta 11: la lectura completa pide la mezcla entera (8 + 3).
+    limit: int = Field(default=5, ge=1, le=11)
 
 
 class StudentPreferencesUpdate(BaseModel):

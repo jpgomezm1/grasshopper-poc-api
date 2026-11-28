@@ -31,7 +31,7 @@ from app.db.models import ConsolidatedProfileCache, Program, User
 from app.services import areas as areas_mod
 from app.services.catalog_service import get_catalog_for_recommender
 from app.services import academic_level
-from app.services import tipo_de_programa
+from app.services import rankings, tipo_de_programa
 from app.schemas.consolidated_profile import (
     ConsolidatedProfile,
     RecommendedProgram,
@@ -437,7 +437,7 @@ def filter_catalog(
 
     # Sort desc by heuristic score, then cap
     filtered.sort(key=lambda triple: triple[0], reverse=True)
-    capped = filtered[:cap]
+    capped = _recortar_con_cupos(filtered, cap)
 
     # Inject the budget_fit hint so prompt can keep it
     out = []
@@ -452,6 +452,7 @@ def filter_catalog(
             # proponerle a alguien algo que le queda grande.
             "program_type": o.get("programType"),
             "tipo": o.get("tipo"),
+            "ranking": o.get("ranking"),
             "countries": o.get("countries", []),
             "duration": o.get("duration"),
             "budget_tier": o.get("budgetTier"),
@@ -479,6 +480,40 @@ def filter_catalog(
         }
         out.append(slim)
     return out
+
+
+# S5-27 · cupos reservados en la lista que ve la IA. Sin esto, la mezcla no
+# tendría de dónde sacar una universidad de ranking alto ni un campamento: el
+# puntaje heurístico premia país, presupuesto y prioridad, y en un catálogo con
+# 14 universidades top 100 de 2.508 fichas casi nunca entraban en las 25.
+CUPO_RANKING_ALTO = 6
+CUPO_EXPERIENCIAS = 4
+
+
+def _recortar_con_cupos(
+    filtrados: List[Tuple[float, Dict[str, Any], str]], cap: int
+) -> List[Tuple[float, Dict[str, Any], str]]:
+    """Los `cap` mejores, pero con sitio asegurado para lo que pide la mezcla.
+
+    Los reservados son los MEJOR puntuados de su grupo, no cualquiera: una
+    universidad top 100 que no tiene nada que ver con el estudiante no entra
+    por ser top 100 si hay otra del mismo grupo que sí encaja.
+    """
+    def es_alto(o):
+        return rankings.nivel(o.get("ranking")) in NIVELES_RANKING_ALTO
+
+    def es_experiencia(o):
+        return o.get("tipo") in tipo_de_programa.NO_SON_ESTUDIOS
+
+    reservados = (
+        [t for t in filtrados if es_alto(t[1])][:CUPO_RANKING_ALTO]
+        + [t for t in filtrados if es_experiencia(t[1])][:CUPO_EXPERIENCIAS]
+    )
+    ids = {id(t) for t in reservados}
+    resto = [t for t in filtrados if id(t) not in ids]
+    elegidos = reservados + resto[: max(0, cap - len(reservados))]
+    elegidos.sort(key=lambda t: t[0], reverse=True)
+    return elegidos[:cap]
 
 
 def _get_catalog_source(db: DBSession) -> List[Dict[str, Any]]:
@@ -684,6 +719,9 @@ def _format_catalog_block(catalog: List[Dict[str, Any]]) -> str:
                 if c.get("tipo") in tipo_de_programa.ETIQUETAS
                 else []
             ),
+            # S5-27 · el ranking como DATO. Sin ranking se dice, en vez de
+            # omitirlo: si no, el modelo rellena con lo que cree saber.
+            f"ranking={rankings.resumen(c.get('ranking')) or 'sin ranking'}",
             f"países={', '.join(c.get('countries') or [])}",
             f"duración={dur_str}",
             f"costo={cost_str}",
@@ -780,58 +818,105 @@ def tramo_del_estudiante(user: User) -> Optional[str]:
         return None
 
 
+# --- S5-27 · la mezcla que propuso Verónica (26-11 [01:06:33, 01:07:23]) -----
+# Las cuentas viven aquí, en código, y no en el prompt: JP y Agustín pidieron que
+# el ranking no quede a criterio de la IA [01:02:41]. La IA califica el encaje de
+# cada opción; la mezcla la arma `armar_mezcla`.
+#
+#   - hasta 8 opciones de estudio, de las que 1-2 son de ranking alto si hay
+#     alguna que encaje (aunque su afinidad sea un poco menor: es lo que pidió,
+#     *"una top ranking… y dos más fácil"*), y el resto "normales";
+#   - más hasta 3 experiencias (campamentos, idiomas, vacaciones), después.
+#
+# Son la propuesta de Verónica en la reunión, no sus criterios finales (§9 del
+# TODO): cuando los mande, se ajustan aquí.
+ESTUDIOS_MAX = 8
+RANKING_ALTO_MAX = 2
+EXPERIENCIAS_MAX = 3
+# "Ranking alto" = top 200 en THE o en ARWU. Más abajo ya no es lo que una
+# familia reconoce como "top ranking".
+NIVELES_RANKING_ALTO = {rankings.TOP_100, rankings.TOP_200}
+# Lo que se le pide a la IA: un poco más que lo que se muestra, para que la
+# mezcla tenga de dónde elegir (con 11 justos, cualquier hueco la deja corta).
+CANDIDATOS_IA = 13
+TOTAL_RECOMENDACIONES = ESTUDIOS_MAX + EXPERIENCIAS_MAX
+# Medido en producción (30 días, 20 llamadas): 5 opciones ≈ 1.026 tokens de
+# salida, unos 205 por opción. 13 opciones con el `why_match` más corto que
+# pide el prompt caben en ~2.600; 4.000 deja margen sin pagar de más (solo se
+# cobra lo que se escribe).
+MAX_TOKENS_RECOMENDACION = 4000
+
+
+def armar_mezcla(recs: List[RecommendedProgram]) -> List[RecommendedProgram]:
+    """Estudios (con 1-2 de ranking alto) primero, experiencias después · S5-27.
+
+    Pura y determinista: misma entrada, misma salida. Cada grupo va por afinidad.
+    """
+    por_afinidad = sorted(recs, key=lambda r: r.match_score, reverse=True)
+    estudios = [r for r in por_afinidad if r.tipo not in tipo_de_programa.NO_SON_ESTUDIOS]
+    experiencias = [r for r in por_afinidad if r.tipo in tipo_de_programa.NO_SON_ESTUDIOS]
+
+    altos = [r for r in estudios if r.ranking_nivel in NIVELES_RANKING_ALTO][:RANKING_ALTO_MAX]
+    resto = [r for r in estudios if r not in altos]
+    elegidos = altos + resto[: max(0, ESTUDIOS_MAX - len(altos))]
+    # Se vuelven a ordenar por afinidad: el de ranking alto entra a la lista,
+    # pero no salta al primer puesto si no es el que más encaja.
+    elegidos.sort(key=lambda r: r.match_score, reverse=True)
+    return elegidos + experiencias[:EXPERIENCIAS_MAX]
+
+
 def completar_y_ordenar_por_tipo(
     db: DBSession,
     recs: List[RecommendedProgram],
     tramo: Optional[str] = None,
 ) -> List[RecommendedProgram]:
-    """Pone el tipo visible a cada recomendación y deja las carreras primero · S5-25.
+    """Completa tipo y ranking de cada recomendación y arma la mezcla.
 
-    Completa el tipo en las recomendaciones guardadas antes de S5-25 leyéndolo
-    de `programs`, sin regenerar nada: regenerar sería volver a llamar al
-    modelo, unos US$0,11 por estudiante, solo para ponerle una etiqueta.
-
-    Después ordena: primero lo que es estudio formal y después los campamentos,
-    los cursos de idiomas y los programas de vacaciones, cada grupo por
-    afinidad. Lo acordado el 26-11 fue que pueden salir juntos con su etiqueta
-    [59:16], pero un campamento en el puesto 1 de una lista de pregrados es
-    justo lo que confundió a Verónica [56:21].
+    - **Tipo (S5-25):** las recomendaciones guardadas antes no lo traen; se lee
+      de `programs` sin regenerar (regenerar es volver a llamar al modelo, unos
+      US$0,11 por estudiante, solo para poner una etiqueta).
+    - **Ranking (S5-27):** se lee siempre de `programs`, así una recomendación
+      guardada muestra el ranking vigente y no el del día en que se generó.
+    - **Grado (S5-26):** a 12° no le llegan campamentos, ni de las guardadas.
+    - **Mezcla (S5-27):** `armar_mezcla`.
     """
-    faltan = [r for r in recs if not r.tipo]
-    if faltan:
-        uuids = []
-        for r in faltan:
-            try:
-                uuids.append(UUID(str(r.program_id)))
-            except (TypeError, ValueError):
-                pass  # id del catálogo demo · no tiene fila en `programs`
-        if uuids:
-            try:
-                filas = (
-                    db.query(Program.id, Program.type, Program.raw, Program.subject, Program.country)
-                    .filter(Program.id.in_(uuids))
-                    .all()
+    uuids = []
+    for r in recs:
+        try:
+            uuids.append(UUID(str(r.program_id)))
+        except (TypeError, ValueError):
+            pass  # id del catálogo demo · no tiene fila en `programs`
+    filas = []
+    if uuids:
+        try:
+            filas = (
+                db.query(
+                    Program.id, Program.type, Program.raw, Program.subject,
+                    Program.country, Program.ranking,
                 )
-            except Exception:
-                # Una etiqueta que falta no puede tumbar la lectura completa.
-                logger.debug("no se pudo completar el tipo de programa", exc_info=True)
-                filas = []
-            por_id = {
-                str(f.id): tipo_de_programa.tipo_de_ficha(f.type, f.raw, f.subject, f.country)
-                for f in filas
-            }
-            for r in faltan:
-                codigo = por_id.get(str(r.program_id))
-                if codigo:
-                    r.tipo = codigo
-                    r.tipo_label = tipo_de_programa.etiqueta(codigo)
+                .filter(Program.id.in_(uuids))
+                .all()
+            )
+        except Exception:
+            # Una etiqueta que falta no puede tumbar la lectura completa.
+            logger.debug("no se pudo completar tipo y ranking", exc_info=True)
+    por_id = {str(f.id): f for f in filas}
+    for r in recs:
+        f = por_id.get(str(r.program_id))
+        if f is None:
+            continue
+        if not r.tipo:
+            codigo = tipo_de_programa.tipo_de_ficha(f.type, f.raw, f.subject, f.country)
+            if codigo:
+                r.tipo = codigo
+                r.tipo_label = tipo_de_programa.etiqueta(codigo)
+        r.ranking_nivel = rankings.nivel(f.ranking)
+        r.ranking_label = rankings.resumen(f.ranking)
 
     # S5-26 · una recomendación guardada cuando el estudiante estaba en 11° no
     # le puede seguir mostrando campamentos ahora que está en 12°.
     recs = [r for r in recs if not tipo_de_programa.no_es_para_su_grado(r.tipo, tramo)]
-
-    # `sorted` es estable: dentro de cada grupo se conserva el orden por afinidad.
-    return sorted(recs, key=lambda r: r.tipo in tipo_de_programa.NO_SON_ESTUDIOS)
+    return armar_mezcla(recs)
 
 
 def validate_against_catalog(
@@ -863,6 +948,8 @@ def validate_against_catalog(
             # S5-25 · del catálogo, nunca de lo que diga el modelo.
             "tipo": cat.get("tipo"),
             "tipo_label": tipo_de_programa.etiqueta(cat.get("tipo")),
+            "ranking_nivel": rankings.nivel(cat.get("ranking")),
+            "ranking_label": rankings.resumen(cat.get("ranking")),
         }
         # C1 · el hint puede ser "unknown" (costo a confirmar) pero el schema
         # P1-19 · Antes esto normalizaba a "match" cualquier valor no reconocido,
@@ -937,9 +1024,11 @@ def peek_recommendations_bundle(
         return None
     if not _cached_recs_match_catalog(db, recs):
         return None
+    # La mezcla se arma sobre la lista completa y DESPUÉS se corta: quien pide 3
+    # (la tarjeta de inicio) ve las 3 primeras de la mezcla, no una mezcla de 3.
     return profile, completar_y_ordenar_por_tipo(
-        db, recs[:limit], tramo_del_estudiante(user)
-    ), cache_row
+        db, recs, tramo_del_estudiante(user)
+    )[:limit], cache_row
 
 
 def user_has_tests(db: DBSession, user: User) -> bool:
@@ -990,8 +1079,8 @@ def generate_recommendations(
                     extra={"user_id": str(user.id), "count": len(recs)},
                 )
                 return profile, completar_y_ordenar_por_tipo(
-                    db, recs[:limit], tramo_del_estudiante(user)
-                ), cache_row, True
+                    db, recs, tramo_del_estudiante(user)
+                )[:limit], cache_row, True
             logger.info(
                 "Recommendation cache STALE · referencias fuera del catálogo "
                 "vigente · regenerando",
@@ -1030,10 +1119,16 @@ def generate_recommendations(
         )
 
     # 4) Render + call
+    # S5-27 · a la IA se le piden siempre CANDIDATOS_IA, sin importar cuántas
+    # pidió la pantalla: lo que se genera se guarda y lo leen todas (la tarjeta
+    # de inicio pide 3, el perfil pide la mezcla entera). Generar con el
+    # `limit` de quien llegó primero dejaba la lectura completa con 3 opciones.
     prompt = render_recommend_prompt(
-        profile, user, catalog, limit=limit, life_stage=life_stage
+        profile, user, catalog, limit=CANDIDATOS_IA, life_stage=life_stage
     )
-    raw, metadata = _call_claude_for_recommendations(prompt, str(user.id))
+    raw, metadata = _call_claude_for_recommendations(
+        prompt, str(user.id), max_tokens=MAX_TOKENS_RECOMENDACION
+    )
 
     # Tracking M-001 · best-effort (record_ai_usage nunca lanza). Se registra
     # también el intento fallido (tokens None) para que el panel vea errores.
@@ -1072,9 +1167,7 @@ def generate_recommendations(
             extra={"user_id": str(user.id), "dropped": dropped_ids[:10], "count": len(dropped_ids)},
         )
 
-    # Sort by score desc + cap
-    valid_recs.sort(key=lambda r: r.match_score, reverse=True)
-    valid_recs = completar_y_ordenar_por_tipo(db, valid_recs[:limit], tramo)
+    valid_recs = completar_y_ordenar_por_tipo(db, valid_recs, tramo)
 
     if not valid_recs:
         raise RecommendationFailure(
@@ -1087,4 +1180,4 @@ def generate_recommendations(
     db.commit()
     db.refresh(cache_row)
 
-    return profile, valid_recs, cache_row, False
+    return profile, valid_recs[:limit], cache_row, False

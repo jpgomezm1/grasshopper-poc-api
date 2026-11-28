@@ -115,6 +115,8 @@ _SLIM_COLUMNS = [
     # Cobertura real: 586 de 2562 filas (23%). Las otras 1976 se propagan como None
     # — que no es lo mismo que "no vende nada".
     Program.raw,
+    # S5-27 · la posición en THE / ARWU, cruzada con scripts/cargar_rankings.py.
+    Program.ranking,
 ]
 
 # Cache módulo-level con TTL · evita re-mapear 2.511 filas en cada request.
@@ -238,6 +240,7 @@ def _row_to_oferta_dict(p: Program) -> Dict[str, Any]:
         # S5-25 · el tipo que ve el estudiante, decidido con las tres señales de
         # la fila (ver `tipo_de_programa.py`). Viaja al prompt y a la tarjeta.
         "tipo": tipo_de_ficha(p.type, p.raw, p.subject, p.country),
+        "ranking": p.ranking if isinstance(p.ranking, dict) else None,
         "tags": tags,
         "countries": [p.country],
         "cities": [p.city] if p.city else [],

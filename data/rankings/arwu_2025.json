@@ -1,0 +1,5007 @@
+{
+"fuente": "https://www.shanghairanking.com/api/pub/v1/arwu/rank?version=2025",
+"edicion": "ARWU 2025",
+"descargado": "2026-11-28",
+"filas": [
+{
+"posicion": "1",
+"nombre": "Harvard University",
+"pais": "United States"
+},
+{
+"posicion": "2",
+"nombre": "Stanford University",
+"pais": "United States"
+},
+{
+"posicion": "3",
+"nombre": "Massachusetts Institute of Technology",
+"pais": "United States"
+},
+{
+"posicion": "4",
+"nombre": "University of Cambridge",
+"pais": "United Kingdom"
+},
+{
+"posicion": "5",
+"nombre": "University of California, Berkeley",
+"pais": "United States"
+},
+{
+"posicion": "6",
+"nombre": "University of Oxford",
+"pais": "United Kingdom"
+},
+{
+"posicion": "7",
+"nombre": "Princeton University",
+"pais": "United States"
+},
+{
+"posicion": "8",
+"nombre": "Columbia University",
+"pais": "United States"
+},
+{
+"posicion": "9",
+"nombre": "California Institute of Technology",
+"pais": "United States"
+},
+{
+"posicion": "10",
+"nombre": "University of Chicago",
+"pais": "United States"
+},
+{
+"posicion": "11",
+"nombre": "Yale University",
+"pais": "United States"
+},
+{
+"posicion": "12",
+"nombre": "Cornell University",
+"pais": "United States"
+},
+{
+"posicion": "13",
+"nombre": "Paris-Saclay University",
+"pais": "France"
+},
+{
+"posicion": "14",
+"nombre": "University College London",
+"pais": "United Kingdom"
+},
+{
+"posicion": "14",
+"nombre": "University of Pennsylvania",
+"pais": "United States"
+},
+{
+"posicion": "16",
+"nombre": "University of California, Los Angeles",
+"pais": "United States"
+},
+{
+"posicion": "17",
+"nombre": "University of Washington",
+"pais": "United States"
+},
+{
+"posicion": "18",
+"nombre": "Tsinghua University",
+"pais": "China"
+},
+{
+"posicion": "19",
+"nombre": "Johns Hopkins University",
+"pais": "United States"
+},
+{
+"posicion": "20",
+"nombre": "University of California, San Diego",
+"pais": "United States"
+},
+{
+"posicion": "21",
+"nombre": "University of California, San Francisco",
+"pais": "United States"
+},
+{
+"posicion": "22",
+"nombre": "ETH Zurich",
+"pais": "Switzerland"
+},
+{
+"posicion": "23",
+"nombre": "Peking University",
+"pais": "China"
+},
+{
+"posicion": "24",
+"nombre": "Zhejiang University",
+"pais": "China"
+},
+{
+"posicion": "25",
+"nombre": "University of Toronto",
+"pais": "Canada"
+},
+{
+"posicion": "26",
+"nombre": "Imperial College London",
+"pais": "United Kingdom"
+},
+{
+"posicion": "26",
+"nombre": "Washington University in St Louis",
+"pais": "United States"
+},
+{
+"posicion": "28",
+"nombre": "New York University",
+"pais": "United States"
+},
+{
+"posicion": "29",
+"nombre": "Rockefeller University",
+"pais": "United States"
+},
+{
+"posicion": "30",
+"nombre": "Shanghai Jiao Tong University",
+"pais": "China"
+},
+{
+"posicion": "31",
+"nombre": "Northwestern University",
+"pais": "United States"
+},
+{
+"posicion": "31",
+"nombre": "The University of Tokyo",
+"pais": "Japan"
+},
+{
+"posicion": "33",
+"nombre": "University of Michigan, Ann Arbor",
+"pais": "United States"
+},
+{
+"posicion": "34",
+"nombre": "PSL University",
+"pais": "France"
+},
+{
+"posicion": "35",
+"nombre": "University of Copenhagen",
+"pais": "Denmark"
+},
+{
+"posicion": "36",
+"nombre": "University of Wisconsin, Madison",
+"pais": "United States"
+},
+{
+"posicion": "37",
+"nombre": "The University of Edinburgh",
+"pais": "United Kingdom"
+},
+{
+"posicion": "38",
+"nombre": "The University of Melbourne",
+"pais": "Australia"
+},
+{
+"posicion": "39",
+"nombre": "University of North Carolina at Chapel Hill",
+"pais": "United States"
+},
+{
+"posicion": "40",
+"nombre": "University of Science and Technology of China",
+"pais": "China"
+},
+{
+"posicion": "41",
+"nombre": "Fudan University",
+"pais": "China"
+},
+{
+"posicion": "42",
+"nombre": "University of Munich",
+"pais": "Germany"
+},
+{
+"posicion": "43",
+"nombre": "Sorbonne University",
+"pais": "France"
+},
+{
+"posicion": "44",
+"nombre": "Swiss Federal Institute of Technology Lausanne",
+"pais": "Switzerland"
+},
+{
+"posicion": "45",
+"nombre": "Technical University of Munich",
+"pais": "Germany"
+},
+{
+"posicion": "46",
+"nombre": "Duke University",
+"pais": "United States"
+},
+{
+"posicion": "46",
+"nombre": "Kyoto University",
+"pais": "Japan"
+},
+{
+"posicion": "46",
+"nombre": "The University of Manchester",
+"pais": "United Kingdom"
+},
+{
+"posicion": "49",
+"nombre": "The University of Texas at Austin",
+"pais": "United States"
+},
+{
+"posicion": "50",
+"nombre": "Karolinska Institute",
+"pais": "Sweden"
+},
+{
+"posicion": "51",
+"nombre": "Heidelberg University",
+"pais": "Germany"
+},
+{
+"posicion": "51",
+"nombre": "University of Minnesota, Twin Cities",
+"pais": "United States"
+},
+{
+"posicion": "53",
+"nombre": "University of British Columbia",
+"pais": "Canada"
+},
+{
+"posicion": "53",
+"nombre": "University of Illinois Urbana, Champaign",
+"pais": "United States"
+},
+{
+"posicion": "55",
+"nombre": "University of Maryland, College Park",
+"pais": "United States"
+},
+{
+"posicion": "56",
+"nombre": "National University of Singapore",
+"pais": "Singapore"
+},
+{
+"posicion": "56",
+"nombre": "Utrecht University",
+"pais": "Netherlands"
+},
+{
+"posicion": "58",
+"nombre": "University of Geneva",
+"pais": "Switzerland"
+},
+{
+"posicion": "58",
+"nombre": "University of Texas Southwestern Medical Center",
+"pais": "United States"
+},
+{
+"posicion": "60",
+"nombre": "Université Paris Cité",
+"pais": "France"
+},
+{
+"posicion": "61",
+"nombre": "King's College London",
+"pais": "United Kingdom"
+},
+{
+"posicion": "62",
+"nombre": "University of Colorado Boulder",
+"pais": "United States"
+},
+{
+"posicion": "62",
+"nombre": "Vanderbilt University",
+"pais": "United States"
+},
+{
+"posicion": "64",
+"nombre": "University of Zurich",
+"pais": "Switzerland"
+},
+{
+"posicion": "65",
+"nombre": "Sun Yat-sen University",
+"pais": "China"
+},
+{
+"posicion": "65",
+"nombre": "The University of Queensland",
+"pais": "Australia"
+},
+{
+"posicion": "67",
+"nombre": "The University of Hong Kong",
+"pais": "China-Hong Kong"
+},
+{
+"posicion": "68",
+"nombre": "University of Bonn",
+"pais": "Germany"
+},
+{
+"posicion": "68",
+"nombre": "University of Southern California",
+"pais": "United States"
+},
+{
+"posicion": "70",
+"nombre": "University of California, Santa Barbara",
+"pais": "United States"
+},
+{
+"posicion": "71",
+"nombre": "Weizmann Institute of Science",
+"pais": "Israel"
+},
+{
+"posicion": "72",
+"nombre": "University of Sydney",
+"pais": "Australia"
+},
+{
+"posicion": "73",
+"nombre": "Huazhong University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "73",
+"nombre": "University of Groningen",
+"pais": "Netherlands"
+},
+{
+"posicion": "75",
+"nombre": "Nanjing University",
+"pais": "China"
+},
+{
+"posicion": "76",
+"nombre": "KU Leuven",
+"pais": "Belgium"
+},
+{
+"posicion": "76",
+"nombre": "McGill University",
+"pais": "Canada"
+},
+{
+"posicion": "76",
+"nombre": "Monash University",
+"pais": "Australia"
+},
+{
+"posicion": "79",
+"nombre": "University of California, Irvine",
+"pais": "United States"
+},
+{
+"posicion": "80",
+"nombre": "The University of New South Wales",
+"pais": "Australia"
+},
+{
+"posicion": "81",
+"nombre": "Seoul National University",
+"pais": "South Korea"
+},
+{
+"posicion": "81",
+"nombre": "Wuhan University",
+"pais": "China"
+},
+{
+"posicion": "83",
+"nombre": "Ohio State University, Columbus",
+"pais": "United States"
+},
+{
+"posicion": "83",
+"nombre": "University of Oslo",
+"pais": "Norway"
+},
+{
+"posicion": "85",
+"nombre": "Aarhus University",
+"pais": "Denmark"
+},
+{
+"posicion": "86",
+"nombre": "The University of Texas MD Anderson Cancer Center",
+"pais": "United States"
+},
+{
+"posicion": "87",
+"nombre": "Sichuan University",
+"pais": "China"
+},
+{
+"posicion": "88",
+"nombre": "Nanyang Technological University",
+"pais": "Singapore"
+},
+{
+"posicion": "88",
+"nombre": "The Hebrew University of Jerusalem",
+"pais": "Israel"
+},
+{
+"posicion": "88",
+"nombre": "University of Pittsburgh",
+"pais": "United States"
+},
+{
+"posicion": "91",
+"nombre": "Ghent University",
+"pais": "Belgium"
+},
+{
+"posicion": "92",
+"nombre": "Xi'an Jiaotong University",
+"pais": "China"
+},
+{
+"posicion": "93",
+"nombre": "Uppsala University",
+"pais": "Sweden"
+},
+{
+"posicion": "94",
+"nombre": "University of Basel",
+"pais": "Switzerland"
+},
+{
+"posicion": "94",
+"nombre": "University of Helsinki",
+"pais": "Finland"
+},
+{
+"posicion": "96",
+"nombre": "Central South University",
+"pais": "China"
+},
+{
+"posicion": "97",
+"nombre": "Technion-Israel Institute of Technology",
+"pais": "Israel"
+},
+{
+"posicion": "98",
+"nombre": "University of Bristol",
+"pais": "United Kingdom"
+},
+{
+"posicion": "99",
+"nombre": "City University of Hong Kong",
+"pais": "China-Hong Kong"
+},
+{
+"posicion": "100",
+"nombre": "Stockholm University",
+"pais": "Sweden"
+},
+{
+"posicion": "101-150",
+"nombre": "Beihang University",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "Beijing Institute of Technology",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "Beijing Normal University",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "Boston University",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "Brown University",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "Carnegie Mellon University",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "Emory University",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "Erasmus University Rotterdam",
+"pais": "Netherlands"
+},
+{
+"posicion": "101-150",
+"nombre": "Harbin Institute of Technology",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "Icahn School of Medicine at Mount Sinai",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "Indiana University, Bloomington",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "Institute of Science Tokyo",
+"pais": "Japan"
+},
+{
+"posicion": "101-150",
+"nombre": "Jilin University",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "King Saud University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "101-150",
+"nombre": "Leiden University",
+"pais": "Netherlands"
+},
+{
+"posicion": "101-150",
+"nombre": "Lund University",
+"pais": "Sweden"
+},
+{
+"posicion": "101-150",
+"nombre": "Mayo Clinic College of Medicine and Science, Minnesota",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "McMaster University",
+"pais": "Canada"
+},
+{
+"posicion": "101-150",
+"nombre": "Moscow State University",
+"pais": "Russia"
+},
+{
+"posicion": "101-150",
+"nombre": "Nagoya University",
+"pais": "Japan"
+},
+{
+"posicion": "101-150",
+"nombre": "Northwestern Polytechnical University",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "Pennsylvania State University, University Park",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "Purdue University, West Lafayette",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "Radboud University Nijmegen",
+"pais": "Netherlands"
+},
+{
+"posicion": "101-150",
+"nombre": "Rice University",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "Sapienza University of Rome",
+"pais": "Italy"
+},
+{
+"posicion": "101-150",
+"nombre": "Shandong University",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "Soochow University (China)",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "South China University of Technology",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "Southeast University",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "Southern University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "The Australian National University",
+"pais": "Australia"
+},
+{
+"posicion": "101-150",
+"nombre": "The Chinese University of Hong Kong",
+"pais": "China-Hong Kong"
+},
+{
+"posicion": "101-150",
+"nombre": "The University of Warwick",
+"pais": "United Kingdom"
+},
+{
+"posicion": "101-150",
+"nombre": "The University of Western Australia",
+"pais": "Australia"
+},
+{
+"posicion": "101-150",
+"nombre": "Tianjin University",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "Tongji University",
+"pais": "China"
+},
+{
+"posicion": "101-150",
+"nombre": "Université libre de Bruxelles (ULB)",
+"pais": "Belgium"
+},
+{
+"posicion": "101-150",
+"nombre": "University of Alberta",
+"pais": "Canada"
+},
+{
+"posicion": "101-150",
+"nombre": "University of Amsterdam",
+"pais": "Netherlands"
+},
+{
+"posicion": "101-150",
+"nombre": "University of California, Davis",
+"pais": "United States"
+},
+{
+"posicion": "101-150",
+"nombre": "University of Freiburg",
+"pais": "Germany"
+},
+{
+"posicion": "101-150",
+"nombre": "University of Glasgow",
+"pais": "United Kingdom"
+},
+{
+"posicion": "101-150",
+"nombre": "University of Lausanne",
+"pais": "Switzerland"
+},
+{
+"posicion": "101-150",
+"nombre": "University of Liverpool",
+"pais": "United Kingdom"
+},
+{
+"posicion": "101-150",
+"nombre": "University of Nottingham",
+"pais": "United Kingdom"
+},
+{
+"posicion": "101-150",
+"nombre": "University of Sao Paulo",
+"pais": "Brazil"
+},
+{
+"posicion": "101-150",
+"nombre": "University of Strasbourg",
+"pais": "France"
+},
+{
+"posicion": "101-150",
+"nombre": "University of Vienna",
+"pais": "Austria"
+},
+{
+"posicion": "101-150",
+"nombre": "Xiamen University",
+"pais": "China"
+},
+{
+"posicion": "151-200",
+"nombre": "Aix Marseille University",
+"pais": "France"
+},
+{
+"posicion": "151-200",
+"nombre": "Arizona State University",
+"pais": "United States"
+},
+{
+"posicion": "151-200",
+"nombre": "Case Western Reserve University",
+"pais": "United States"
+},
+{
+"posicion": "151-200",
+"nombre": "China Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "151-200",
+"nombre": "Chongqing University",
+"pais": "China"
+},
+{
+"posicion": "151-200",
+"nombre": "Dalian University of Technology",
+"pais": "China"
+},
+{
+"posicion": "151-200",
+"nombre": "Delft University of Technology",
+"pais": "Netherlands"
+},
+{
+"posicion": "151-200",
+"nombre": "Georgia Institute of Technology",
+"pais": "United States"
+},
+{
+"posicion": "151-200",
+"nombre": "Goethe University Frankfurt",
+"pais": "Germany"
+},
+{
+"posicion": "151-200",
+"nombre": "Hunan University",
+"pais": "China"
+},
+{
+"posicion": "151-200",
+"nombre": "Michigan State University",
+"pais": "United States"
+},
+{
+"posicion": "151-200",
+"nombre": "Nankai University",
+"pais": "China"
+},
+{
+"posicion": "151-200",
+"nombre": "NTNU - Norwegian University of Science and Technology",
+"pais": "Norway"
+},
+{
+"posicion": "151-200",
+"nombre": "Peking Union Medical College",
+"pais": "China"
+},
+{
+"posicion": "151-200",
+"nombre": "Rutgers, The State University of New Jersey - New Brunswick",
+"pais": "United States"
+},
+{
+"posicion": "151-200",
+"nombre": "Sungkyunkwan University",
+"pais": "South Korea"
+},
+{
+"posicion": "151-200",
+"nombre": "Technical University of Denmark",
+"pais": "Denmark"
+},
+{
+"posicion": "151-200",
+"nombre": "The Hong Kong Polytechnic University",
+"pais": "China-Hong Kong"
+},
+{
+"posicion": "151-200",
+"nombre": "The London School of Economics and Political Science",
+"pais": "United Kingdom"
+},
+{
+"posicion": "151-200",
+"nombre": "The University of Adelaide",
+"pais": "Australia"
+},
+{
+"posicion": "151-200",
+"nombre": "The University of Calgary",
+"pais": "Canada"
+},
+{
+"posicion": "151-200",
+"nombre": "The University of Sheffield",
+"pais": "United Kingdom"
+},
+{
+"posicion": "151-200",
+"nombre": "Université Grenoble Alpes",
+"pais": "France"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Arizona",
+"pais": "United States"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Barcelona",
+"pais": "Spain"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Bern",
+"pais": "Switzerland"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Birmingham",
+"pais": "United Kingdom"
+},
+{
+"posicion": "151-200",
+"nombre": "University of California, Santa Cruz",
+"pais": "United States"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Cologne",
+"pais": "Germany"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Electronic Science and Technology of China",
+"pais": "China"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Exeter",
+"pais": "United Kingdom"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Florida",
+"pais": "United States"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Goettingen",
+"pais": "Germany"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Gothenburg",
+"pais": "Sweden"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Leeds",
+"pais": "United Kingdom"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Mainz",
+"pais": "Germany"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Massachusetts Chan Medical School",
+"pais": "United States"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Milan",
+"pais": "Italy"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Montpellier",
+"pais": "France"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Montreal",
+"pais": "Canada"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Muenster",
+"pais": "Germany"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Padua",
+"pais": "Italy"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Southampton",
+"pais": "United Kingdom"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Tuebingen",
+"pais": "Germany"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Utah",
+"pais": "United States"
+},
+{
+"posicion": "151-200",
+"nombre": "University of Waterloo",
+"pais": "Canada"
+},
+{
+"posicion": "151-200",
+"nombre": "Vrije Universiteit Amsterdam",
+"pais": "Netherlands"
+},
+{
+"posicion": "151-200",
+"nombre": "Wageningen University & Research",
+"pais": "Netherlands"
+},
+{
+"posicion": "151-200",
+"nombre": "Yonsei University",
+"pais": "South Korea"
+},
+{
+"posicion": "151-200",
+"nombre": "Zhengzhou University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Baylor College of Medicine",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "Beijing University of Chemical Technology",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Beijing University of Technology",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Capital Medical University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Cardiff University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "201-300",
+"nombre": "Catholic University of Louvain",
+"pais": "Belgium"
+},
+{
+"posicion": "201-300",
+"nombre": "China University of Geosciences",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Claude Bernard University Lyon 1",
+"pais": "France"
+},
+{
+"posicion": "201-300",
+"nombre": "Curtin University",
+"pais": "Australia"
+},
+{
+"posicion": "201-300",
+"nombre": "Deakin University",
+"pais": "Australia"
+},
+{
+"posicion": "201-300",
+"nombre": "Dresden University of Technology",
+"pais": "Germany"
+},
+{
+"posicion": "201-300",
+"nombre": "Durham University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "201-300",
+"nombre": "East China Normal University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "East China University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "George Mason University",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "Hanyang University",
+"pais": "South Korea"
+},
+{
+"posicion": "201-300",
+"nombre": "Heinrich Heine University Duesseldorf",
+"pais": "Germany"
+},
+{
+"posicion": "201-300",
+"nombre": "Hokkaido University",
+"pais": "Japan"
+},
+{
+"posicion": "201-300",
+"nombre": "Huazhong Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Institut Polytechnique de Paris",
+"pais": "France"
+},
+{
+"posicion": "201-300",
+"nombre": "Keio University",
+"pais": "Japan"
+},
+{
+"posicion": "201-300",
+"nombre": "Kiel University",
+"pais": "Germany"
+},
+{
+"posicion": "201-300",
+"nombre": "King Abdullah University of Science and Technology",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "201-300",
+"nombre": "Korea Advanced Institute of Science and Technology",
+"pais": "South Korea"
+},
+{
+"posicion": "201-300",
+"nombre": "Korea University",
+"pais": "South Korea"
+},
+{
+"posicion": "201-300",
+"nombre": "KTH Royal Institute of Technology",
+"pais": "Sweden"
+},
+{
+"posicion": "201-300",
+"nombre": "Kyushu University",
+"pais": "Japan"
+},
+{
+"posicion": "201-300",
+"nombre": "Lanzhou University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "London School of Hygiene & Tropical Medicine",
+"pais": "United Kingdom"
+},
+{
+"posicion": "201-300",
+"nombre": "Macquarie University",
+"pais": "Australia"
+},
+{
+"posicion": "201-300",
+"nombre": "Medical University of Vienna",
+"pais": "Austria"
+},
+{
+"posicion": "201-300",
+"nombre": "Nanjing Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Nanjing Medical University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Nanjing University of Aeronautics and Astronautics",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Nanjing University of Science & Technology",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "National Autonomous University of Mexico",
+"pais": "Mexico"
+},
+{
+"posicion": "201-300",
+"nombre": "National Taiwan University",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "201-300",
+"nombre": "Newcastle University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "201-300",
+"nombre": "North Carolina State University at Raleigh",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "Northeastern University (Boston)",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "Northeastern University (Shenyang)",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Northwest A&F University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Oregon Health & Science University",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "Oregon State University",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "Osaka University",
+"pais": "Japan"
+},
+{
+"posicion": "201-300",
+"nombre": "Queen Mary University of London",
+"pais": "United Kingdom"
+},
+{
+"posicion": "201-300",
+"nombre": "Queen's University",
+"pais": "Canada"
+},
+{
+"posicion": "201-300",
+"nombre": "Ruhr University Bochum",
+"pais": "Germany"
+},
+{
+"posicion": "201-300",
+"nombre": "RWTH Aachen University",
+"pais": "Germany"
+},
+{
+"posicion": "201-300",
+"nombre": "Shanghai University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Shenzhen University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Southern Medical University",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "Swinburne University of Technology",
+"pais": "Australia"
+},
+{
+"posicion": "201-300",
+"nombre": "Technical University of Berlin",
+"pais": "Germany"
+},
+{
+"posicion": "201-300",
+"nombre": "Tel Aviv University",
+"pais": "Israel"
+},
+{
+"posicion": "201-300",
+"nombre": "Texas A&M University",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "The Hong Kong University of Science and Technology",
+"pais": "China-Hong Kong"
+},
+{
+"posicion": "201-300",
+"nombre": "The University of Auckland",
+"pais": "New Zealand"
+},
+{
+"posicion": "201-300",
+"nombre": "The University of Tennessee, Knoxville",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "The University of Texas Health Science Center at Houston",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "Tohoku University",
+"pais": "Japan"
+},
+{
+"posicion": "201-300",
+"nombre": "Trinity College Dublin",
+"pais": "Ireland"
+},
+{
+"posicion": "201-300",
+"nombre": "Tufts University",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Aberdeen",
+"pais": "United Kingdom"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Bergen",
+"pais": "Norway"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Bologna",
+"pais": "Italy"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Bordeaux",
+"pais": "France"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Buenos Aires",
+"pais": "Argentina"
+},
+{
+"posicion": "201-300",
+"nombre": "University of California, Riverside",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Cape Town",
+"pais": "South Africa"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Colorado at Denver",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Connecticut",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Delaware",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Erlangen-Nuremberg",
+"pais": "Germany"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Hamburg",
+"pais": "Germany"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Houston",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Innsbruck",
+"pais": "Austria"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Leipzig",
+"pais": "Germany"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Lisbon",
+"pais": "Portugal"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Lorraine",
+"pais": "France"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Massachusetts, Amherst",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Missouri, Columbia",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Naples Federico II",
+"pais": "Italy"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Ottawa",
+"pais": "Canada"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Pisa",
+"pais": "Italy"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Porto",
+"pais": "Portugal"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Rochester",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Science and Technology Beijing",
+"pais": "China"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Sussex",
+"pais": "United Kingdom"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Technology Sydney",
+"pais": "Australia"
+},
+{
+"posicion": "201-300",
+"nombre": "University of the Witwatersrand",
+"pais": "South Africa"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Tsukuba",
+"pais": "Japan"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Turin",
+"pais": "Italy"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Valencia",
+"pais": "Spain"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Virginia",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "University of Wuerzburg",
+"pais": "Germany"
+},
+{
+"posicion": "201-300",
+"nombre": "University of York",
+"pais": "United Kingdom"
+},
+{
+"posicion": "201-300",
+"nombre": "Vienna University of Technology",
+"pais": "Austria"
+},
+{
+"posicion": "201-300",
+"nombre": "Virginia Polytechnic Institute and State University",
+"pais": "United States"
+},
+{
+"posicion": "201-300",
+"nombre": "Wuhan University of Technology",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Aalborg University",
+"pais": "Denmark"
+},
+{
+"posicion": "301-400",
+"nombre": "Albert Einstein College of Medicine",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "Anhui University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Autonomous University of Barcelona",
+"pais": "Spain"
+},
+{
+"posicion": "301-400",
+"nombre": "Autonomous University of Madrid",
+"pais": "Spain"
+},
+{
+"posicion": "301-400",
+"nombre": "Ben-Gurion University of the Negev",
+"pais": "Israel"
+},
+{
+"posicion": "301-400",
+"nombre": "Brandeis University",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "Chalmers University of Technology",
+"pais": "Sweden"
+},
+{
+"posicion": "301-400",
+"nombre": "Charles University",
+"pais": "Czech Republic"
+},
+{
+"posicion": "301-400",
+"nombre": "China University of Petroleum (East China)",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Colorado State University",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "Complutense University of Madrid",
+"pais": "Spain"
+},
+{
+"posicion": "301-400",
+"nombre": "Dalhousie University",
+"pais": "Canada"
+},
+{
+"posicion": "301-400",
+"nombre": "Dartmouth College",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "Ecole Normale Superieure - Lyon",
+"pais": "France"
+},
+{
+"posicion": "301-400",
+"nombre": "Eindhoven University of Technology",
+"pais": "Netherlands"
+},
+{
+"posicion": "301-400",
+"nombre": "Florida State University",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "Fujian Medical University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Fuzhou University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "George Washington University",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "Griffith University",
+"pais": "Australia"
+},
+{
+"posicion": "301-400",
+"nombre": "Guangdong University of Technology",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Guangxi University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Guangzhou Medical University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Henan University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Jiangnan University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Jiangsu University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Jinan University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Karlsruhe Institute of Technology (KIT)",
+"pais": "Germany"
+},
+{
+"posicion": "301-400",
+"nombre": "Kunming University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Kyung Hee University",
+"pais": "South Korea"
+},
+{
+"posicion": "301-400",
+"nombre": "La Trobe University",
+"pais": "Australia"
+},
+{
+"posicion": "301-400",
+"nombre": "Lancaster University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "301-400",
+"nombre": "Laval University",
+"pais": "Canada"
+},
+{
+"posicion": "301-400",
+"nombre": "Linkoping University",
+"pais": "Sweden"
+},
+{
+"posicion": "301-400",
+"nombre": "Maastricht University",
+"pais": "Netherlands"
+},
+{
+"posicion": "301-400",
+"nombre": "Nanchang University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Nanjing Tech University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Nanjing University of Information Science & Technology",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Nanjing University of Posts and Telecommunications",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Ocean University of China",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Paul Sabatier University (Toulouse 3)",
+"pais": "France"
+},
+{
+"posicion": "301-400",
+"nombre": "Pohang University of Science and Technology",
+"pais": "South Korea"
+},
+{
+"posicion": "301-400",
+"nombre": "Polytechnic University of Milan",
+"pais": "Italy"
+},
+{
+"posicion": "301-400",
+"nombre": "Pompeu Fabra University",
+"pais": "Spain"
+},
+{
+"posicion": "301-400",
+"nombre": "Princess Nourah bint Abdulrahman University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "301-400",
+"nombre": "Qingdao University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Queen's University Belfast",
+"pais": "United Kingdom"
+},
+{
+"posicion": "301-400",
+"nombre": "Queensland University of Technology",
+"pais": "Australia"
+},
+{
+"posicion": "301-400",
+"nombre": "Renmin University of China",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "RMIT University",
+"pais": "Australia"
+},
+{
+"posicion": "301-400",
+"nombre": "ShanghaiTech University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "South China Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Southwest Jiaotong University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Stony Brook University",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "The University of Georgia",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "Ulsan National Institute of Science and Technology",
+"pais": "South Korea"
+},
+{
+"posicion": "301-400",
+"nombre": "University College Cork",
+"pais": "Ireland"
+},
+{
+"posicion": "301-400",
+"nombre": "University College Dublin",
+"pais": "Ireland"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Alabama at Birmingham",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Antwerp",
+"pais": "Belgium"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Cincinnati",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Duisburg-Essen",
+"pais": "Germany"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Dundee",
+"pais": "United Kingdom"
+},
+{
+"posicion": "301-400",
+"nombre": "University of East Anglia",
+"pais": "United Kingdom"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Florence",
+"pais": "Italy"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Genoa",
+"pais": "Italy"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Granada",
+"pais": "Spain"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Hawaii at Manoa",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Iowa",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Kansas",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Kentucky",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Leicester",
+"pais": "United Kingdom"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Macau",
+"pais": "China-Macau"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Manitoba",
+"pais": "Canada"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Marburg",
+"pais": "Germany"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Miami",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Milano-Bicocca",
+"pais": "Italy"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Nebraska, Lincoln",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Notre Dame",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Potsdam",
+"pais": "Germany"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Shanghai for Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Southern Denmark",
+"pais": "Denmark"
+},
+{
+"posicion": "301-400",
+"nombre": "University of St Andrews",
+"pais": "United Kingdom"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Stuttgart",
+"pais": "Germany"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Tasmania",
+"pais": "Australia"
+},
+{
+"posicion": "301-400",
+"nombre": "University of the Basque Country",
+"pais": "Spain"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Trento",
+"pais": "Italy"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Ulm",
+"pais": "Germany"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Victoria",
+"pais": "Canada"
+},
+{
+"posicion": "301-400",
+"nombre": "University of Wollongong",
+"pais": "Australia"
+},
+{
+"posicion": "301-400",
+"nombre": "Virginia Commonwealth University",
+"pais": "United States"
+},
+{
+"posicion": "301-400",
+"nombre": "Vrije Universiteit Brussel",
+"pais": "Belgium"
+},
+{
+"posicion": "301-400",
+"nombre": "Western Sydney University",
+"pais": "Australia"
+},
+{
+"posicion": "301-400",
+"nombre": "Western University",
+"pais": "Canada"
+},
+{
+"posicion": "301-400",
+"nombre": "Westlake University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Xidian University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Yangzhou University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Yunnan University",
+"pais": "China"
+},
+{
+"posicion": "301-400",
+"nombre": "Zhejiang University of Technology",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Aalto University",
+"pais": "Finland"
+},
+{
+"posicion": "401-500",
+"nombre": "Anhui Medical University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Cairo University",
+"pais": "Egypt"
+},
+{
+"posicion": "401-500",
+"nombre": "Catholic University of the Sacred Heart",
+"pais": "Italy"
+},
+{
+"posicion": "401-500",
+"nombre": "China Medical University (Taichung)",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "401-500",
+"nombre": "China University of Geosciences Beijing",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "China University of Mining and Technology",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "CUNY Graduate School and University Center",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "Donghua University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Flinders University",
+"pais": "Australia"
+},
+{
+"posicion": "401-500",
+"nombre": "Fujian Agriculture and Forestry University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Georgetown University",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "Guangzhou University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Guizhou University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Hainan University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Hannover Medical School",
+"pais": "Germany"
+},
+{
+"posicion": "401-500",
+"nombre": "Hefei University of Technology",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Hiroshima University",
+"pais": "Japan"
+},
+{
+"posicion": "401-500",
+"nombre": "Hohai University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Indiana University, Indianapolis",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "Iowa State University",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "James Cook University",
+"pais": "Australia"
+},
+{
+"posicion": "401-500",
+"nombre": "King Khalid University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "401-500",
+"nombre": "Kyungpook National University",
+"pais": "South Korea"
+},
+{
+"posicion": "401-500",
+"nombre": "Leibniz University Hannover",
+"pais": "Germany"
+},
+{
+"posicion": "401-500",
+"nombre": "Louisiana State University, Baton Rouge",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "Macau University of Science and Technology",
+"pais": "China-Macau"
+},
+{
+"posicion": "401-500",
+"nombre": "Masaryk University",
+"pais": "Czech Republic"
+},
+{
+"posicion": "401-500",
+"nombre": "Medical University of Graz",
+"pais": "Austria"
+},
+{
+"posicion": "401-500",
+"nombre": "Medical University of Innsbruck",
+"pais": "Austria"
+},
+{
+"posicion": "401-500",
+"nombre": "Nanjing Normal University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Nanjing University of Chinese Medicine",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "National Cheng Kung University",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "401-500",
+"nombre": "National Tsing Hua University",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "401-500",
+"nombre": "National University of Defense Technology",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "National Yang Ming Chiao Tung University",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "401-500",
+"nombre": "Ningbo University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Northwest University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Okinawa Institute of Science and Technology Graduate University",
+"pais": "Japan"
+},
+{
+"posicion": "401-500",
+"nombre": "Osaka Metropolitan University",
+"pais": "Japan"
+},
+{
+"posicion": "401-500",
+"nombre": "Polytechnic University of Valencia",
+"pais": "Spain"
+},
+{
+"posicion": "401-500",
+"nombre": "Pusan National University",
+"pais": "South Korea"
+},
+{
+"posicion": "401-500",
+"nombre": "Saarland University",
+"pais": "Germany"
+},
+{
+"posicion": "401-500",
+"nombre": "Sao Paulo State University",
+"pais": "Brazil"
+},
+{
+"posicion": "401-500",
+"nombre": "Sejong University",
+"pais": "South Korea"
+},
+{
+"posicion": "401-500",
+"nombre": "Simon Fraser University",
+"pais": "Canada"
+},
+{
+"posicion": "401-500",
+"nombre": "South China Normal University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "Southwest University",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "St Petersburg University",
+"pais": "Russia"
+},
+{
+"posicion": "401-500",
+"nombre": "Stellenbosch University",
+"pais": "South Africa"
+},
+{
+"posicion": "401-500",
+"nombre": "Swedish University of Agricultural Sciences",
+"pais": "Sweden"
+},
+{
+"posicion": "401-500",
+"nombre": "Technical University Darmstadt",
+"pais": "Germany"
+},
+{
+"posicion": "401-500",
+"nombre": "Tehran University of Medical Sciences",
+"pais": "Iran"
+},
+{
+"posicion": "401-500",
+"nombre": "Temple University",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "The Chinese University of Hong Kong, Shenzhen",
+"pais": "China"
+},
+{
+"posicion": "401-500",
+"nombre": "The University of Newcastle, Australia",
+"pais": "Australia"
+},
+{
+"posicion": "401-500",
+"nombre": "The University of Reading",
+"pais": "United Kingdom"
+},
+{
+"posicion": "401-500",
+"nombre": "The University of Texas at Dallas",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "Toulouse Capitole University",
+"pais": "France"
+},
+{
+"posicion": "401-500",
+"nombre": "Umea University",
+"pais": "Sweden"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Aveiro",
+"pais": "Portugal"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Bari",
+"pais": "Italy"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Bath",
+"pais": "United Kingdom"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Bayreuth",
+"pais": "Germany"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Belgrade",
+"pais": "Serbia"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Campinas",
+"pais": "Brazil"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Canterbury",
+"pais": "New Zealand"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Central Florida",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Côte d'Azur",
+"pais": "France"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Essex",
+"pais": "United Kingdom"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Illinois Chicago",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Jena",
+"pais": "Germany"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Kent",
+"pais": "United Kingdom"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Konstanz",
+"pais": "Germany"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Liege",
+"pais": "Belgium"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Lille",
+"pais": "France"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Maryland, Baltimore",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Oklahoma, Norman",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Otago",
+"pais": "New Zealand"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Oulu",
+"pais": "Finland"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Pavia",
+"pais": "Italy"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Regensburg",
+"pais": "Germany"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Rennes",
+"pais": "France"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Rome Tor Vergata",
+"pais": "Italy"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Saskatchewan",
+"pais": "Canada"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Seville",
+"pais": "Spain"
+},
+{
+"posicion": "401-500",
+"nombre": "University of South Australia",
+"pais": "Australia"
+},
+{
+"posicion": "401-500",
+"nombre": "University of South Carolina, Columbia",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "University of South Florida",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Surrey",
+"pais": "United Kingdom"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Szeged",
+"pais": "Hungary"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Tehran",
+"pais": "Iran"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Turku",
+"pais": "Finland"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Vermont",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Verona",
+"pais": "Italy"
+},
+{
+"posicion": "401-500",
+"nombre": "University of Warsaw",
+"pais": "Poland"
+},
+{
+"posicion": "401-500",
+"nombre": "Victoria University of Wellington",
+"pais": "New Zealand"
+},
+{
+"posicion": "401-500",
+"nombre": "Vita-Salute San Raffaele University",
+"pais": "Italy"
+},
+{
+"posicion": "401-500",
+"nombre": "Washington State University",
+"pais": "United States"
+},
+{
+"posicion": "401-500",
+"nombre": "Wenzhou Medical University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Alexandria University",
+"pais": "Egypt"
+},
+{
+"posicion": "501-600",
+"nombre": "Aristotle University of Thessaloniki",
+"pais": "Greece"
+},
+{
+"posicion": "501-600",
+"nombre": "Auburn University",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Bangor University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "501-600",
+"nombre": "Bar-Ilan University",
+"pais": "Israel"
+},
+{
+"posicion": "501-600",
+"nombre": "Beijing Jiaotong University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Boston College",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Carleton University",
+"pais": "Canada"
+},
+{
+"posicion": "501-600",
+"nombre": "Central China Normal University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Changzhou University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "China University of Petroleum, Beijing",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Chongqing Medical University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Drexel University",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Eotvos Lorand University",
+"pais": "Hungary"
+},
+{
+"posicion": "501-600",
+"nombre": "Federal University of Minas Gerais",
+"pais": "Brazil"
+},
+{
+"posicion": "501-600",
+"nombre": "Federal University of Rio de Janeiro",
+"pais": "Brazil"
+},
+{
+"posicion": "501-600",
+"nombre": "Fujian Normal University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Hangzhou Dianzi University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Hangzhou Normal University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Harbin Engineering University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Hebei University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Hebei University of Technology",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Indian Institute of Science",
+"pais": "India"
+},
+{
+"posicion": "501-600",
+"nombre": "Istanbul University",
+"pais": "Türkiye"
+},
+{
+"posicion": "501-600",
+"nombre": "Jagiellonian University",
+"pais": "Poland"
+},
+{
+"posicion": "501-600",
+"nombre": "Jiangsu University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "King Abdulaziz University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "501-600",
+"nombre": "Kobe University",
+"pais": "Japan"
+},
+{
+"posicion": "501-600",
+"nombre": "Medical College of Wisconsin",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Medical University of South Carolina",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Murdoch University",
+"pais": "Australia"
+},
+{
+"posicion": "501-600",
+"nombre": "Nanjing Forestry University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "National and Kapodistrian University of Athens",
+"pais": "Greece"
+},
+{
+"posicion": "501-600",
+"nombre": "National Polytechnic Institute",
+"pais": "Mexico"
+},
+{
+"posicion": "501-600",
+"nombre": "National Sun Yat-Sen University",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "501-600",
+"nombre": "North China Electric Power University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Northeast Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Northeast Normal University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Northern Arizona University",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Okayama University",
+"pais": "Japan"
+},
+{
+"posicion": "501-600",
+"nombre": "Pontifical Catholic University of Chile",
+"pais": "Chile"
+},
+{
+"posicion": "501-600",
+"nombre": "Qatar University",
+"pais": "Qatar"
+},
+{
+"posicion": "501-600",
+"nombre": "Saint Louis University (USA)",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "San Diego State University",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Shaanxi Normal University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Shandong Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Shandong University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Shanxi University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Tampere University",
+"pais": "Finland"
+},
+{
+"posicion": "501-600",
+"nombre": "Texas Tech University",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "The City College of New York",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "The University of New Mexico, Albuquerque",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "The University of Texas Health Science Center at San Antonio",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "The University of Texas Medical Branch at Galveston",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Tianjin Medical University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Tulane University",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "UiT The Arctic University of Norway",
+"pais": "Norway"
+},
+{
+"posicion": "501-600",
+"nombre": "University at Buffalo, the State University of New York",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Arkansas at Fayetteville",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Bremen",
+"pais": "Germany"
+},
+{
+"posicion": "501-600",
+"nombre": "University of California, Merced",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Campania Luigi Vanvitelli",
+"pais": "Italy"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Catania",
+"pais": "Italy"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Chile",
+"pais": "Chile"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Coimbra",
+"pais": "Portugal"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Fribourg",
+"pais": "Switzerland"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Galway",
+"pais": "Ireland"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Giessen",
+"pais": "Germany"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Guelph",
+"pais": "Canada"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Halle-Wittenberg",
+"pais": "Germany"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Johannesburg",
+"pais": "South Africa"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Ljubljana",
+"pais": "Slovenia"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Luebeck",
+"pais": "Germany"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Maine",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Minho",
+"pais": "Portugal"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Nantes",
+"pais": "France"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Navarra",
+"pais": "Spain"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Nevada, Las Vegas",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Nevada, Reno",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Oregon",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Parma",
+"pais": "Italy"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Perugia",
+"pais": "Italy"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Pretoria",
+"pais": "South Africa"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Rostock",
+"pais": "Germany"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Salamanca",
+"pais": "Spain"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Santiago Compostela",
+"pais": "Spain"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Tartu",
+"pais": "Estonia"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Twente",
+"pais": "Netherlands"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Ulsan",
+"pais": "South Korea"
+},
+{
+"posicion": "501-600",
+"nombre": "University of Zaragoza",
+"pais": "Spain"
+},
+{
+"posicion": "501-600",
+"nombre": "Utah State University",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Vellore Institute of Technology",
+"pais": "India"
+},
+{
+"posicion": "501-600",
+"nombre": "Vilnius University",
+"pais": "Lithuania"
+},
+{
+"posicion": "501-600",
+"nombre": "Wake Forest University",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Wenzhou University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "West Virginia University",
+"pais": "United States"
+},
+{
+"posicion": "501-600",
+"nombre": "Xi'an University of Technology",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Yanshan University",
+"pais": "China"
+},
+{
+"posicion": "501-600",
+"nombre": "Yeungnam University",
+"pais": "South Korea"
+},
+{
+"posicion": "501-600",
+"nombre": "Zhejiang Sci-Tech University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Addis Ababa University",
+"pais": "Ethiopia"
+},
+{
+"posicion": "601-700",
+"nombre": "Ain Shams University",
+"pais": "Egypt"
+},
+{
+"posicion": "601-700",
+"nombre": "Air Force Medical University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Australian Catholic University",
+"pais": "Australia"
+},
+{
+"posicion": "601-700",
+"nombre": "Baylor University",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Beijing Forestry University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Beijing Technology and Business University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Binghamton University",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Brescia University",
+"pais": "Italy"
+},
+{
+"posicion": "601-700",
+"nombre": "Brunel University London",
+"pais": "United Kingdom"
+},
+{
+"posicion": "601-700",
+"nombre": "Chang Gung University",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "601-700",
+"nombre": "Chang'an University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Chengdu University of Technology",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Chiba University",
+"pais": "Japan"
+},
+{
+"posicion": "601-700",
+"nombre": "China Medical University (Shenyang)",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "China University of Mining and Technology-Beijing",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Chonnam National University",
+"pais": "South Korea"
+},
+{
+"posicion": "601-700",
+"nombre": "Chulalongkorn University",
+"pais": "Thailand"
+},
+{
+"posicion": "601-700",
+"nombre": "Clemson University",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Colorado School of Mines",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Concordia University",
+"pais": "Canada"
+},
+{
+"posicion": "601-700",
+"nombre": "Dalian Maritime University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Ewha Womans University",
+"pais": "South Korea"
+},
+{
+"posicion": "601-700",
+"nombre": "Federal University of Rio Grande do Sul",
+"pais": "Brazil"
+},
+{
+"posicion": "601-700",
+"nombre": "Federal University of Santa Catarina",
+"pais": "Brazil"
+},
+{
+"posicion": "601-700",
+"nombre": "Florida International University",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Georgia State University",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Graz University of Technology",
+"pais": "Austria"
+},
+{
+"posicion": "601-700",
+"nombre": "Henan University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Homi Bhabha National Institute",
+"pais": "India"
+},
+{
+"posicion": "601-700",
+"nombre": "Hong Kong Baptist University",
+"pais": "China-Hong Kong"
+},
+{
+"posicion": "601-700",
+"nombre": "Hunan Normal University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Indian Institute of Technology Delhi",
+"pais": "India"
+},
+{
+"posicion": "601-700",
+"nombre": "Indian Institute of Technology Kanpur",
+"pais": "India"
+},
+{
+"posicion": "601-700",
+"nombre": "INHA University",
+"pais": "South Korea"
+},
+{
+"posicion": "601-700",
+"nombre": "Kansas State University",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Khalifa University",
+"pais": "United Arab Emirates"
+},
+{
+"posicion": "601-700",
+"nombre": "Lanzhou University of Technology",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Lebanese American University",
+"pais": "Lebanon"
+},
+{
+"posicion": "601-700",
+"nombre": "Liverpool John Moores University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "601-700",
+"nombre": "Mahidol University",
+"pais": "Thailand"
+},
+{
+"posicion": "601-700",
+"nombre": "Manchester Metropolitan University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "601-700",
+"nombre": "Mansoura University",
+"pais": "Egypt"
+},
+{
+"posicion": "601-700",
+"nombre": "Marche Polytechnic University",
+"pais": "Italy"
+},
+{
+"posicion": "601-700",
+"nombre": "Mississippi State University",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Moscow Institute of Physics and Technology",
+"pais": "Russia"
+},
+{
+"posicion": "601-700",
+"nombre": "Nantong University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Naval Medical University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Northeast Forestry University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Polytechnic University of Madrid",
+"pais": "Spain"
+},
+{
+"posicion": "601-700",
+"nombre": "Polytechnic University of Turin",
+"pais": "Italy"
+},
+{
+"posicion": "601-700",
+"nombre": "Qilu University of Technology",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Qingdao University of Science & Technology",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Rensselaer Polytechnic Institute",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Rush University",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Saveetha Institute of Medical and Technical Sciences (Deemed to be University)",
+"pais": "India"
+},
+{
+"posicion": "601-700",
+"nombre": "Semmelweis University",
+"pais": "Hungary"
+},
+{
+"posicion": "601-700",
+"nombre": "Shandong First Medical University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Shanghai Normal University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Shanghai Ocean University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Southwest Petroleum University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Taif University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "601-700",
+"nombre": "Taiyuan University of Technology",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Technical University of Braunschweig",
+"pais": "Germany"
+},
+{
+"posicion": "601-700",
+"nombre": "Technical University of Dortmund",
+"pais": "Germany"
+},
+{
+"posicion": "601-700",
+"nombre": "Thomas Jefferson University",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Università Della Svizzera Italiana",
+"pais": "Switzerland"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Alicante",
+"pais": "Spain"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Augsburg",
+"pais": "Germany"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Burgundy Europe",
+"pais": "France"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Delhi",
+"pais": "India"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Eastern Finland",
+"pais": "Finland"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Ferrara",
+"pais": "Italy"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Graz",
+"pais": "Austria"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Haifa",
+"pais": "Israel"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Health Sciences Turkey",
+"pais": "Türkiye"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Iceland",
+"pais": "Iceland"
+},
+{
+"posicion": "601-700",
+"nombre": "University of KwaZulu-Natal",
+"pais": "South Africa"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Louisville",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Luxembourg",
+"pais": "Luxembourg"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Malaya",
+"pais": "Malaysia"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Murcia",
+"pais": "Spain"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Natural Resources and Life Sciences, Vienna",
+"pais": "Austria"
+},
+{
+"posicion": "601-700",
+"nombre": "University of New Hampshire",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "University of North Texas",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Oldenburg",
+"pais": "Germany"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Oviedo",
+"pais": "Spain"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Salerno",
+"pais": "Italy"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Siena",
+"pais": "Italy"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Southern Queensland",
+"pais": "Australia"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Toledo",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Trieste",
+"pais": "Italy"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Wyoming",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "University of Zagreb",
+"pais": "Croatia"
+},
+{
+"posicion": "601-700",
+"nombre": "University Rovira i Virgili",
+"pais": "Spain"
+},
+{
+"posicion": "601-700",
+"nombre": "Wayne State University",
+"pais": "United States"
+},
+{
+"posicion": "601-700",
+"nombre": "Xinjiang University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "York University",
+"pais": "Canada"
+},
+{
+"posicion": "601-700",
+"nombre": "Zhejiang Chinese Medical University",
+"pais": "China"
+},
+{
+"posicion": "601-700",
+"nombre": "Zhejiang Normal University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Al-Azhar University",
+"pais": "Egypt"
+},
+{
+"posicion": "701-800",
+"nombre": "Anhui Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Ankara University",
+"pais": "Türkiye"
+},
+{
+"posicion": "701-800",
+"nombre": "Army Medical University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Beijing University of Posts and Telecommunications",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Bielefeld University",
+"pais": "Germany"
+},
+{
+"posicion": "701-800",
+"nombre": "Brigham Young University",
+"pais": "United States"
+},
+{
+"posicion": "701-800",
+"nombre": "China Pharmaceutical University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Chongqing University of Posts and Telecommunications",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Chung-Ang University",
+"pais": "South Korea"
+},
+{
+"posicion": "701-800",
+"nombre": "Chungbuk National University",
+"pais": "South Korea"
+},
+{
+"posicion": "701-800",
+"nombre": "Chungnam National University",
+"pais": "South Korea"
+},
+{
+"posicion": "701-800",
+"nombre": "City St George’s, University of London",
+"pais": "United Kingdom"
+},
+{
+"posicion": "701-800",
+"nombre": "COMSATS University Islamabad",
+"pais": "Pakistan"
+},
+{
+"posicion": "701-800",
+"nombre": "Copenhagen Business School",
+"pais": "Denmark"
+},
+{
+"posicion": "701-800",
+"nombre": "Federal University of Parana",
+"pais": "Brazil"
+},
+{
+"posicion": "701-800",
+"nombre": "Federal University of Santa Maria",
+"pais": "Brazil"
+},
+{
+"posicion": "701-800",
+"nombre": "Federal University of Sao Paulo",
+"pais": "Brazil"
+},
+{
+"posicion": "701-800",
+"nombre": "Gachon University",
+"pais": "South Korea"
+},
+{
+"posicion": "701-800",
+"nombre": "Guangxi Normal University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Hacettepe University",
+"pais": "Türkiye"
+},
+{
+"posicion": "701-800",
+"nombre": "Hallym University",
+"pais": "South Korea"
+},
+{
+"posicion": "701-800",
+"nombre": "Harbin Medical University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Hebei Medical University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Henan Normal University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Heriot-Watt University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "701-800",
+"nombre": "Hubei University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Humanitas University",
+"pais": "Italy"
+},
+{
+"posicion": "701-800",
+"nombre": "Indian Institute of Technology Madras",
+"pais": "India"
+},
+{
+"posicion": "701-800",
+"nombre": "Istanbul University Cerrahpasa",
+"pais": "Türkiye"
+},
+{
+"posicion": "701-800",
+"nombre": "Jeonbuk National University",
+"pais": "South Korea"
+},
+{
+"posicion": "701-800",
+"nombre": "Jiangxi Normal University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Kangwon National University",
+"pais": "South Korea"
+},
+{
+"posicion": "701-800",
+"nombre": "Kent State University",
+"pais": "United States"
+},
+{
+"posicion": "701-800",
+"nombre": "Kindai University",
+"pais": "Japan"
+},
+{
+"posicion": "701-800",
+"nombre": "King Fahd University of Petroleum and Minerals",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "701-800",
+"nombre": "Kitasato University",
+"pais": "Japan"
+},
+{
+"posicion": "701-800",
+"nombre": "Koc University",
+"pais": "Türkiye"
+},
+{
+"posicion": "701-800",
+"nombre": "Lulea University of Technology",
+"pais": "Sweden"
+},
+{
+"posicion": "701-800",
+"nombre": "Memorial University of Newfoundland",
+"pais": "Canada"
+},
+{
+"posicion": "701-800",
+"nombre": "National Taiwan University of Science and Technology",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "701-800",
+"nombre": "National University of Malaysia",
+"pais": "Malaysia"
+},
+{
+"posicion": "701-800",
+"nombre": "Northumbria University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "701-800",
+"nombre": "North-West University",
+"pais": "South Africa"
+},
+{
+"posicion": "701-800",
+"nombre": "Norwegian University of Life Sciences",
+"pais": "Norway"
+},
+{
+"posicion": "701-800",
+"nombre": "NOVA University Lisbon",
+"pais": "Portugal"
+},
+{
+"posicion": "701-800",
+"nombre": "Oklahoma State University",
+"pais": "United States"
+},
+{
+"posicion": "701-800",
+"nombre": "Palacký University Olomouc",
+"pais": "Czech Republic"
+},
+{
+"posicion": "701-800",
+"nombre": "Paris-East Créteil University",
+"pais": "France"
+},
+{
+"posicion": "701-800",
+"nombre": "Polytechnic University of Catalonia",
+"pais": "Spain"
+},
+{
+"posicion": "701-800",
+"nombre": "Prince Sattam Bin Abdulaziz University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "701-800",
+"nombre": "Scuola Normale Superiore - Pisa",
+"pais": "Italy"
+},
+{
+"posicion": "701-800",
+"nombre": "Shantou University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Shanxi Medical University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Shinshu University",
+"pais": "Japan"
+},
+{
+"posicion": "701-800",
+"nombre": "Southern Methodist University",
+"pais": "United States"
+},
+{
+"posicion": "701-800",
+"nombre": "Southwestern University of Finance and Economics",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "SRM Institute of Science & Technology",
+"pais": "India"
+},
+{
+"posicion": "701-800",
+"nombre": "Stockholm School of Economics",
+"pais": "Sweden"
+},
+{
+"posicion": "701-800",
+"nombre": "SUNY Downstate Health Sciences University",
+"pais": "United States"
+},
+{
+"posicion": "701-800",
+"nombre": "Suzhou University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Swansea University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "701-800",
+"nombre": "Tarbiat Modares University",
+"pais": "Iran"
+},
+{
+"posicion": "701-800",
+"nombre": "The University of Alabama, Tuscaloosa",
+"pais": "United States"
+},
+{
+"posicion": "701-800",
+"nombre": "The University of Texas at Arlington",
+"pais": "United States"
+},
+{
+"posicion": "701-800",
+"nombre": "The University of Texas at San Antonio",
+"pais": "United States"
+},
+{
+"posicion": "701-800",
+"nombre": "The University of Waikato",
+"pais": "New Zealand"
+},
+{
+"posicion": "701-800",
+"nombre": "Tiangong University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Tianjin University of Technology",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Tilburg University",
+"pais": "Netherlands"
+},
+{
+"posicion": "701-800",
+"nombre": "United Arab Emirates University",
+"pais": "United Arab Emirates"
+},
+{
+"posicion": "701-800",
+"nombre": "University at Albany",
+"pais": "United States"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Alcala",
+"pais": "Spain"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Brasília",
+"pais": "Brazil"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Calabria",
+"pais": "Italy"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Cantabria",
+"pais": "Spain"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Clermont Auvergne",
+"pais": "France"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Extremadura",
+"pais": "Spain"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Greenwich",
+"pais": "United Kingdom"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Jinan",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Jyvaskyla",
+"pais": "Finland"
+},
+{
+"posicion": "701-800",
+"nombre": "University of La Laguna",
+"pais": "Spain"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Limerick",
+"pais": "Ireland"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Mannheim",
+"pais": "Germany"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Maryland, Baltimore County",
+"pais": "United States"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Palermo(Italy)",
+"pais": "Italy"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Plymouth",
+"pais": "United Kingdom"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Quebec Montreal",
+"pais": "Canada"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Science, Malaysia",
+"pais": "Malaysia"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Sherbrooke",
+"pais": "Canada"
+},
+{
+"posicion": "701-800",
+"nombre": "University of South China",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Stirling",
+"pais": "United Kingdom"
+},
+{
+"posicion": "701-800",
+"nombre": "University of Strathclyde",
+"pais": "United Kingdom"
+},
+{
+"posicion": "701-800",
+"nombre": "University of the Balearic Islands",
+"pais": "Spain"
+},
+{
+"posicion": "701-800",
+"nombre": "University of the Punjab",
+"pais": "Pakistan"
+},
+{
+"posicion": "701-800",
+"nombre": "Waseda University",
+"pais": "Japan"
+},
+{
+"posicion": "701-800",
+"nombre": "Wuhan Institute of Technology",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Wuhan University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Xiangtan University",
+"pais": "China"
+},
+{
+"posicion": "701-800",
+"nombre": "Xuzhou Medical University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "AGH University of Krakow",
+"pais": "Poland"
+},
+{
+"posicion": "801-900",
+"nombre": "Anhui Normal University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Augusta University",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "Birkbeck, University of London",
+"pais": "United Kingdom"
+},
+{
+"posicion": "801-900",
+"nombre": "Brock University",
+"pais": "Canada"
+},
+{
+"posicion": "801-900",
+"nombre": "Budapest University of Technology and Economics",
+"pais": "Hungary"
+},
+{
+"posicion": "801-900",
+"nombre": "Capital Normal University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Central University of Finance and Economics",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Changsha University of Science & Technology",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Chengdu University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Chiang Mai University",
+"pais": "Thailand"
+},
+{
+"posicion": "801-900",
+"nombre": "Cranfield University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "801-900",
+"nombre": "Czech Technical University in Prague",
+"pais": "Czech Republic"
+},
+{
+"posicion": "801-900",
+"nombre": "Czech University of Life Sciences Prague",
+"pais": "Czech Republic"
+},
+{
+"posicion": "801-900",
+"nombre": "Dongguan University of Technology",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Edith Cowan University",
+"pais": "Australia"
+},
+{
+"posicion": "801-900",
+"nombre": "Ege University",
+"pais": "Türkiye"
+},
+{
+"posicion": "801-900",
+"nombre": "Federal University of Sao Carlos",
+"pais": "Brazil"
+},
+{
+"posicion": "801-900",
+"nombre": "Federal University of Vicosa",
+"pais": "Brazil"
+},
+{
+"posicion": "801-900",
+"nombre": "Guangxi Medical University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Guangzhou University of Chinese Medicine",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Heilongjiang University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "HSE University",
+"pais": "Russia"
+},
+{
+"posicion": "801-900",
+"nombre": "Indian Institute of Technology Bombay",
+"pais": "India"
+},
+{
+"posicion": "801-900",
+"nombre": "Indian Institute of Technology Kharagpur",
+"pais": "India"
+},
+{
+"posicion": "801-900",
+"nombre": "Indian Institute of Technology Roorkee",
+"pais": "India"
+},
+{
+"posicion": "801-900",
+"nombre": "INSA Toulouse",
+"pais": "France"
+},
+{
+"posicion": "801-900",
+"nombre": "Istanbul Technical University",
+"pais": "Türkiye"
+},
+{
+"posicion": "801-900",
+"nombre": "Johannes Kepler University Linz",
+"pais": "Austria"
+},
+{
+"posicion": "801-900",
+"nombre": "Kanazawa University",
+"pais": "Japan"
+},
+{
+"posicion": "801-900",
+"nombre": "King Faisal University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "801-900",
+"nombre": "Konkuk University",
+"pais": "South Korea"
+},
+{
+"posicion": "801-900",
+"nombre": "Loughborough University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "801-900",
+"nombre": "Manipal Academy of Higher Education",
+"pais": "India"
+},
+{
+"posicion": "801-900",
+"nombre": "Massey University",
+"pais": "New Zealand"
+},
+{
+"posicion": "801-900",
+"nombre": "Maynooth University",
+"pais": "Ireland"
+},
+{
+"posicion": "801-900",
+"nombre": "Montana State University, Bozeman",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "Nagasaki University",
+"pais": "Japan"
+},
+{
+"posicion": "801-900",
+"nombre": "National Central University",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "801-900",
+"nombre": "National Chung Hsing University",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "801-900",
+"nombre": "National University of Colombia",
+"pais": "Colombia"
+},
+{
+"posicion": "801-900",
+"nombre": "New Jersey Institute of Technology",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "New York University Abu Dhabi",
+"pais": "United Arab Emirates"
+},
+{
+"posicion": "801-900",
+"nombre": "North China University of Water Resources and Electric Power",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "North University of China",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Nottingham Trent University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "801-900",
+"nombre": "Ohio University",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "Old Dominion University",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "Politecnico di Bari",
+"pais": "Italy"
+},
+{
+"posicion": "801-900",
+"nombre": "Qassim University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "801-900",
+"nombre": "Qingdao Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Royal Holloway, University of London",
+"pais": "United Kingdom"
+},
+{
+"posicion": "801-900",
+"nombre": "Shahid Beheshti University of Medical Sciences",
+"pais": "Iran"
+},
+{
+"posicion": "801-900",
+"nombre": "Shandong Normal University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Shanghai University of Finance and Economics",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Shanghai University of Traditional Chinese Medicine",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Sharif University of Technology",
+"pais": "Iran"
+},
+{
+"posicion": "801-900",
+"nombre": "Shenyang Pharmaceutical University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Sichuan Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Skolkovo Institute of Science and Technology",
+"pais": "Russia"
+},
+{
+"posicion": "801-900",
+"nombre": "Syracuse University",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "Taipei Medical University",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "801-900",
+"nombre": "The Catholic University of Korea",
+"pais": "South Korea"
+},
+{
+"posicion": "801-900",
+"nombre": "The Education University of Hong Kong",
+"pais": "China-Hong Kong"
+},
+{
+"posicion": "801-900",
+"nombre": "The Graduate University for Advanced Studies, SOKENDAI",
+"pais": "Japan"
+},
+{
+"posicion": "801-900",
+"nombre": "The Royal Veterinary College",
+"pais": "United Kingdom"
+},
+{
+"posicion": "801-900",
+"nombre": "The University of Texas at El Paso",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "Tokyo University of Science",
+"pais": "Japan"
+},
+{
+"posicion": "801-900",
+"nombre": "Ulster University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Antioquia",
+"pais": "Colombia"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Cagliari",
+"pais": "Italy"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Crete",
+"pais": "Greece"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Cyprus",
+"pais": "Cyprus"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Hertfordshire",
+"pais": "United Kingdom"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Hull",
+"pais": "United Kingdom"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Jaen",
+"pais": "Spain"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Kassel",
+"pais": "Germany"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Lleida",
+"pais": "Spain"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Magdeburg",
+"pais": "Germany"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Malaga",
+"pais": "Spain"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Messina",
+"pais": "Italy"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Missouri, Kansas City",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Modena and Reggio Emilia",
+"pais": "Italy"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Nebraska Medical Center",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Oklahoma Health Sciences Center",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Poitiers",
+"pais": "France"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Rhode Island",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "University of South Africa",
+"pais": "South Africa"
+},
+{
+"posicion": "801-900",
+"nombre": "University of the Sunshine Coast",
+"pais": "Australia"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Versailles Saint-Quentin-en-Yvelines",
+"pais": "France"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Vigo",
+"pais": "Spain"
+},
+{
+"posicion": "801-900",
+"nombre": "University of Wisconsin, Milwaukee",
+"pais": "United States"
+},
+{
+"posicion": "801-900",
+"nombre": "University Putra Malaysia",
+"pais": "Malaysia"
+},
+{
+"posicion": "801-900",
+"nombre": "University Savoie Mont Blanc",
+"pais": "France"
+},
+{
+"posicion": "801-900",
+"nombre": "Ural Federal University",
+"pais": "Russia"
+},
+{
+"posicion": "801-900",
+"nombre": "Xi'an Jiaotong-Liverpool University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Xi'an University of Architecture and Technology",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Yangtze University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Yantai University",
+"pais": "China"
+},
+{
+"posicion": "801-900",
+"nombre": "Zhejiang A&F University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Adam Mickiewicz University",
+"pais": "Poland"
+},
+{
+"posicion": "901-1000",
+"nombre": "Ajou University",
+"pais": "South Korea"
+},
+{
+"posicion": "901-1000",
+"nombre": "Al-Imam Mohammad Ibn Saud Islamic University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "901-1000",
+"nombre": "Amherst College",
+"pais": "United States"
+},
+{
+"posicion": "901-1000",
+"nombre": "Anhui University of Science & Technology",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Ataturk University",
+"pais": "Türkiye"
+},
+{
+"posicion": "901-1000",
+"nombre": "Auckland University of Technology",
+"pais": "New Zealand"
+},
+{
+"posicion": "901-1000",
+"nombre": "Banaras Hindu University",
+"pais": "India"
+},
+{
+"posicion": "901-1000",
+"nombre": "Carlos III University of Madrid",
+"pais": "Spain"
+},
+{
+"posicion": "901-1000",
+"nombre": "Chengdu University of Traditional Chinese Medicine",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "China Jiliang University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Comenius University in Bratislava",
+"pais": "Slovakia"
+},
+{
+"posicion": "901-1000",
+"nombre": "Dalian Medical University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Dongguk University",
+"pais": "South Korea"
+},
+{
+"posicion": "901-1000",
+"nombre": "Federal University of Bahia",
+"pais": "Brazil"
+},
+{
+"posicion": "901-1000",
+"nombre": "Federal University of Ceara",
+"pais": "Brazil"
+},
+{
+"posicion": "901-1000",
+"nombre": "Federal University of Pelotas",
+"pais": "Brazil"
+},
+{
+"posicion": "901-1000",
+"nombre": "Federal University of Pernambuco",
+"pais": "Brazil"
+},
+{
+"posicion": "901-1000",
+"nombre": "Free University of Bozen-Bolzano",
+"pais": "Italy"
+},
+{
+"posicion": "901-1000",
+"nombre": "Gansu Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Gazi University",
+"pais": "Türkiye"
+},
+{
+"posicion": "901-1000",
+"nombre": "Gyeongsang National University",
+"pais": "South Korea"
+},
+{
+"posicion": "901-1000",
+"nombre": "Hainan Medical University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Hamburg University of Technology",
+"pais": "Germany"
+},
+{
+"posicion": "901-1000",
+"nombre": "Hangzhou City University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Hangzhou Medical College",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Hassan II University of Casablanca",
+"pais": "Morocco"
+},
+{
+"posicion": "901-1000",
+"nombre": "Hebei Normal University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Henan Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Henan Polytechnic University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Huaqiao University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Hunan Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Iran University of Medical Sciences",
+"pais": "Iran"
+},
+{
+"posicion": "901-1000",
+"nombre": "Jaume I University",
+"pais": "Spain"
+},
+{
+"posicion": "901-1000",
+"nombre": "Jazan University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "901-1000",
+"nombre": "Jilin Agricultural University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Juntendo University",
+"pais": "Japan"
+},
+{
+"posicion": "901-1000",
+"nombre": "Kaohsiung Medical University",
+"pais": "China-Taiwan"
+},
+{
+"posicion": "901-1000",
+"nombre": "Kumamoto University",
+"pais": "Japan"
+},
+{
+"posicion": "901-1000",
+"nombre": "Kunming Medical University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Lehigh University",
+"pais": "United States"
+},
+{
+"posicion": "901-1000",
+"nombre": "Liaocheng University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Lingnan University",
+"pais": "China-Hong Kong"
+},
+{
+"posicion": "901-1000",
+"nombre": "Linnaeus University",
+"pais": "Sweden"
+},
+{
+"posicion": "901-1000",
+"nombre": "Loyola University Chicago",
+"pais": "United States"
+},
+{
+"posicion": "901-1000",
+"nombre": "Marmara University",
+"pais": "Türkiye"
+},
+{
+"posicion": "901-1000",
+"nombre": "Michigan Technological University",
+"pais": "United States"
+},
+{
+"posicion": "901-1000",
+"nombre": "Nanjing University of Finance & Economics",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Nicolaus Copernicus University",
+"pais": "Poland"
+},
+{
+"posicion": "901-1000",
+"nombre": "Ningxia University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "North Dakota State University",
+"pais": "United States"
+},
+{
+"posicion": "901-1000",
+"nombre": "Novosibirsk State University",
+"pais": "Russia"
+},
+{
+"posicion": "901-1000",
+"nombre": "Orebro University",
+"pais": "Sweden"
+},
+{
+"posicion": "901-1000",
+"nombre": "Pukyong National University",
+"pais": "South Korea"
+},
+{
+"posicion": "901-1000",
+"nombre": "RCSI University of Medicine and Health Sciences",
+"pais": "Ireland"
+},
+{
+"posicion": "901-1000",
+"nombre": "Rio de Janeiro State University",
+"pais": "Brazil"
+},
+{
+"posicion": "901-1000",
+"nombre": "Roma Tre University",
+"pais": "Italy"
+},
+{
+"posicion": "901-1000",
+"nombre": "Rutgers University, Newark",
+"pais": "United States"
+},
+{
+"posicion": "901-1000",
+"nombre": "Shaanxi University of Science & Technology",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Shandong University of Technology",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Shihezi University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Southwest Medical University",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Southwest University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Taiyuan University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "The Islamia University of Bahawalpur",
+"pais": "Pakistan"
+},
+{
+"posicion": "901-1000",
+"nombre": "The Open University",
+"pais": "United Kingdom"
+},
+{
+"posicion": "901-1000",
+"nombre": "Tokushima University",
+"pais": "Japan"
+},
+{
+"posicion": "901-1000",
+"nombre": "Tokyo University of Agriculture and Technology",
+"pais": "Japan"
+},
+{
+"posicion": "901-1000",
+"nombre": "Umm Al-Qura University",
+"pais": "Saudi Arabia"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Alaska Fairbanks",
+"pais": "United States"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Arkansas for Medical Sciences",
+"pais": "United States"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Beira Interior",
+"pais": "Portugal"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Cadiz",
+"pais": "Spain"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Calcutta",
+"pais": "India"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Castilla-La Mancha",
+"pais": "Spain"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Central Lancashire",
+"pais": "United Kingdom"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Chieti-Pescara",
+"pais": "Italy"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Cordoba",
+"pais": "Spain"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Eastern Piedmont",
+"pais": "Italy"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Ghana",
+"pais": "Ghana"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Girona",
+"pais": "Spain"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Hohenheim",
+"pais": "Germany"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of International Business and Economics",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Lahore",
+"pais": "Pakistan"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Las Palmas de Gran Canaria",
+"pais": "Spain"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of New Brunswick",
+"pais": "Canada"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Patras",
+"pais": "Greece"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Picardie Jules Verne",
+"pais": "France"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Portsmouth",
+"pais": "United Kingdom"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Regina",
+"pais": "Canada"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Sharjah",
+"pais": "United Arab Emirates"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Tennessee Health Science Center",
+"pais": "United States"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Windsor",
+"pais": "Canada"
+},
+{
+"posicion": "901-1000",
+"nombre": "University of Wuppertal",
+"pais": "Germany"
+},
+{
+"posicion": "901-1000",
+"nombre": "Warsaw University of Technology",
+"pais": "Poland"
+},
+{
+"posicion": "901-1000",
+"nombre": "Wroclaw University of Science and Technology",
+"pais": "Poland"
+},
+{
+"posicion": "901-1000",
+"nombre": "Xi'an University of Science and Technology",
+"pais": "China"
+},
+{
+"posicion": "901-1000",
+"nombre": "Yokohama City University",
+"pais": "Japan"
+},
+{
+"posicion": "901-1000",
+"nombre": "Zagazig University",
+"pais": "Egypt"
+},
+{
+"posicion": "901-1000",
+"nombre": "Zhongnan University of Economics and Law",
+"pais": "China"
+}
+]
+}

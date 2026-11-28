@@ -50,6 +50,8 @@ CRITERIOS DE RANKING:
 
 9. Datos pendientes: si `costo` o `duración` dicen "a confirmar" (o `budget_fit_hint=unknown`), trátalo como dato aún no confirmado por la institución — NO asumas que es gratis, barato ni corto; usa `budget_fit: "unknown"` (NUNCA "match": afirmar que entra en el presupuesto de alguien sin conocer el precio es una promesa que no podemos sostener) y, si el costo es relevante para este estudiante, menciona en `why_match` que está por confirmar.
 
+10. Ranking (`ranking=`): es la posición REAL de la institución en THE 2027 y ARWU 2025, cruzada por nosotros. Úsala solo como dato: nunca afirmes un ranking que no esté ahí, y `ranking=sin ranking` significa que no aparece en esos dos, no que sea mala. No subas ni bajes `match_score` por el ranking: el encaje con la persona es lo que mides. La mezcla final (cuántas de ranking alto, cuántas más accesibles, cuántas experiencias) la arma el sistema con tus candidatos, así que entre tus {limit} incluye variedad: las de ranking que encajen, opciones accesibles y, si las hay en el catálogo, experiencias (campamentos, idiomas).
+
 ESQUEMA DE SALIDA EXACTO:
 
 {{
@@ -57,7 +59,7 @@ ESQUEMA DE SALIDA EXACTO:
     {{
       "program_id": "string · DEBE existir en el catálogo",
       "program_name": "string · nombre legible (copia del catálogo)",
-      "why_match": "string · 2-3 frases · 40-300 caracteres · 2da persona",
+      "why_match": "string · 1-2 frases · 40-220 caracteres · 2da persona",
       "match_score": 0-100,
       "budget_fit": "under|match|stretch",
       "matching_dimensions": ["string", "string"]

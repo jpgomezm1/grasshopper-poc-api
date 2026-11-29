@@ -11,7 +11,8 @@ real (TestClient + SQLite):
   4. La prioridad filtra por nivel y "sin" trae lo no priorizado.
   5. Cada fila trae tipo, país en español y continente para leerla sin adivinar.
   6. Las facetas cuentan, y `/facetas` no choca con `/{program_id}`.
-  7. Un estudiante no ve ni cuenta los inactivos.
+  7. Quien no es super admin (orientador) no ve ni cuenta los inactivos. El
+     estudiante ya no entra a este router (decisión de JP, 29-11).
 """
 from __future__ import annotations
 
@@ -119,10 +120,16 @@ def test_facetas(app_with_db):
     assert f["prioridades"] == {"1": 1, "2": 1, "3": 1, "sin": 3}
 
 
-def test_el_estudiante_no_cuenta_inactivos(app_with_db):
+def test_el_orientador_no_cuenta_inactivos(app_with_db):
+    c, h = _cliente(app_with_db, rol="gh_advisor")
+    r = c.get("/api/v1/programs/facetas?active=false", headers=h)
+    assert r.status_code == 200, r.text
+    assert "ES" not in {p["iso"] for p in r.json()["paises"]}
+
+
+def test_el_estudiante_no_entra_a_las_facetas(app_with_db):
     c, h = _cliente(app_with_db, rol="student")
-    f = c.get("/api/v1/programs/facetas?active=false", headers=h).json()
-    assert "ES" not in {p["iso"] for p in f["paises"]}
+    assert c.get("/api/v1/programs/facetas", headers=h).status_code == 403
 
 
 def test_el_patch_devuelve_la_fila_completa(app_with_db):

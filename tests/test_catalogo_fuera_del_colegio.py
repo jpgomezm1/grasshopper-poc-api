@@ -11,8 +11,11 @@ super_admin para escribir. Protege, contra el endpoint real (TestClient + SQLite
   2. `/programs/{id}/roi` sigue abierto: es la tarjeta de la oferta del estudiante.
   3. El equipo de la agencia (super admin, orientador, comercial) sigue leyendo.
   4. Barrido: ningún GET de `/admin/*`, `/gh/*` ni `/programs` le responde 200 a un
-     rol del colegio, salvo los que son suyos a propósito (lista corta abajo). Si
-     alguien agrega un endpoint de agencia sin guardia, este test lo encuentra.
+     rol del colegio ni al estudiante, salvo los que son suyos a propósito (lista
+     corta abajo). Si alguien agrega un endpoint de agencia sin guardia, este test
+     lo encuentra.
+  5. Decisión de JP (29-11): el estudiante tampoco entra a `/programs` (veía la
+     alianza y la prioridad comercial de cada programa); solo a `/{id}/roi`.
 """
 from __future__ import annotations
 
@@ -25,6 +28,8 @@ from fastapi.testclient import TestClient
 from tests.test_programs_list_nullable_b042 import _login, _user, app_with_db  # noqa: F401
 
 ROLES_DEL_COLEGIO = ["school_admin", "psychologist", "parent"]
+# Quien no es de la agencia: el colegio, el acudiente y el estudiante.
+FUERA_DE_LA_AGENCIA = ROLES_DEL_COLEGIO + ["student"]
 
 
 def _sembrar(SessionLocal) -> str:
@@ -55,7 +60,7 @@ def _cliente(app_with_db, rol: str):
     return client, {"Authorization": f"Bearer {_login(client, email)}"}, pid
 
 
-@pytest.mark.parametrize("rol", ROLES_DEL_COLEGIO)
+@pytest.mark.parametrize("rol", FUERA_DE_LA_AGENCIA)
 def test_el_colegio_no_lee_el_catalogo_de_la_agencia(app_with_db, rol):
     c, h, pid = _cliente(app_with_db, rol)
     for url in (
@@ -69,7 +74,7 @@ def test_el_colegio_no_lee_el_catalogo_de_la_agencia(app_with_db, rol):
         assert r.status_code == 403, (rol, url, r.status_code)
 
 
-@pytest.mark.parametrize("rol", ROLES_DEL_COLEGIO)
+@pytest.mark.parametrize("rol", FUERA_DE_LA_AGENCIA)
 def test_el_colegio_no_escribe_el_catalogo(app_with_db, rol):
     c, h, pid = _cliente(app_with_db, rol)
     assert c.patch(f"/api/v1/programs/{pid}", json={"priority": 1}, headers=h).status_code == 403
@@ -86,6 +91,23 @@ def test_la_tarjeta_de_retorno_sigue_abierta(app_with_db, rol):
     c, h, pid = _cliente(app_with_db, rol)
     r = c.get(f"/api/v1/programs/{pid}/roi", headers=h)
     assert r.status_code != 403, r.text
+
+
+def test_el_estudiante_lee_su_tarjeta_de_retorno(app_with_db):
+    """No basta con que no sea 403: el estudiante recibe el cálculo."""
+    c, h, pid = _cliente(app_with_db, "student")
+    r = c.get(f"/api/v1/programs/{pid}/roi", headers=h)
+    assert r.status_code == 200, r.text
+    assert "rating" in r.json()
+
+
+def test_el_estudiante_no_ve_alianza_ni_prioridad(app_with_db):
+    """El motivo de la decisión: la respuesta del listado traía `alliance_type`
+    y `priority`. Ahora no hay respuesta que leer."""
+    c, h, _pid = _cliente(app_with_db, "student")
+    r = c.get("/api/v1/programs", headers=h)
+    assert r.status_code == 403
+    assert "alliance_type" not in r.text and "priority" not in r.text
 
 
 @pytest.mark.parametrize("rol", ["super_admin", "gh_advisor", "gh_commercial"])
@@ -111,7 +133,7 @@ QUERY = {
 PREFIJOS = ("/api/v1/admin", "/api/v1/gh", "/api/v1/programs")
 
 
-@pytest.mark.parametrize("rol", ROLES_DEL_COLEGIO)
+@pytest.mark.parametrize("rol", FUERA_DE_LA_AGENCIA)
 def test_barrido_de_rutas_de_agencia(app_with_db, rol):
     app, _ = app_with_db
     c, h, _pid = _cliente(app_with_db, rol)

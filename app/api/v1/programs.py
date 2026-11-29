@@ -92,15 +92,25 @@ def _ensure_super_admin(user: User) -> None:
 # quedan fuera de todo él, también de la lectura. Para orientar tienen la vista de
 # programas del estudiante (`/busqueda`, `/ofertas`), que no expone lo interno.
 # `/{id}/roi` queda abierto: es la tarjeta de costo/retorno de la oferta.
-_ROLES_DEL_COLEGIO = frozenset({UserRole.SCHOOL_ADMIN, UserRole.PSYCHOLOGIST, UserRole.PARENT})
+#
+# Decisión de JP (29-11) · tampoco el estudiante: con su plan llamaba a la API y
+# veía la alianza y la prioridad comercial de cada programa, que la app nunca le
+# muestra (su vista es `/busqueda` y `/ofertas`). Por eso la guardia es una lista
+# de quién SÍ entra (el equipo de la agencia, igual que `ROLES_CATALOGO_AGENCIA`
+# del front) y no de quién no: un rol nuevo queda fuera hasta que se decida.
+_ROLES_AGENCIA = frozenset({UserRole.SUPER_ADMIN, UserRole.GH_ADVISOR, UserRole.GH_COMMERCIAL})
 
 
-def _fuera_del_colegio(current_user: User = Depends(get_current_user)) -> None:
-    if current_user.role in _ROLES_DEL_COLEGIO:
+def _solo_la_agencia(current_user: User = Depends(get_current_user)) -> None:
+    if current_user.role not in _ROLES_AGENCIA:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="El catálogo de programas es una herramienta interna de Mentoring.",
         )
+
+
+# Nombre anterior (commit 778a235), por si algún código en curso todavía lo importa.
+_fuera_del_colegio = _solo_la_agencia
 
 
 # ---------------------------------------------------------------------------
@@ -289,7 +299,7 @@ def _coerce_excel_bool_optional(v):
     "",
     response_model=ProgramListResponse,
     summary="GH-S8-BE-06 · paginated list with filters",
-    dependencies=[Depends(_fuera_del_colegio)],
+    dependencies=[Depends(_solo_la_agencia)],
 )
 def list_programs(
     db: DBSession = Depends(get_db),
@@ -318,7 +328,7 @@ def list_programs(
 ):
     q = db.query(Program)
 
-    # school_admin / psychologist / student see only active programs
+    # Solo el super admin ve las inactivas; orientador y comercial, las activas.
     if current_user.role != UserRole.SUPER_ADMIN:
         q = q.filter(Program.active.is_(True))
     elif active is not None:
@@ -388,7 +398,7 @@ def list_programs(
 @router.get(
     "/facetas",
     summary="S5-29 · conteos por continente, país, tipo y prioridad para los filtros del panel",
-    dependencies=[Depends(_fuera_del_colegio)],
+    dependencies=[Depends(_solo_la_agencia)],
 )
 def facetas(
     db: DBSession = Depends(get_db),
@@ -469,7 +479,7 @@ def _resumen_revision(db: DBSession) -> dict:
     response_model=ProgramResponse,
     status_code=status.HTTP_201_CREATED,
     summary="GH-S8-BE-06 · create program (super_admin only)",
-    dependencies=[Depends(_fuera_del_colegio)],
+    dependencies=[Depends(_solo_la_agencia)],
 )
 def create_program(
     payload: ProgramCreate,
@@ -534,7 +544,7 @@ def create_program(
 @router.get(
     "/export.xlsx",
     summary="GH-S8-BE-08 · download canonical program catalogue as Excel",
-    dependencies=[Depends(_fuera_del_colegio)],
+    dependencies=[Depends(_solo_la_agencia)],
 )
 def export_programs(
     db: DBSession = Depends(get_db),
@@ -607,7 +617,7 @@ def export_programs(
     "/{program_id}",
     response_model=ProgramResponse,
     summary="Read program by id",
-    dependencies=[Depends(_fuera_del_colegio)],
+    dependencies=[Depends(_solo_la_agencia)],
 )
 def get_program(
     program_id: UUID,
@@ -654,7 +664,7 @@ def get_program_roi(
     "/{program_id}",
     response_model=ProgramResponse,
     summary="GH-S8-BE-06 · update program (super_admin only)",
-    dependencies=[Depends(_fuera_del_colegio)],
+    dependencies=[Depends(_solo_la_agencia)],
 )
 def update_program(
     program_id: UUID,
@@ -708,7 +718,7 @@ def update_program(
     "/{program_id}",
     status_code=status.HTTP_200_OK,
     summary="GH-S8-BE-06 · soft delete program (active=false) · ?force=true for hard delete",
-    dependencies=[Depends(_fuera_del_colegio)],
+    dependencies=[Depends(_solo_la_agencia)],
 )
 def delete_program(
     program_id: UUID,
@@ -751,7 +761,7 @@ def delete_program(
     "/import",
     response_model=ProgramImportReport,
     summary="GH-S8-BE-07 · Excel upload · validate + upsert (super_admin only)",
-    dependencies=[Depends(_fuera_del_colegio), Depends(_rate_limit_programs_import)],
+    dependencies=[Depends(_solo_la_agencia), Depends(_rate_limit_programs_import)],
 )
 async def import_programs(
     request: Request,
@@ -996,7 +1006,7 @@ def _safe_image_upload(
 @router.post(
     "/{program_id}/upload-image",
     summary="Bloque B · upload editorial image (super_admin · max 5MB JPG/PNG/WebP)",
-    dependencies=[Depends(_fuera_del_colegio)],
+    dependencies=[Depends(_solo_la_agencia)],
 )
 def upload_program_image(
     program_id: UUID,
@@ -1054,7 +1064,7 @@ def upload_program_image(
 @router.post(
     "/{program_id}/upload-logo",
     summary="Bloque B · upload institution logo (super_admin · max 5MB)",
-    dependencies=[Depends(_fuera_del_colegio)],
+    dependencies=[Depends(_solo_la_agencia)],
 )
 def upload_program_logo(
     program_id: UUID,
@@ -1115,7 +1125,7 @@ def upload_program_logo(
     "/by-slug/{slug}",
     response_model=ProgramResponse,
     summary="Bloque B · public program detail by slug (any authenticated user)",
-    dependencies=[Depends(_fuera_del_colegio)],
+    dependencies=[Depends(_solo_la_agencia)],
 )
 def get_program_by_slug(
     slug: str,

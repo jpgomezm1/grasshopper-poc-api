@@ -259,3 +259,122 @@ def test_claves_aleatorias_distintas(db, colegio):
     usadas = []
     script.sembrar(db, aplicar=True, ahora=AHORA, hasher=lambda c: usadas.append(c) or "h")
     assert len(set(usadas)) == 25
+
+
+# ---------------------------------------------------------------------------
+# Segunda pasada (29-11) · decididos, licencia y nombres de carrera con tildes
+# ---------------------------------------------------------------------------
+
+
+def _decididos(db):
+    from app.db.models import User as U
+
+    return [db.query(U).filter(U.email == f"demo.{n}@grasshopper.dev").one() for n in script.DECIDIDOS]
+
+
+def test_los_decididos_tienen_el_100_y_el_colegio_los_cuenta(db, colegio):
+    from app.db.models import EnglishTestResult
+    from app.data.english_test_questions import calculate_score
+    from app.services import avance_service, school_panel_service
+
+    _sembrar(db)
+    decididos = _decididos(db)
+    assert len(decididos) >= 3 and {u.grade for u in decididos} == {11, 12}
+    for u in decididos:
+        avance = avance_service.avance_de(db, u)
+        assert avance.porcentaje == 100, (u.email, [p for p in avance.pasos if not p.hecho])
+        # El inglés sale del calificador del backend, no de un nivel escrito a mano.
+        ingles = db.query(EnglishTestResult).filter_by(user_id=u.id).one()
+        assert calculate_score(ingles.answers)["cefr_level"] == ingles.cefr_level == u.english_cefr_level
+        # Todo lo agregado es anterior a su última actividad, que no se movió.
+        assert ingles.created_at < u.updated_at
+        assert u.updated_at < AHORA - timedelta(minutes=10)
+
+    # Los demás no se volvieron decididos de rebote.
+    otros = [u for u in _demos(db) if u.email not in {x.email for x in decididos}]
+    assert all(avance_service.avance_de(db, u).porcentaje < 100 for u in otros)
+
+    school_panel_service.invalidate_cache(colegio.id)
+    kpis = school_panel_service.build_dashboard_kpis(db, colegio, refresh=True)
+    assert kpis.students_completado == len(script.DECIDIDOS)
+
+
+def test_completa_a_los_que_ya_existian_sin_moverles_la_actividad(db, colegio):
+    """Producción ya tenía la primera siembra: el paso nuevo debe completar a esos."""
+    from app.db.models import EnglishTestResult
+    from app.services import avance_service
+
+    _sembrar(db)
+    # Se deja a demo.20 como lo dejó la primera siembra: sin inglés ni motivadores.
+    u = db.query(User).filter_by(email="demo.20@grasshopper.dev").one()
+    db.query(EnglishTestResult).filter_by(user_id=u.id).delete()
+    db.query(VocationalTestResult).filter_by(user_id=u.id, test_id="motivadores").delete()
+    db.query(User).filter_by(id=u.id).update(
+        {User.english_test_completed: False, User.english_cefr_level: None, User.updated_at: u.updated_at},
+        synchronize_session=False)
+    db.commit()
+    db.refresh(u)
+    antes = u.updated_at
+    assert avance_service.avance_de(db, u).porcentaje < 100
+
+    informe = _sembrar(db, aplicar=False)
+    fila = next(f for f in informe if f["quien"] == "decidido demo.20@grasshopper.dev")
+    assert fila["accion"] == "completar" and "motivadores" in fila["descripcion"] and "inglés" in fila["descripcion"]
+    assert avance_service.avance_de(db, u).porcentaje < 100  # la simulación no escribe
+
+    _sembrar(db)
+    db.refresh(u)
+    assert avance_service.avance_de(db, u).porcentaje == 100
+    assert u.updated_at == antes
+
+    informe = _sembrar(db)
+    assert all(f["accion"] == "ya completo (100 %)" for f in informe if f["quien"].startswith("decidido"))
+
+
+def test_licencia_vigente_y_coherente_en_tablero_y_configuracion(db, colegio):
+    from app.db.models import License
+    from app.services import school_panel_service
+    from app.services.license_service import licencia_vigente
+
+    _sembrar(db)
+    lic = licencia_vigente(db, colegio.id)
+    assert lic is not None and lic.notes == script.LICENCIA["notes"]
+    assert lic.seats >= 26 and 360 <= (lic.expires_at - AHORA).days <= 366
+    assert colegio.license_active is True and colegio.license_expires_at == lic.expires_at
+
+    school_panel_service.invalidate_cache(colegio.id)
+    kpis = school_panel_service.build_dashboard_kpis(db, colegio, refresh=True)
+    assert kpis.active_license.tier == lic.tier and kpis.active_license.seats_total == lic.seats
+    assert kpis.active_license.expires_at == lic.expires_at and not kpis.active_license.is_expired
+
+    _sembrar(db)  # idempotente
+    assert db.query(License).count() == 1
+
+    script.borrar(db, aplicar=True)
+    assert db.query(License).count() == 0
+
+
+def test_no_duplica_si_el_colegio_ya_tiene_una_licencia_real(db, colegio):
+    from app.db.models import License
+
+    db.add(License(school_id=colegio.id, tier="enterprise", seats=500, expires_at=AHORA + timedelta(days=90)))
+    db.commit()
+    informe = _sembrar(db)
+    assert next(f for f in informe if f["quien"] == "licencia del colegio")["accion"].startswith("no se crea")
+    assert db.query(License).count() == 1
+    script.borrar(db, aplicar=True)
+    assert db.query(License).count() == 1  # la ajena no se toca
+
+
+def test_las_carreras_del_tablero_llevan_tildes(db, colegio):
+    from app.services import school_panel_service
+
+    _sembrar(db)
+    school_panel_service.invalidate_cache(colegio.id)
+    kpis = school_panel_service.build_dashboard_kpis(db, colegio, refresh=True)
+    etiquetas = {b.code: b.label for b in kpis.top_recommended_paths}
+    assert etiquetas, "el tablero debe mostrar carreras"
+    nombres = {k: n for v in script.CARRERAS.values() for k, n in v}
+    for code, label in etiquetas.items():
+        assert label == nombres[code]
+    assert "Psicología" in etiquetas.values()

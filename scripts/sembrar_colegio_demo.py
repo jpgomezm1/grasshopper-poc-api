@@ -27,6 +27,20 @@ script no crea el colegio: si no existe, no hace nada).
   psicóloga con sus intervenciones, una feria universitaria con confirmaciones,
   y el documento de consentimiento parental del colegio con firmas de algunos
   acudientes (otros quedan pendientes).
+- **Algunos decididos** (29-11, segunda pasada): con `avance_service`,
+  "completado" exige el 100 % de los pasos de su grado, y nadie lo tenía: el
+  tablero decía "0 decididos" y un estudiante con 80 % salía "En proceso".
+  Cuatro estudiantes de 11° y 12° (`DECIDIDOS`) quedan con TODO su proceso:
+  onboarding, cada test de su grado (`permisos.TESTS_POR_TRAMO`), el test de
+  inglés (con el calificador del backend, `calculate_score`) y al menos una
+  ruta. Este paso sí completa a estudiantes que ya existían (solo agrega lo que
+  les falta), porque la primera siembra ya está en producción.
+- **Una licencia vigente** del colegio (`LICENCIA`): sin ella la tarjeta del
+  inicio decía "sin licencia". Como la crea la agencia (`POST
+  /schools/{id}/licenses`): fila en `licenses` + el espejo en
+  `School.license_active/license_expires_at`. Ojo: con licencia, los
+  estudiantes del colegio tienen el plan pago (`plan_service.plan_vigente`),
+  como en un colegio real que compró el servicio.
 
 ## Lo que NO hace, a propósito
 
@@ -204,6 +218,21 @@ ALERTA = {
         "señales de riesgo; conviene una conversación de acompañamiento."
     ),
 }
+# Los que terminan TODO su proceso (ver el docstring). Dos de 11° y dos de 12°,
+# con actividad reciente (un decidido "perdido" hace 30 días no tendría sentido).
+# Lo que sacan en el test de inglés: aciertos de 60 (B1 o B2, `placement_for`).
+DECIDIDOS = {13: 44, 16: 36, 20: 50, 23: 33}
+
+# La licencia del colegio de demo · se reconoce por la nota exacta (no se toca
+# otra). 40 cupos para 26 estudiantes: se ve uso real y queda espacio para
+# invitar en la demo. Vence en un año desde la siembra.
+LICENCIA = {
+    "tier": "pro",
+    "seats": 40,
+    "dias": 365,
+    "notes": "Licencia de demo del Colegio de Prueba Mentoring (scripts/sembrar_colegio_demo.py).",
+}
+
 CASO = {
     "n": 9,
     "case_type": "academic",
@@ -448,6 +477,141 @@ def _crear_estudiante(db: Any, d: Demo, colegio: Any, ahora: datetime, rng: rand
     return u
 
 
+def _respuestas_ingles(aciertos: int, rng: random.Random) -> Dict[str, Any]:
+    """Respuestas del test de inglés con exactamente `aciertos` correctas."""
+    from app.data.english_test_questions import ENGLISH_TEST_QUESTIONS
+
+    bien = set(rng.sample(range(len(ENGLISH_TEST_QUESTIONS)), aciertos))
+    respuestas: Dict[str, Any] = {}
+    for i, q in enumerate(ENGLISH_TEST_QUESTIONS):
+        if i in bien:
+            respuestas[q["id"]] = q["correct"]
+        else:
+            respuestas[q["id"]] = rng.choice([o for o in q["options"] if o != q["correct"]])
+    return respuestas
+
+
+def _faltantes(db: Any, u: Any) -> Tuple[List[str], bool, bool]:
+    """Qué le falta para el 100 %: (tests de su grado, inglés, ruta activa).
+
+    Se lee de `avance_service` y no de una lista propia: si mañana cambia la
+    escalera, los decididos siguen siendo decididos al re-sembrar.
+    """
+    from app.services import avance_service
+
+    avance = avance_service.avance_de(db, u)
+    tests = [p.id.split(":", 1)[1] for p in avance.pasos if p.id.startswith("test:") and not p.hecho]
+    ingles = any(p.id == "ingles" and not p.hecho for p in avance.pasos)
+    ruta = any(p.id == "rutas" and not p.hecho for p in avance.pasos)
+    return tests, ingles, ruta
+
+
+def _completar_proceso(db: Any, u: Any, d: Demo, *, aplicar: bool) -> Tuple[str, str]:
+    """Le agrega a un decidido lo que le falte · nunca toca lo que ya tiene.
+
+    Todo queda fechado ANTES de su última actividad (`updated_at`), y esa fecha
+    se conserva: es lo que lee el colegio como "última actividad" y un UPDATE
+    normal la pisaría con la hora de la siembra (`onupdate`).
+    """
+    from app.data.disclaimer import DISCLAIMER_VERSION
+    from app.data.english_test_questions import calculate_score
+    from app.data.vocational_tests import get_test_by_id
+    from app.db.models import (
+        EnglishTestResult,
+        OnboardingStatus,
+        Route,
+        Session as JourneySession,
+        User,
+        VocationalTestResult,
+    )
+
+    if u.onboarding_status != OnboardingStatus.COMPLETED:
+        # Los decididos son todos "completo": si alguien cambió eso a mano, no
+        # se le inventa un onboarding.
+        return "no se completa", "no tiene el onboarding terminado"
+    tests, ingles, sin_ruta = _faltantes(db, u)
+    falta = ", ".join(tests + (["inglés"] if ingles else []) + (["ruta"] if sin_ruta else []))
+    if not falta:
+        return "ya completo (100 %)", ""
+    if not aplicar:
+        return "completar", falta
+
+    # Semilla propia por estudiante: no mueve las respuestas de los demás.
+    rng = random.Random(SEMILLA * 100 + d.n)
+    ultima = u.updated_at
+    disclaimers = dict(u.test_disclaimers or {})
+    for i, test_id in enumerate(tests):
+        hecho = ultima - timedelta(hours=2 * (len(tests) - i) + 1)
+        respuestas = _respuestas(get_test_by_id(test_id), d, rng)
+        db.add(VocationalTestResult(user_id=u.id, test_id=test_id, answers=respuestas,
+                                    scores=_puntajes(test_id, respuestas), source="internal",
+                                    created_at=hecho, updated_at=hecho))
+        disclaimers[test_id] = {"accepted_at": hecho.isoformat(), "version": DISCLAIMER_VERSION}
+
+    cambios: Dict[Any, Any] = {User.test_disclaimers: disclaimers, User.updated_at: ultima}
+    if ingles:
+        fila = db.query(EnglishTestResult).filter(EnglishTestResult.user_id == u.id).first()
+        if fila is None:
+            respuestas = _respuestas_ingles(DECIDIDOS[d.n], rng)
+            r = calculate_score(respuestas)
+            hecho = ultima - timedelta(minutes=50)
+            fila = EnglishTestResult(user_id=u.id, answers=respuestas, score=r["score"],
+                                     total_questions=r["total_questions"], cefr_level=r["cefr_level"],
+                                     section_scores=r["section_scores"], created_at=hecho, updated_at=hecho)
+            db.add(fila)
+        # La marca del usuario es lo que lee el avance (y lo que pone el endpoint).
+        cambios[User.english_test_completed] = True
+        cambios[User.english_cefr_level] = fila.cefr_level
+
+    if sin_ruta:
+        # La ruta normalmente la genera la IA en el journey; aquí va con texto
+        # fijo coherente con su código RIASEC, igual que las de la primera siembra.
+        sesion = db.query(JourneySession).filter(JourneySession.user_id == u.id).first()
+        if sesion is None:
+            sesion = JourneySession(user_id=u.id, current_step="routes", answers={}, completed_steps=[],
+                                    selected_routes=[], created_at=ultima, updated_at=ultima)
+            db.add(sesion)
+            db.flush()
+        clave_ruta, nombre = CARRERAS[d.riasec[0]][0]
+        db.add(Route(session_id=sesion.id, key=clave_ruta, name=nombre,
+                     why=f"Tus resultados muestran que te gusta {INTERES[d.riasec[0]]}.",
+                     what_it_looks_like="Una carrera de 4 a 5 años; puedes estudiarla en Colombia o en el exterior.",
+                     next_step="Habla con tu orientadora y visita la feria universitaria del colegio.",
+                     evidence={"fuente": "demo", "riasec": d.riasec}, is_generic=False, is_primary=True,
+                     created_at=ultima, updated_at=ultima))
+
+    db.flush()
+    # Con `updated_at` explícito en el SET, el `onupdate` no lo pisa.
+    db.query(User).filter(User.id == u.id).update(cambios, synchronize_session=False)
+    db.flush()
+    db.refresh(u)
+    return "completar", falta
+
+
+def _licencia(db: Any, colegio: Any, ahora: datetime, *, aplicar: bool) -> Tuple[str, str]:
+    """La licencia vigente del colegio de demo, como la crea la agencia."""
+    from app.db.models import License, LicenseStatus
+    from app.services.license_service import licencia_vigente
+
+    desc = f"{LICENCIA['tier'].upper()} · {LICENCIA['seats']} cupos · vence en {LICENCIA['dias']} días"
+    propia = db.query(License).filter(License.school_id == colegio.id,
+                                      License.notes == LICENCIA["notes"]).first()
+    if propia is not None:
+        return "ya existe (no se toca)", desc
+    if licencia_vigente(db, colegio.id) is not None:
+        # Si alguien le puso una licencia de verdad, esa manda: no se duplica.
+        return "no se crea (ya tiene una vigente)", desc
+    if aplicar:
+        vence = ahora + timedelta(days=LICENCIA["dias"])
+        db.add(License(school_id=colegio.id, tier=LICENCIA["tier"], seats=LICENCIA["seats"],
+                       starts_at=ahora, expires_at=vence, status=LicenseStatus.ACTIVE.value,
+                       notes=LICENCIA["notes"], created_at=ahora, updated_at=ahora))
+        # El espejo que también escribe `POST /schools/{id}/licenses`.
+        colegio.license_active = True
+        colegio.license_expires_at = vence
+    return "crear", desc
+
+
 def _curso(db: Any, colegio: Any, grado: int, *, aplicar: bool) -> Tuple[Optional[Any], str]:
     from app.db.models import Cohort
 
@@ -553,6 +717,19 @@ def sembrar(
             estudiantes[d.n] = u
             if aplicar:
                 _asignar(db, cursos[d.grado], u, admin)
+
+    # Los decididos: lo que les falte para el 100 % (también si ya existían).
+    for n in DECIDIDOS:
+        d = next(x for x in ESTUDIANTES if x.n == n)
+        u = estudiantes.get(n)
+        if u is None:
+            informe.append({"quien": f"decidido {d.email}", "accion": "completar (al crearlo)", "descripcion": ""})
+            continue
+        accion, falta = _completar_proceso(db, u, d, aplicar=aplicar)
+        informe.append({"quien": f"decidido {d.email}", "accion": accion, "descripcion": falta})
+
+    accion, desc = _licencia(db, colegio, ahora, aplicar=aplicar)
+    informe.append({"quien": "licencia del colegio", "accion": accion, "descripcion": desc})
 
     # El estudiante de prueba que ya existía (11°) también va a su curso.
     prueba = _u(ESTUDIANTE_PRUEBA)
@@ -667,6 +844,7 @@ def borrar(db: Any, *, aplicar: bool) -> List[Dict[str, str]]:
         ClinicalAlert,
         Cohort,
         CohortPsychologistAssignment,
+        License,
         School,
         SchoolEvent,
         SchoolEventRSVP,
@@ -739,6 +917,19 @@ def borrar(db: Any, *, aplicar: bool) -> List[Dict[str, str]]:
                         "accion": "dejar (tiene firmas ajenas)" if ajenas else "borrar", "descripcion": ""})
         if aplicar and not ajenas:
             db.delete(documento)
+
+    licencia = db.query(License).filter(License.school_id == colegio.id,
+                                        License.notes == LICENCIA["notes"]).first()
+    if licencia is not None:
+        informe.append({"quien": "licencia del colegio", "accion": "borrar", "descripcion": LICENCIA["tier"]})
+        if aplicar:
+            db.delete(licencia)
+            db.flush()
+            # El espejo vuelve a reflejar lo que quede (o nada, como antes de la demo).
+            from app.services.license_service import licencia_vigente
+
+            otra = licencia_vigente(db, colegio.id)
+            colegio.license_expires_at = otra.expires_at if otra else None
 
     for g in (9, 10, 11, 12):
         clave, etiqueta = CURSOS[g]

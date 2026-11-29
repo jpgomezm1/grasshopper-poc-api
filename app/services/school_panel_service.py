@@ -57,6 +57,7 @@ from app.schemas.school_panel import (
     TopProgramHit,
 )
 from app.services.license_service import _current_active_license
+from app.data.nombres_de_carreras import nombre_de_carrera
 
 
 logger = logging.getLogger(__name__)
@@ -327,6 +328,7 @@ def build_dashboard_kpis(
     # holland codes & recommended paths · best-effort from VocationalTestResult JSON.
     holland_counter: Counter = Counter()
     paths_counter: Counter = Counter()
+    path_names: Dict[str, List[Optional[str]]] = {}
     if student_ids:
         riasec_rows = (
             db.query(VocationalTestResult.scores)
@@ -354,25 +356,26 @@ def build_dashboard_kpis(
                         if code:
                             holland_counter[code] += 1
 
-        # recommended paths · top routes selected per session (proxy)
+        # recommended paths · top routes selected per session (proxy).
+        # Se cuenta por la llave (misma carrera = mismo grupo) pero se guardan
+        # también los nombres que vio el estudiante: la etiqueta sale de ahí,
+        # con tildes, y no de `key.title()` ("Psicologia", "Diseno Grafico").
         path_rows = (
-            db.query(Route.key, func.count(Route.id))
+            db.query(Route.key, Route.name)
             .join(JourneySession, JourneySession.id == Route.session_id)
             .filter(JourneySession.user_id.in_(student_ids))
-            .group_by(Route.key)
-            .order_by(func.count(Route.id).desc())
-            .limit(10)
             .all()
         )
-        for key_, count in path_rows:
-            paths_counter[key_] = int(count)
+        for key_, name_ in path_rows:
+            paths_counter[key_] += 1
+            path_names.setdefault(key_, []).append(name_)
 
     top_holland = [
         CohortBucket(code=code, label=code, count=cnt)
         for code, cnt in holland_counter.most_common(5)
     ]
     top_paths = [
-        CohortBucket(code=k, label=k.replace("_", " ").title(), count=v)
+        CohortBucket(code=k, label=nombre_de_carrera(k, path_names.get(k)), count=v)
         for k, v in paths_counter.most_common(5)
     ]
 

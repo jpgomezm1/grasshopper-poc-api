@@ -45,6 +45,7 @@ from app.api.v1 import (
     prospectos,
     plan,
     admin_planes,
+    pagos,
     outreach,
     schools,
     external_test_uploads,
@@ -245,6 +246,8 @@ app.include_router(estilo_de_vida.router, prefix="/api/v1")
 # F-2 / F-4 · Sprint 4 · el tablero agregado y anónimo de una organización.
 app.include_router(org_tablero.router, prefix="/api/v1")
 app.include_router(admin_planes.router, prefix="/api/v1")
+# Pantalla de pago (2026-11-29) · pasarela simulada por ahora.
+app.include_router(pagos.router, prefix="/api/v1")
 app.include_router(outreach.router, prefix="/api/v1")
 app.include_router(schools.router, prefix="/api/v1")
 app.include_router(external_test_uploads.router, prefix="/api/v1")

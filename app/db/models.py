@@ -3471,8 +3471,12 @@ class UserPlan(Base):
     - **El plan derivado de una licencia de colegio**: no se escribe, se
       calcula (`plan_service.plan_vigente`). Si la licencia vence, el plan
       cambia solo, sin que nadie tenga que acordarse.
-    - **El cobro**: no hay pasarela (D2). `metodo` es texto libre de quien
-      activa ("transferencia", "Bitrix #123").
+    - **El cobro**: lo guarda `Pago`. Hasta el 2026-11-29 no había pasarela
+      (D2) y `metodo` era solo texto libre de quien activa ("transferencia",
+      "Bitrix #123"). Desde entonces hay una pasarela, todavía SIMULADA: un pago
+      aprobado agrega aquí una fila con `activado_por_id = NULL` (el sistema) y
+      `metodo = "pasarela simulada · <referencia>"`, y el `Pago` apunta a ella.
+      La activación a mano de la agencia sigue igual.
     """
 
     __tablename__ = "user_plans"
@@ -3496,6 +3500,69 @@ class UserPlan(Base):
 
     def __repr__(self) -> str:
         return f"<UserPlan user={self.user_id} plan={self.plan} hasta={self.hasta}>"
+
+
+class Pago(Base):
+    """Un cobro de un plan por la pasarela · pantalla de pago (2026-11-29).
+
+    Pedido de JP: la pantalla de pago se construye con una pasarela SIMULADA
+    mientras se escoge el proveedor real (`app/services/pasarela/`). El pago
+    simulado activa el plan de una vez; por eso cada fila dice `simulado` y
+    `proveedor`, para listarlos y revertirlos (`scripts/pagos_simulados.py`).
+
+    ## Lo que NO se guarda, a propósito
+
+    **El número de la tarjeta.** El formulario simulado lo pide para parecerse
+    al real, pero al backend solo llegan el método y, como mucho, los últimos 4
+    dígitos. Con la pasarela real la tarjeta la captura el proveedor en su
+    checkout y nunca pasa por aquí: guardarla nos metería en PCI DSS por nada.
+
+    ## Una fila por intento
+
+    Un rechazo deja su fila `rechazado` y el reintento crea otra con otra
+    referencia. Aprobar es idempotente: `user_plan_id` se llena una sola vez.
+    """
+
+    __tablename__ = "pagos"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    # pago · vip
+    plan = Column(String(10), nullable=False)
+    # En la unidad de la moneda (pesos), sin decimales.
+    monto = Column(Integer, nullable=False)
+    moneda = Column(String(3), nullable=False, default="COP")
+    # El precio venía marcado como de ejemplo (`precios_planes.PROVISIONAL`).
+    precio_provisional = Column(Boolean, nullable=True)
+    # pendiente · aprobado · rechazado · revertido
+    estado = Column(String(12), nullable=False, default="pendiente")
+    motivo = Column(String(255), nullable=True)
+    # simulada · (wompi, payu… cuando exista)
+    proveedor = Column(String(30), nullable=False)
+    referencia = Column(String(40), nullable=False, unique=True)
+    referencia_proveedor = Column(String(120), nullable=True)
+    # tarjeta · pse · nequi
+    metodo = Column(String(20), nullable=False)
+    # Solo los últimos 4 (tarjeta o celular) · nunca el número completo.
+    ultimos4 = Column(String(4), nullable=True)
+    # estudiante · acudiente
+    pagador_tipo = Column(String(12), nullable=False)
+    pagador_nombre = Column(String(200), nullable=True)
+    pagador_correo = Column(String(255), nullable=True)
+    simulado = Column(Boolean, nullable=False, default=False)
+    # La fila de `user_plans` que creó al aprobarse · NULL mientras no.
+    user_plan_id = Column(
+        UUID(as_uuid=True), ForeignKey("user_plans.id", ondelete="SET NULL"), nullable=True,
+    )
+    creado_en = Column(DateTime, default=datetime.utcnow, nullable=False)
+    actualizado_en = Column(DateTime, nullable=True)
+    aprobado_en = Column(DateTime, nullable=True)
+    revertido_en = Column(DateTime, nullable=True)
+
+    def __repr__(self) -> str:
+        return f"<Pago {self.referencia} {self.plan} {self.estado}>"
 
 
 class AplicacionUniversidad(Base):

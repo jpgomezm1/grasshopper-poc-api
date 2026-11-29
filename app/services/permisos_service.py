@@ -127,3 +127,55 @@ def puede_lectura(db: Any, user: Any, test_id: Optional[str] = None) -> Acceso:
 def puede_test(db: Any, user: Any, test_id: str) -> Acceso:
     """Atajo para el bloqueo en el backend (D-3). Un test fuera de la matriz no se bloquea."""
     return permisos(db, user).tests.get(test_id, Acceso(True))
+
+
+# ---------------------------------------------------------------------------
+# Pantalla de pago (2026-11-29) · qué incluye cada plan, para SU etapa
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ItemDelPlan:
+    clave: str
+    nombre: str
+    # El plan mínimo que lo abre · para marcar lo que es solo de VIP.
+    plan: str
+    # El demo lo pide y todavía no existe (`NO_DISPONIBLE`) · se muestra "pronto".
+    pronto: bool = False
+
+
+def _nombre_test(test_id: str) -> str:
+    from app.data.vocational_tests import get_test_by_id
+
+    t = get_test_by_id(test_id) or {}
+    return t.get("shortName") or t.get("name") or test_id
+
+
+def _lista(nombres: list) -> str:
+    if len(nombres) <= 1:
+        return "".join(nombres)
+    return ", ".join(nombres[:-1]) + " y " + nombres[-1]
+
+
+def incluye(plan: str, tramo: Optional[str]) -> list:
+    """Lo que `plan` abre por encima del gratis, para la etapa `tramo`.
+
+    Sale de la misma matriz que decide los candados (`app/data/permisos.py`):
+    si Verónica mueve una función de plan o de grado, la pantalla de pago lo
+    refleja sola. Nada de esto se escribe a mano en el front.
+    """
+    items: list = []
+    de_su_grado = matriz.TESTS_POR_TRAMO.get(tramo, ()) if tramo else _todos_los_tests()
+    for clave, spec in matriz.FUNCIONES.items():
+        requerido = spec["plan"]
+        if requerido == "gratis" or not _alcanza(plan, requerido):
+            continue
+        if tramo and clave in matriz.FUNCION_SOLO_EN_TRAMOS and tramo not in matriz.FUNCION_SOLO_EN_TRAMOS[clave]:
+            continue
+        nombre = spec["nombre"]
+        if clave == "tests" and de_su_grado:
+            nombre = f"{nombre}: {_lista([_nombre_test(t) for t in de_su_grado])}"
+        items.append(ItemDelPlan(clave, nombre, requerido, clave in matriz.NO_DISPONIBLE))
+        if clave == "tests" and (tramo is None or tramo in matriz.INGLES_EN_TRAMOS):
+            items.append(ItemDelPlan("ingles", "Test de inglés", requerido))
+    return items

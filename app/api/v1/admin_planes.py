@@ -1,8 +1,16 @@
 """El panel de planes de la agencia · activar, renovar o bajar el plan de un estudiante (D-5).
 
-Sin pasarela de pago (decisión D2): la agencia cobra por fuera y activa aquí.
-Cada activación agrega una fila a `user_plans` (nunca edita), con quién lo hizo
-y cómo pagó, y queda en la auditoría (`audit_logs`).
+La agencia cobra por fuera y activa aquí. Cada activación agrega una fila a
+`user_plans` (nunca edita), con quién lo hizo y cómo pagó, y queda en la
+auditoría (`audit_logs`).
+
+**Desde el 2026-11-29 también hay pasarela, todavía SIMULADA** (antes, decisión
+D2: sin pasarela). El estudiante compra en su pantalla de pago (`pagos.py`) y
+el pago aprobado agrega aquí la misma fila, hecha por "el sistema" y con
+`metodo = "pasarela simulada · <referencia>"`. El historial lo marca con
+`pago_simulado` para que el equipo sepa que nadie cobró. Para revertir uno, se
+activa desde aquí el plan que corresponda (p. ej. `gratis`) o se usa
+`scripts/pagos_simulados.py`.
 
 ## Quién puede
 
@@ -79,6 +87,9 @@ class PlanFila(BaseModel):
     notas: Optional[str]
     activado_por: Optional[str]
     creado_en: datetime
+    # Pantalla de pago · si vino de la pasarela, su referencia y si fue simulado.
+    pago_referencia: Optional[str] = None
+    pago_simulado: Optional[bool] = None
 
 
 class EstudiantePlan(BaseModel):
@@ -184,6 +195,12 @@ def detalle(
         for x in db.query(User).filter(User.id.in_({f.activado_por_id for f in filas if f.activado_por_id})).all()
     } if any(f.activado_por_id for f in filas) else {}
     base = _fila(db, u, datetime.utcnow())
+    from app.db.models import Pago
+
+    pagos = {
+        p.user_plan_id: p
+        for p in db.query(Pago).filter(Pago.user_plan_id.in_([f.id for f in filas])).all()
+    } if filas else {}
     return EstudianteDetalle(
         **base.model_dump(),
         historial=[
@@ -191,6 +208,8 @@ def detalle(
                 id=f.id, plan=f.plan, desde=f.desde, hasta=f.hasta, metodo=f.metodo, notas=f.notas,
                 activado_por=quienes.get(f.activado_por_id) if f.activado_por_id else "el sistema",
                 creado_en=f.creado_en,
+                pago_referencia=pagos[f.id].referencia if f.id in pagos else None,
+                pago_simulado=bool(pagos[f.id].simulado) if f.id in pagos else None,
             )
             for f in filas
         ],

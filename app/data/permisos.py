@@ -61,7 +61,7 @@ FUNCIONES: Dict[str, Dict[str, str]] = {
     # E-3 · Sprint 4 · el cuestionario de estilo de vida y presupuesto del demo.
     "estilo_de_vida": {"plan": "pago", "nombre": "Estilo de vida y presupuesto"},
     "profiler": {"plan": "vip", "nombre": "Mentoring Profiler"},
-    "sesion_1a1": {"plan": "vip", "nombre": "Sesión 1:1 con un counsellor"},
+    "sesion_1a1": {"plan": "vip", "nombre": "Sesión 1:1 con un orientador"},
 }
 
 # Funciones que además dependen del grado · si no está, aplica a todos.

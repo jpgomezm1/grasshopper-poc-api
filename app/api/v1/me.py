@@ -456,7 +456,7 @@ def rsvp_school_event(
 ):
     _require_student(current_user)
     if not current_user.school_id:
-        raise HTTPException(status_code=403, detail="not a school member")
+        raise HTTPException(status_code=403, detail="Tu cuenta no pertenece a un colegio.")
 
     event = (
         db.query(SchoolEvent)
@@ -468,7 +468,7 @@ def rsvp_school_event(
         .first()
     )
     if not event:
-        raise HTTPException(status_code=404, detail="event not found")
+        raise HTTPException(status_code=404, detail="Evento no encontrado.")
 
     rsvp = (
         db.query(SchoolEventRSVP)

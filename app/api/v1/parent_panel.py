@@ -229,12 +229,12 @@ def child_public_profile(
 
 def _public_test_label(test_id: str) -> str:
     return {
-        "riasec": "Holland RIASEC",
-        "big5": "Big Five OCEAN",
-        "work_values": "Work Values",
-        "career_anchors": "Career Anchors",
+        "riasec": "Intereses (Holland)",
+        "big5": "Personalidad (Big Five)",
+        "work_values": "Valores profesionales",
+        "career_anchors": "Anclas de carrera",
         "mbti": "MBTI",
-        "istrong": "Strong Interest",
+        "istrong": "iStrong",
         "english": "Test de inglés",
     }.get(test_id, test_id.title())
 
@@ -295,7 +295,7 @@ def child_timeline(
         milestones.append(
             ParentTimelineMilestone(
                 kind="onboarding_completed",
-                title="Completó el onboarding",
+                title="Completó su presentación inicial",
                 detail="Su hijo terminó las 12 etapas iniciales del programa.",
                 occurred_at=student.updated_at,
                 icon="check",

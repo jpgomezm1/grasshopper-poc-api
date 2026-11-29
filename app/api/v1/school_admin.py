@@ -1424,9 +1424,9 @@ def gh_handoff(
     if not s:
         raise HTTPException(status_code=404, detail="Estudiante no encontrado.")
     if not payload.consent_given:
-        raise HTTPException(status_code=400, detail="El handoff requiere consentimiento explícito.")
+        raise HTTPException(status_code=400, detail="Para pasar el caso a Mentoring se necesita el consentimiento explícito.")
     s.gh_contact_status = "in_progress"
-    s.gh_contact_message = payload.notes or "Handoff iniciado por el colegio."
+    s.gh_contact_message = payload.notes or "El colegio pasó el caso a Mentoring."
     s.gh_contact_requested_at = s.gh_contact_requested_at or datetime.utcnow()
     db.commit()
     log_action(db, user, "school_admin.gh_handoff", entity_type="user", entity_id=str(student_id))

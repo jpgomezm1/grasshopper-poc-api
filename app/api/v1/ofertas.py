@@ -39,7 +39,13 @@ def _pais_visible(pais: Optional[str]) -> str:
     from app.services.lugares import pais_canonico
 
     canonico = pais_canonico(pais)
-    return canonico.nombre if canonico else (pais or "")
+    if canonico:
+        return canonico.nombre
+    # "International"/"ASIA" no son países (ver `lugares.py`), pero tampoco
+    # pueden llegar en inglés a la tarjeta · auditoría UI/UX 29-11.
+    from app.services.texto_visible import pais_visible
+
+    return pais_visible(pais)
 
 from app.api.v1.llave_plan import requiere  # noqa: E402
 
@@ -190,19 +196,25 @@ def _program_to_oferta(p: Program) -> dict:
     # R3-01 · nombre visible: si la fila es institución-como-programa
     # (catálogo real a nivel institución), componer con subject/tipo para que
     # la card lea como oferta de formación y no como universidad pelada.
-    display = display_name_for_program(
+    # Auditoría UI/UX 29-11 · el nombre y la descripción del catálogo llegan con
+    # la marca vieja ("catálogo oficial de Grasshopper"), "advisor" y el país y
+    # el tipo en inglés. Se limpian aquí, al presentar (ver `texto_visible.py`).
+    from app.services.texto_visible import descripcion_de_programa, nombre_de_programa
+
+    display = nombre_de_programa(display_name_for_program(
         p.name, p.institution, p.subject, p.area, p.type
-    )
+    ))
+    descripcion = descripcion_de_programa(p.description_long)
 
     short_desc = ""
-    if p.description_long:
+    if descripcion:
         short_desc = (
-            p.description_long[:197] + "..."
-            if len(p.description_long) > 200
-            else p.description_long
+            descripcion[:197] + "..."
+            if len(descripcion) > 200
+            else descripcion
         )
     else:
-        short_desc = f"{display} · {p.institution}, {p.country}"
+        short_desc = f"{display} · {p.institution}, {_pais_visible(p.country)}"
 
     deadlines: list = []
     if isinstance(p.admission_dates, list):
@@ -223,8 +235,8 @@ def _program_to_oferta(p: Program) -> dict:
         "slug": p.slug,
         "name": display,
         "shortDescription": short_desc,
-        "fullDescription": p.description_long
-        or f"{display}, ofrecido por {p.institution} en {p.country}.",
+        "fullDescription": descripcion
+        or f"{display}, ofrecido por {p.institution} en {_pais_visible(p.country)}.",
         "highlights": p.highlights if isinstance(p.highlights, list) else [],
         "category": _TYPE_TO_CATEGORY.get(p.type, "carrera_completa"),
         # S5-25 · `category` es el balde viejo del POC (manda todo `vacacional` a

@@ -429,6 +429,24 @@ class RecommendedProgram(BaseModel):
     # recomendación ya guardada se reordena sin volver a llamar a la IA.
     prioridad: Optional[int] = Field(default=None)
 
+    # Auditoría UI/UX 29-11 · las recomendaciones ya guardadas traen el nombre
+    # y los países como venían del catálogo ("Undergraduate · Wilson College",
+    # "USA"). Se limpian al construir el objeto, que es por donde pasan TODAS
+    # (las nuevas y las que se leen del cache), sin tocar lo guardado.
+    @field_validator("program_name")
+    @classmethod
+    def _nombre_visible(cls, v: str) -> str:
+        from app.services.texto_visible import nombre_de_programa
+
+        return nombre_de_programa(v) or v
+
+    @field_validator("countries")
+    @classmethod
+    def _paises_visibles(cls, v: List[str]) -> List[str]:
+        from app.services.texto_visible import paises_visibles
+
+        return paises_visibles(v)
+
     # Dimensiones del perfil que más pesaron en este match
     matching_dimensions: List[str] = Field(
         default_factory=list,

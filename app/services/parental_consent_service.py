@@ -107,7 +107,7 @@ def request_consent(
     """Genera token de un solo uso y envía el enlace de firma al acudiente."""
     parent_email = (parent_email or "").strip().lower()
     if "@" not in parent_email or "." not in parent_email:
-        raise ParentalConsentError("Email del acudiente inválido.")
+        raise ParentalConsentError("El correo del acudiente no es válido.")
 
     token = secrets.token_urlsafe(32)
     student.parental_consent_token = token

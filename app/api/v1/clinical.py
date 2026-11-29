@@ -143,7 +143,7 @@ def _resolve_student_in_scope(
         .first()
     )
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found.")
+        raise HTTPException(status_code=404, detail="Estudiante no encontrado.")
     if not _can_access_clinical_data(current_user, student):
         raise HTTPException(
             status_code=403,
@@ -187,7 +187,7 @@ def create_dossier_note(
     _require_advisor_or_super(current_user)
     student = _resolve_student_in_scope(db, user_id, current_user)
     if body.section not in DOSSIER_SECTIONS:
-        raise HTTPException(status_code=400, detail="Invalid section.")
+        raise HTTPException(status_code=400, detail="Sección no válida.")
     note = dossier_service.create_note(
         db, student=student, advisor=current_user,
         section=body.section, content=body.content,
@@ -215,7 +215,7 @@ def create_dossier_note(
 def _get_note_or_404(db: DBSession, note_id: UUID) -> StudentDossierNote:
     note = db.query(StudentDossierNote).filter(StudentDossierNote.id == note_id).first()
     if not note:
-        raise HTTPException(status_code=404, detail="Note not found.")
+        raise HTTPException(status_code=404, detail="Nota no encontrada.")
     return note
 
 
@@ -235,10 +235,10 @@ def patch_dossier_note(
     student = _resolve_student_in_scope(db, user_id, current_user)
     note = _get_note_or_404(db, note_id)
     if note.student_user_id != student.id:
-        raise HTTPException(status_code=404, detail="Note not found for this student.")
+        raise HTTPException(status_code=404, detail="No encontramos esa nota para este estudiante.")
     # Only author or super_admin can edit
     if current_user.role != UserRole.SUPER_ADMIN and note.advisor_user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Only the author can edit this note.")
+        raise HTTPException(status_code=403, detail="Solo quien escribió la nota puede editarla.")
     note = dossier_service.update_note(db, note=note, content=body.content)
     log_action(
         db,
@@ -280,9 +280,9 @@ def delete_dossier_note(
     student = _resolve_student_in_scope(db, user_id, current_user)
     note = _get_note_or_404(db, note_id)
     if note.student_user_id != student.id:
-        raise HTTPException(status_code=404, detail="Note not found for this student.")
+        raise HTTPException(status_code=404, detail="No encontramos esa nota para este estudiante.")
     if current_user.role != UserRole.SUPER_ADMIN and note.advisor_user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Only the author can delete this note.")
+        raise HTTPException(status_code=403, detail="Solo quien escribió la nota puede borrarla.")
     dossier_service.delete_note(db, note=note)
     log_action(
         db,
@@ -467,7 +467,7 @@ def _get_session_or_404(
 ) -> OrientationSession:
     sess = orientation_session_service.get_session(db, session_id)
     if not sess:
-        raise HTTPException(status_code=404, detail="Session not found.")
+        raise HTTPException(status_code=404, detail="Sesión no encontrada.")
     if not orientation_session_service.can_view_session(sess, current_user, db=db):
         raise HTTPException(status_code=403, detail="Forbidden · session not in your scope.")
     return sess
@@ -608,7 +608,7 @@ def _get_note_or_404_session(
 ) -> SessionNote:
     note = db.query(SessionNote).filter(SessionNote.id == note_id).first()
     if not note or note.session_id != sess.id:
-        raise HTTPException(status_code=404, detail="Note not found.")
+        raise HTTPException(status_code=404, detail="Nota no encontrada.")
     return note
 
 
@@ -628,7 +628,7 @@ def patch_session_note(
     sess = _get_session_or_404(db, session_id, current_user)
     note = _get_note_or_404_session(db, note_id, sess)
     if not orientation_session_service.can_edit_note(note, current_user):
-        raise HTTPException(status_code=403, detail="Only the author can edit.")
+        raise HTTPException(status_code=403, detail="Solo quien la escribió puede editarla.")
     try:
         note = orientation_session_service.patch_note(
             db, note, content=body.content, privacy=body.privacy,
@@ -658,7 +658,7 @@ def delete_session_note(
     sess = _get_session_or_404(db, session_id, current_user)
     note = _get_note_or_404_session(db, note_id, sess)
     if not orientation_session_service.can_edit_note(note, current_user):
-        raise HTTPException(status_code=403, detail="Only the author can delete.")
+        raise HTTPException(status_code=403, detail="Solo quien la escribió puede borrarla.")
     orientation_session_service.delete_note(db, note)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

@@ -95,7 +95,7 @@ def get_session_state(
     assert_session_access(session_id, current_user, db)
     session = get_session(db, session_id)
     if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+        raise HTTPException(status_code=404, detail="Sesión no encontrada.")
     # 2026-11-29 · abrir una pantalla nunca genera IA: solo lo guardado.
     return build_journey_response(db, session, generar=False)
 

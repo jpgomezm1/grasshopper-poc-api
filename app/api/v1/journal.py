@@ -88,7 +88,7 @@ def update_journal_entry(
         .first()
     )
     if not entry:
-        raise HTTPException(status_code=404, detail="Entry not found")
+        raise HTTPException(status_code=404, detail="Nota no encontrada.")
 
     if entry_data.content is not None:
         entry.content = entry_data.content
@@ -120,7 +120,7 @@ def delete_journal_entry(
         .first()
     )
     if not entry:
-        raise HTTPException(status_code=404, detail="Entry not found")
+        raise HTTPException(status_code=404, detail="Nota no encontrada.")
 
     db.delete(entry)
     db.commit()

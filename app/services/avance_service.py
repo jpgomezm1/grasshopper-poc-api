@@ -157,7 +157,7 @@ def calcular(
     from app.data import permisos as matriz
 
     pasos: List[Paso] = [
-        Paso("onboarding", "Terminó el onboarding", onboarding_completo)
+        Paso("onboarding", "Terminó su presentación inicial", onboarding_completo)
     ]
 
     de_su_grado = matriz.TESTS_POR_TRAMO.get(tramo, ()) if tramo else ()

@@ -152,11 +152,11 @@ def _get_school_for_caller(
     if not current_user.school_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User is not bound to a school. Contact a super_admin.",
+            detail="Tu cuenta no está asociada a un colegio. Escríbele al equipo de Mentoring.",
         )
     school = db.query(School).filter(School.id == current_user.school_id).first()
     if not school:
-        raise HTTPException(status_code=404, detail="School not found.")
+        raise HTTPException(status_code=404, detail="Colegio no encontrado.")
     if school.archived_at is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -489,7 +489,7 @@ def get_memoria_de_anos(
     )
     if not student or str(student.school_id) != str(school.id):
         # Misma respuesta en los dos casos · no se filtra la existencia.
-        raise HTTPException(status_code=404, detail="Student not found.")
+        raise HTTPException(status_code=404, detail="Estudiante no encontrado.")
 
     comparacion = year_memory_service.get_year_comparison(db, student)
     return {
@@ -530,11 +530,11 @@ def get_student_detail(
         .first()
     )
     if not student:
-        raise HTTPException(status_code=404, detail="Student not found.")
+        raise HTTPException(status_code=404, detail="Estudiante no encontrado.")
     # IDOR guard · belong to the same school
     if str(student.school_id) != str(school.id):
         # do not leak existence of cross-school student
-        raise HTTPException(status_code=404, detail="Student not found.")
+        raise HTTPException(status_code=404, detail="Estudiante no encontrado.")
 
     return school_panel_service.build_student_detail(
         db,
@@ -573,14 +573,14 @@ async def upload_logo(
     if file.content_type not in _ALLOWED_LOGO_MIME:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail=f"Unsupported media type: {file.content_type}.",
+            detail="Formato no soportado. Usa PNG, JPG, WebP o SVG.",
         )
 
     data = await file.read()
     if len(data) > _LOGO_MAX_MB * 1024 * 1024:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"Logo exceeds {_LOGO_MAX_MB}MB.",
+            detail=f"El logo pesa más de {_LOGO_MAX_MB} MB.",
         )
 
     # GH-S11 hardening · magic-byte verification + SVG sanitization (S9 gap)
@@ -602,7 +602,7 @@ async def upload_logo(
     try:
         obj = upload_file(path, data, content_type=file.content_type, max_size_mb=_LOGO_MAX_MB)
     except StorageError as e:
-        raise HTTPException(status_code=500, detail=f"Storage error: {e}")
+        raise HTTPException(status_code=500, detail="No pudimos guardar el logo. Intenta de nuevo.")
 
     school.logo_url = obj.path  # store the relative path; signed URLs minted on read
     school.updated_at = datetime.utcnow()
@@ -743,7 +743,7 @@ def post_invitation(
     if not role_can_invite(caller.role, payload.role):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Your role ({caller.role.value}) cannot invite '{payload.role}'.",
+            detail="Tu rol no permite invitar a este tipo de usuario.",
         )
 
     # F-2 / F-4 · Sprint 4 · un programa o una empresa no tienen psicólogas: su
@@ -765,7 +765,7 @@ def post_invitation(
     if existing_user and str(existing_user.school_id) == str(school.id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="That user already belongs to your school.",
+            detail="Esa persona ya pertenece a tu colegio.",
         )
 
     inv = create_invitation(
@@ -854,7 +854,7 @@ def delete_invitation(
         if inv.role != "student" or str(inv.invited_by_user_id) != str(caller.id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Psychologists can only revoke their own student invitations.",
+                detail="Solo puedes anular las invitaciones de estudiantes que tú enviaste.",
             )
 
     inv = revoke_invitation(db, inv)
@@ -959,7 +959,7 @@ def accept_invitation(
 
     school = db.query(School).filter(School.id == inv.school_id).first()
     if not school:
-        raise HTTPException(status_code=404, detail="School not found.")
+        raise HTTPException(status_code=404, detail="Colegio no encontrado.")
     if school.archived_at is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -1071,7 +1071,7 @@ def accept_invitation(
         if existing.school_id and str(existing.school_id) != str(school.id):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="That email already belongs to a different school.",
+                detail="Ese correo ya pertenece a otro colegio.",
             )
 
         # All checks passed: link the existing account to this school.

@@ -64,7 +64,7 @@ def submit_test(
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="English test already completed",
+            detail="Ya completaste el test de inglés.",
         )
 
     result = calculate_score(request.answers)

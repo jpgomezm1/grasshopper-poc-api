@@ -146,7 +146,7 @@ def accept_disclaimer(
 ):
     """Registra la aceptación del aviso legal para un tipo de test."""
     if not get_test_by_id(test_id):
-        raise HTTPException(status_code=404, detail="Test not found")
+        raise HTTPException(status_code=404, detail="Test no encontrado.")
 
     # Reasignar un dict nuevo para que SQLAlchemy detecte el cambio del JSON.
     data = dict(current_user.test_disclaimers or {})
@@ -173,7 +173,7 @@ def get_test(test_id: str, current_user: User = Depends(get_current_user)):
     # cómo está escrito cada enunciado.
     test = vocational_bank_selector.test_para_usuario(test_id, current_user)
     if not test:
-        raise HTTPException(status_code=404, detail="Test not found")
+        raise HTTPException(status_code=404, detail="Test no encontrado.")
     return test
 
 
@@ -189,7 +189,7 @@ def submit_test(
 ):
     test = get_test_by_id(test_id)
     if not test:
-        raise HTTPException(status_code=404, detail="Test not found")
+        raise HTTPException(status_code=404, detail="Test no encontrado.")
 
     # Malla completa · un instrumento que pertenece a una sola ruta (hoy el Mapeo
     # de Habilidades Blandas, grado 10) no se contesta desde otra ruta: si sólo se
@@ -214,7 +214,7 @@ def submit_test(
         if not ya_lo_habia_hecho:
             # 404 y no 403: para este estudiante el test no existe en su ruta, y
             # el front ya trata el 403 como "falta aceptar el aviso legal".
-            raise HTTPException(status_code=404, detail="Test not found")
+            raise HTTPException(status_code=404, detail="Test no encontrado.")
 
     # M-006 · gate: menor de 16 (edad conocida) sin consentimiento parental.
     # Va ANTES del disclaimer: un menor no debe avanzar a ningún paso del test

@@ -39,23 +39,43 @@ def _routes_from_cached_recommendations(
     for the legacy GET endpoint. These are NOT persisted unless the journey
     explicitly saves them. The shape matches `RouteResponse`.
     """
+    from app.services.texto_visible import (
+        nombre_de_programa,
+        paises_visibles,
+        presupuesto_visible,
+    )
+
     out: List[Route] = []
     recs = cache.recommendations_data or []
     for idx, r in enumerate(recs):
         try:
+            nombre = nombre_de_programa(r.get("program_name")) or "Programa recomendado"
+            # Auditoría UI/UX 29-11 (ofertas R-7): esto decía "Categoría: — ·
+            # Países: USA" y "Revisa el programa en el catálogo (wilson-college)".
+            # Un guion y un slug se leen como un error: se dice solo lo que hay,
+            # en español, y el siguiente paso nombra el programa.
+            paises = paises_visibles(r.get("countries") or [])
+            presupuesto = presupuesto_visible(r.get("budget_tier"))
+            partes = []
+            if paises:
+                partes.append(f"Estudias en {', '.join(paises)}")
+            if presupuesto:
+                partes.append(f"presupuesto {presupuesto}")
+            como_se_ve = (
+                " · ".join(partes) + "."
+                if partes
+                else "El país, el costo y las fechas los confirma tu asesor."
+            )
             route = Route(
                 id=uuid4(),
                 session_id=session_id,
                 key=str(r.get("program_id") or f"rec_{idx}"),
-                name=r.get("program_name") or "Programa recomendado",
+                name=nombre,
                 why=r.get("why_match") or "",
-                what_it_looks_like=(
-                    f"Categoría: {(r.get('budget_tier') or '—')} · "
-                    f"Países: {', '.join(r.get('countries') or []) or '—'}"
-                ),
+                what_it_looks_like=como_se_ve,
                 next_step=(
-                    f"Revisa el programa en el catálogo "
-                    f"({(r.get('program_slug') or r.get('program_id') or '')})."
+                    f"Mira {nombre} en Programas y pregúntale a Hopper lo que "
+                    "quieras saber."
                 ),
                 status=RouteStatus.ACTIVE,
                 is_primary=(idx == 0),
@@ -215,7 +235,7 @@ def update_route_status(
         .first()
     )
     if not route:
-        raise HTTPException(status_code=404, detail="Route not found")
+        raise HTTPException(status_code=404, detail="Ruta no encontrada.")
 
     if status_update.status is not None:
         route.status = RouteStatus(status_update.status)
@@ -257,7 +277,7 @@ def set_route_primary(
         .first()
     )
     if not route:
-        raise HTTPException(status_code=404, detail="Route not found")
+        raise HTTPException(status_code=404, detail="Ruta no encontrada.")
 
     # Unset all other primaries
     db.query(Route).filter(

@@ -112,10 +112,10 @@ def test_no_bidirectional_messaging_types():
 @pytest.mark.parametrize(
     "raw,expected",
     [
-        ("riasec", "Holland RIASEC"),
-        ("big5", "Big Five OCEAN"),
-        ("work_values", "Work Values"),
-        ("career_anchors", "Career Anchors"),
+        ("riasec", "Intereses (Holland)"),
+        ("big5", "Personalidad (Big Five)"),
+        ("work_values", "Valores profesionales"),
+        ("career_anchors", "Anclas de carrera"),
         ("english", "Test de inglés"),
         ("xyz_unknown", "Xyz_Unknown"),
     ],

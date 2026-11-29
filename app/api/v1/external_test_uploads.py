@@ -152,7 +152,7 @@ def _serialize_detail(upload: ExternalTestUpload) -> dict:
 
 def _ensure_owner(upload: ExternalTestUpload, user: User) -> None:
     if upload.user_id != user.id and user.role != "super_admin":
-        raise HTTPException(status_code=404, detail="Upload not found")
+        raise HTTPException(status_code=404, detail="No encontramos ese archivo.")
 
 
 # -----------------------------------------------------------------------------
@@ -300,23 +300,23 @@ async def upload_test_result(
     if test_type not in ALLOWED_TEST_TYPES:
         raise HTTPException(
             status_code=400,
-            detail=f"test_type must be one of {sorted(ALLOWED_TEST_TYPES)}",
+            detail="Ese tipo de test no se puede subir.",
         )
 
     content_type = (file.content_type or "").lower()
     if content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
             status_code=400,
-            detail=f"unsupported content_type {content_type!r}",
+            detail="Formato no soportado. Sube un PDF o una imagen.",
         )
 
     body = await file.read()
     if not body:
-        raise HTTPException(status_code=400, detail="empty file")
+        raise HTTPException(status_code=400, detail="El archivo está vacío.")
     if len(body) > MAX_SIZE_BYTES:
         raise HTTPException(
             status_code=413,
-            detail=f"file exceeds {MAX_SIZE_BYTES // (1024*1024)}MB limit",
+            detail=f"El archivo pesa más de {MAX_SIZE_BYTES // (1024*1024)} MB.",
         )
 
     # Build storage path · {user_id}/test_uploads/{uuid}-{filename}
@@ -337,7 +337,7 @@ async def upload_test_result(
             max_size_mb=MAX_SIZE_BYTES // (1024 * 1024),
         )
     except storage_service.StorageError as exc:
-        raise HTTPException(status_code=500, detail=f"storage failed: {exc}")
+        raise HTTPException(status_code=500, detail="No pudimos guardar el archivo. Intenta de nuevo.")
 
     record = ExternalTestUpload(
         id=upload_id,
@@ -384,7 +384,7 @@ def get_upload(
         ExternalTestUpload.id == upload_id
     ).first()
     if not upload:
-        raise HTTPException(status_code=404, detail="Upload not found")
+        raise HTTPException(status_code=404, detail="No encontramos ese archivo.")
     _ensure_owner(upload, current_user)
     return {**_serialize_detail(upload), "confirmado": bool(_confirmados(db, [upload.id]))}
 
@@ -400,11 +400,11 @@ def trigger_parse(
         ExternalTestUpload.id == upload_id
     ).first()
     if not upload:
-        raise HTTPException(status_code=404, detail="Upload not found")
+        raise HTTPException(status_code=404, detail="No encontramos ese archivo.")
     _ensure_owner(upload, current_user)
 
     if upload.parsing_status == "processing":
-        raise HTTPException(status_code=409, detail="already processing")
+        raise HTTPException(status_code=409, detail="Ya estamos leyendo este archivo.")
 
     upload.parsing_status = "pending"
     upload.error_message = None
@@ -452,7 +452,7 @@ def confirm_upload(
         ExternalTestUpload.id == upload_id
     ).first()
     if not upload:
-        raise HTTPException(status_code=404, detail="Upload not found")
+        raise HTTPException(status_code=404, detail="No encontramos ese archivo.")
     _ensure_owner(upload, current_user)
 
     if upload.parsing_status not in {"done", "needs_review"}:
@@ -463,7 +463,7 @@ def confirm_upload(
 
     final_payload = request.payload or upload.parsed_data
     if not final_payload:
-        raise HTTPException(status_code=400, detail="no parsed data to confirm")
+        raise HTTPException(status_code=400, detail="Todavía no hay resultados leídos para confirmar.")
 
     # If user edited, persist back into upload for traceability
     if request.payload is not None:
@@ -558,7 +558,7 @@ def discard_upload(
         ExternalTestUpload.id == upload_id
     ).first()
     if not upload:
-        raise HTTPException(status_code=404, detail="Upload not found")
+        raise HTTPException(status_code=404, detail="No encontramos ese archivo.")
     _ensure_owner(upload, current_user)
 
     try:

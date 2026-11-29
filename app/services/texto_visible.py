@@ -1,0 +1,142 @@
+"""Textos del catálogo tal como los ve el estudiante · auditoría UI/UX 2026-11-29.
+
+El catálogo viene del Excel de la agencia y de un importador del POC, y trae
+tres cosas que no deben llegar a la pantalla:
+
+  * **La marca vieja.** Las 2.508 descripciones generadas por
+    `scripts/build_programs_from_catalog.py` dicen "institución del catálogo
+    oficial de Grasshopper en Spain" y "se confirman con tu advisor".
+  * **El país en inglés** ("Spain", "USA", "UK", "International").
+  * **El tipo de programa en inglés** al inicio del nombre compuesto
+    ("Undergraduate · Wilson College", "High School · …").
+
+No se reescribe la base: el dato es del cliente y se vuelve a importar. Se
+limpia en la capa que lo presenta (`/ofertas`, las rutas y las
+recomendaciones guardadas), con la misma función para todas, para que una
+pantalla no diga "Reino Unido" y la de al lado "UK".
+"""
+from __future__ import annotations
+
+import re
+from typing import Iterable, List, Optional
+
+from app.services.lugares import pais_canonico
+
+# Lo que hay en la columna de país y no es un país (ver `lugares.py`).
+_NO_PAISES = {
+    "international": "Varios destinos",
+    "internacional": "Varios destinos",
+    "varios destinos": "Varios destinos",
+    "asia": "Asia",
+}
+
+
+def pais_visible(pais: Optional[str]) -> str:
+    """El nombre en español de un país del catálogo, o el texto tal cual."""
+    texto = (pais or "").strip()
+    if not texto:
+        return ""
+    canonico = pais_canonico(texto)
+    if canonico:
+        return canonico.nombre
+    return _NO_PAISES.get(texto.lower(), texto)
+
+
+def paises_visibles(paises: Optional[Iterable[str]]) -> List[str]:
+    vistos: List[str] = []
+    for p in paises or []:
+        v = pais_visible(p)
+        if v and v not in vistos:
+            vistos.append(v)
+    return vistos
+
+
+# Prefijos del nombre compuesto que llegan en inglés. Solo los genéricos: los
+# nombres propios de un programa ("Foundation Certificate", "Pathway") se dejan,
+# porque así los vende la agencia y así aparecen en la web de la institución.
+_PREFIJOS = {
+    "undergraduate": "Pregrado",
+    "bachelor": "Pregrado",
+    "high school": "Bachillerato",
+    "high school (bachillerato)": "Bachillerato",
+    "high school aged 14+": "Bachillerato (desde los 14 años)",
+    "graduate degrees": "Posgrado",
+    "graduate programs": "Posgrado",
+    "undergraduate and graduate programs": "Pregrado y posgrado",
+    "internships": "Prácticas",
+}
+# "Todos los programas · X" no dice nada: el nombre queda solo con la institución.
+_PREFIJOS_VACIOS = {"todos los programas"}
+
+
+def nombre_de_programa(nombre: Optional[str]) -> str:
+    """Nombre visible de una oferta: sin saltos de línea ni prefijos en inglés."""
+    texto = (nombre or "").strip()
+    if not texto:
+        return texto
+    # Hay celdas del Excel con viñetas y saltos ("Pasantías\n- Ciclo Formativo…").
+    texto = re.sub(r"\s*\n\s*-\s*", ", ", texto)
+    texto = re.sub(r"\s*\n\s*", " ", texto)
+    if " · " in texto:
+        prefijo, resto = texto.split(" · ", 1)
+        clave = prefijo.strip().lower()
+        if clave in _PREFIJOS_VACIOS and resto.strip():
+            return resto.strip()
+        if clave in _PREFIJOS:
+            return f"{_PREFIJOS[clave]} · {resto.strip()}"
+    return texto
+
+
+_DESCRIPCION_GENERADA = re.compile(
+    r"^(?P<inst>.+?) es una institución del catálogo oficial de Grasshopper en "
+    r"(?P<lugar>.*?)\. Programas disponibles: (?P<progs>.*?)\. "
+    r"El precio y la duración exactos se confirman con tu advisor según el "
+    r"programa y la fecha de inicio\.\s*$",
+    re.DOTALL,
+)
+
+
+def _lugar_visible(lugar: str) -> str:
+    partes = [p.strip() for p in lugar.split(",")]
+    if not partes:
+        return lugar
+    partes[-1] = pais_visible(partes[-1]) or partes[-1]
+    return ", ".join(p for p in partes if p)
+
+
+def descripcion_de_programa(texto: Optional[str]) -> Optional[str]:
+    """Descripción visible: con la marca Mentoring, el país en español y "asesor"."""
+    if not texto:
+        return texto
+    m = _DESCRIPCION_GENERADA.match(texto.strip())
+    if m:
+        progs = re.sub(r"\s*\n\s*-\s*", ", ", m.group("progs"))
+        progs = re.sub(r"\s*\n\s*", " ", progs).replace(
+            "Consultar con tu advisor", "Consultar con tu asesor"
+        )
+        return (
+            f"{m.group('inst')} es una institución del catálogo de Mentoring en "
+            f"{_lugar_visible(m.group('lugar'))}. Programas disponibles: {progs}. "
+            "El precio y la duración exactos los confirma tu asesor según el "
+            "programa y la fecha de inicio."
+        )
+    # Texto escrito a mano: solo lo que es seguro cambiar sin leerlo.
+    return (
+        texto.replace("catálogo oficial de Grasshopper", "catálogo de Mentoring")
+        .replace("con tu advisor", "con tu asesor")
+    )
+
+
+_TIER_VISIBLE = {
+    "low": "económico",
+    "bajo": "económico",
+    "medium": "moderado",
+    "medio": "moderado",
+    "high": "alto",
+    "alto": "alto",
+    "premium": "alto",
+}
+
+
+def presupuesto_visible(tier: Optional[str]) -> Optional[str]:
+    return _TIER_VISIBLE.get((tier or "").strip().lower())

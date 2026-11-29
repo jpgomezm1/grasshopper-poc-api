@@ -58,6 +58,10 @@ logger = logging.getLogger(__name__)
 # ============================================================================
 
 
+# Rótulos de los ejes de la línea de tiempo del colegio (ver timeline más abajo).
+_MES_CORTO = {1: "ene", 2: "feb", 3: "mar", 4: "abr", 5: "may", 6: "jun", 7: "jul", 8: "ago", 9: "sep", 10: "oct", 11: "nov", 12: "dic"}
+
+
 def list_cohorts(
     db: DBSession, school_id: UUID, *, include_archived: bool = False
 ) -> List[Dict[str, Any]]:
@@ -1057,7 +1061,7 @@ def compute_risk_alerts(db: DBSession, school_id: UUID) -> List[Dict[str, Any]]:
                     "student_user_id": s.id,
                     "student_name": s.name,
                     "reason": "stuck_14d",
-                    "detail": "Atascado en mismo paso del onboarding por más de 14 días.",
+                    "detail": "Lleva más de 14 días en el mismo paso de su presentación inicial.",
                     "triggered_at": now,
                 }
             )
@@ -1082,7 +1086,9 @@ def compute_timeline(
             start = now - timedelta(days=now.weekday() + 7 * i)
             start = datetime(start.year, start.month, start.day)
             end = start + timedelta(days=7)
-            label = f"{start.year}-W{start.isocalendar()[1]:02d}"
+            # Auditoría UI/UX 29-11 (colegio #8): el eje decía "2026-W37"; un rector
+            # no lee semanas ISO. Se rotula con el lunes de la semana: "8 sep".
+            label = f"{start.day} {_MES_CORTO[start.month]}"
             periods.append((start, end, label))
     else:
         for i in range(weeks - 1, -1, -1):
@@ -1096,7 +1102,7 @@ def compute_timeline(
             end = (
                 datetime(year + 1, 1, 1) if month == 12 else datetime(year, month + 1, 1)
             )
-            label = f"{year}-{month:02d}"
+            label = f"{_MES_CORTO[month]} {year}"
             periods.append((start, end, label))
 
     out: List[Dict[str, Any]] = []
@@ -1209,10 +1215,10 @@ def compute_funnel(db: DBSession, school_id: UUID) -> List[Dict[str, Any]]:
 
     stages = [
         ("registered", "Registrados", int(total)),
-        ("onboarding_started", "Onboarding iniciado", int(started)),
+        ("onboarding_started", "Empezaron su presentación", int(started)),
         ("tests_completed", "Tests completados", int(with_tests)),
         ("profile_built", "Perfil consolidado", int(with_profile)),
-        ("decided", "Decididos (reporte)", int(with_report)),
+        ("decided", "Con reporte final", int(with_report)),
     ]
     out: List[Dict[str, Any]] = []
     prev = total or 1

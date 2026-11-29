@@ -38,6 +38,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session as DBSession
 
 from app.api.v1.auth import get_current_user
+from app.core.hora_colombia import en_colombia
 from app.db.database import get_db
 from app.db.models import User, UserPlan, UserRole
 from app.services import plan_service
@@ -291,7 +292,7 @@ def _avisar_al_estudiante(u: User, plan: str, hasta: Optional[datetime]) -> None
     from app.services.email_service import send_email
 
     nombre_plan = "VIP" if plan == "vip" else "pago"
-    vence = f" hasta el {hasta:%d/%m/%Y}" if hasta else ""
+    vence = f" hasta el {en_colombia(hasta):%d/%m/%Y}" if hasta else ""
     try:
         send_email(
             to=u.email,

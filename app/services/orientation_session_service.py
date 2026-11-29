@@ -26,6 +26,7 @@ from uuid import UUID
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session as DBSession
 
+from app.core.hora_colombia import en_colombia
 from app.db.models import (
     ORIENTATION_SESSION_STATUSES,
     ORIENTATION_SESSION_TYPES,
@@ -214,7 +215,8 @@ def create_session(
             title="Sesión de orientación agendada",
             body=(
                 f"{advisor.name or 'Tu orientador'} agendó una sesión "
-                f"para {scheduled_at.strftime('%d/%m/%Y %H:%M')}"
+                # La hora guardada es UTC; la persona la lee en hora de Colombia.
+                f"para {en_colombia(scheduled_at).strftime('%d/%m/%Y %H:%M')}"
             ),
             data={
                 "session_id": str(sess.id),

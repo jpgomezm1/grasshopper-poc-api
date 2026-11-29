@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, List, Optional
 
+from app.core.hora_colombia import en_colombia
 from app.data import permisos as matriz
 from app.data import precios_planes
 from app.services import permisos_service, plan_service
@@ -143,8 +144,10 @@ def evaluar_compra(db: Any, user: Any, plan: str, ahora: Optional[datetime] = No
         if cubierto - ahora > timedelta(days=VENTANA_RENOVACION_DIAS):
             abre = cubierto - timedelta(days=VENTANA_RENOVACION_DIAS)
             return no(
-                f"Ya tienes este plan hasta el {cubierto:%d/%m/%Y}. "
-                f"Puedes renovarlo desde el {abre:%d/%m/%Y}."
+                # En hora de Colombia: en UTC, cerca de la medianoche, la fecha
+                # se corría un día (hallazgo de pagos del 29-11).
+                f"Ya tienes este plan hasta el {en_colombia(cubierto):%d/%m/%Y}. "
+                f"Puedes renovarlo desde el {en_colombia(abre):%d/%m/%Y}."
             )
         desde = cubierto
         es_renovacion = True

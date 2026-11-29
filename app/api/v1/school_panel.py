@@ -63,6 +63,7 @@ from app.api.v1.auth import (
     get_password_hash,
 )
 from app.config import get_settings
+from app.core.hora_colombia import en_colombia
 from app.core.rate_limiter import limiter
 from app.db.database import get_db
 
@@ -803,7 +804,7 @@ def post_invitation(
             <p>El equipo de <b>{school.name}</b> te invita a unirte a Mentoring como
             <b>{inv.role}</b>.</p>
             <p>Para activar tu cuenta entra a este enlace antes de
-            {inv.expires_at.strftime('%Y-%m-%d')}:</p>
+            {en_colombia(inv.expires_at).strftime('%d/%m/%Y')}:</p>
             <p><a href="{accept_url}">{accept_url}</a></p>
             <p>Si no esperabas este correo, puedes ignorarlo.</p>
             """,

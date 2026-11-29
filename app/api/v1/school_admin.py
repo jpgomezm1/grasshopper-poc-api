@@ -28,6 +28,7 @@ from sqlalchemy import desc, func
 from sqlalchemy.orm import Session as DBSession
 
 from app.api.v1.auth import get_current_user, get_password_hash
+from app.core.hora_colombia import en_colombia
 from app.db.database import get_db
 from app.db.models import (
     AuditLog,
@@ -859,7 +860,7 @@ def create_event(
                     title=f"Nuevo evento · {payload.title[:80]}",
                     body=(
                         f"Tu colegio publicó '{payload.title}' "
-                        f"para el {payload.starts_at.strftime('%d/%m/%Y')}"
+                        f"para el {en_colombia(payload.starts_at).strftime('%d/%m/%Y')}"
                     ),
                     data={
                         "event_id": str(e.id),
@@ -889,7 +890,7 @@ def create_event(
                     title=f"Nuevo evento · {payload.title[:80]}",
                     body=(
                         f"Evento del colegio para padres "
-                        f"el {payload.starts_at.strftime('%d/%m/%Y')}"
+                        f"el {en_colombia(payload.starts_at).strftime('%d/%m/%Y')}"
                     ),
                     data={
                         "event_id": str(e.id),

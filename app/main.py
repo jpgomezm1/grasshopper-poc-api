@@ -18,6 +18,7 @@ from app.core.rate_limiter import (
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.error_logging_middleware import ErrorLoggingMiddleware
 from app.core.sentry_init import init_sentry
+from app.core.json_utc import UTCJSONResponse
 from app.db.database import engine, Base
 from app.core.alembic_guard import verify_alembic_head
 from app.api.v1 import (
@@ -184,6 +185,9 @@ app = FastAPI(
     description="Backend API for Mentoring · vocational orientation platform",
     version=settings.app_version,
     lifespan=lifespan,
+    # Toda fecha-hora sale con zona UTC (`...Z`): la base las guarda sin zona
+    # y el navegador las leía como hora local · ver app/core/json_utc.py.
+    default_response_class=UTCJSONResponse,
 )
 
 # B-051 · gzip de respuestas grandes. Heroku no comprime por nosotros y la

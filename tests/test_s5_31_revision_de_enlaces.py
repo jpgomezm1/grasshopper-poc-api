@@ -176,11 +176,12 @@ def test_el_panel_muestra_la_revision(app_with_db):
 
     items = {i["name"]: i for i in c.get("/api/v1/programs", headers=h).json()["items"]}
     assert items["Uni"]["revision"] == {
-        "total": 3, "revisados": 2, "ultima": hoy.isoformat(), "posiblemente_cerrados": 1,
+        "total": 3, "revisados": 2, "ultima": hoy.isoformat() + "Z", "posiblemente_cerrados": 1,
     }
 
     solo = c.get("/api/v1/programs?enlaces_caidos=true", headers=h).json()["items"]
     assert [i["name"] for i in solo] == ["Uni"]
 
     resumen = c.get("/api/v1/programs/facetas", headers=h).json()["revision"]
-    assert resumen == {"total": 4, "revisados": 2, "ultima": hoy.isoformat(), "posiblemente_cerrados": 1}
+    # Con "Z": la API entrega toda fecha-hora en UTC explícito (app/core/json_utc.py).
+    assert resumen == {"total": 4, "revisados": 2, "ultima": hoy.isoformat() + "Z", "posiblemente_cerrados": 1}

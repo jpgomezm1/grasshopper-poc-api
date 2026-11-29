@@ -61,7 +61,7 @@ def _lanzar_en_segundo_plano(background: BackgroundTasks, user_id, force_refresh
     """202 + la hora de inicio · ver `report_service.generar_en_segundo_plano`."""
     from datetime import datetime
 
-    from fastapi.responses import JSONResponse
+    from app.core.json_utc import UTCJSONResponse as JSONResponse
 
     desde = datetime.utcnow().isoformat()
     background.add_task(

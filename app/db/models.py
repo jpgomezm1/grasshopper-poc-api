@@ -3531,8 +3531,17 @@ class Pago(Base):
     )
     # pago · vip
     plan = Column(String(10), nullable=False)
-    # En la unidad de la moneda (pesos), sin decimales.
+    # En la unidad de la moneda (pesos), sin decimales. Es lo COBRADO: el
+    # precio del plan menos el crédito, si hubo.
     monto = Column(Integer, nullable=False)
+    # Subir de plan (29-11, migración 089) · el precio de lista del plan y lo
+    # que se descontó por lo NO usado del plan menor ya pagado
+    # (`pagos_service.credito_al_subir`). `credito_detalle` dice de qué pagos
+    # salió y con qué días, y sirve para no descontar dos veces el mismo pago.
+    # NULL en los pagos sin crédito y en los de antes de la migración.
+    precio_lista = Column(Integer, nullable=True)
+    credito = Column(Integer, nullable=True)
+    credito_detalle = Column(JSON, nullable=True)
     moneda = Column(String(3), nullable=False, default="COP")
     # El precio venía marcado como de ejemplo (`precios_planes.PROVISIONAL`).
     precio_provisional = Column(Boolean, nullable=True)

@@ -32,3 +32,28 @@ NOMBRE_PLAN: Dict[str, str] = {
     "pago": "Pago",
     "vip": "VIP",
 }
+
+# ---------------------------------------------------------------------------
+# Subir de plan · el crédito por lo que ya pagó (auditoría de pagos 29-11, #1)
+# ---------------------------------------------------------------------------
+#
+# Quien pagaba Pago ($490.000) y al minuto subía a VIP pagaba el VIP entero
+# ($1.290.000): $1.780.000 por algo que vale $1.290.000. Con la pasarela real
+# eso llega como reclamo o contracargo.
+#
+# **PROVISIONAL hasta que Verónica la confirme (D-8).** La regla por defecto,
+# decidida por JP el 2026-11-29:
+#
+#   "prorrateo_por_dias" · se descuenta lo NO usado del plan Pago pagado:
+#       crédito = precio pagado × días que le quedan / días totales del plan,
+#       redondeado a pesos (el día empezado cuenta como no usado). El VIP
+#       arranca hoy con su duración completa y el Pago queda cerrado (no vuelve
+#       a regir si el VIP vence antes: ya se le devolvió en el descuento).
+#   "ninguno" · sin descuento: el VIP cuesta el valor completo y el Pago vuelve
+#       a regir si el VIP vence antes (lo de antes del 29-11).
+#
+# Solo cuenta lo pagado por la pasarela (tabla `pagos`). Un plan que da el
+# colegio (licencia) o que activó la agencia a mano no genera crédito: no hay
+# un precio pagado que prorratear (la agencia lo arregla a mano si hace falta).
+CREDITO_AL_SUBIR = "prorrateo_por_dias"
+CREDITO_PROVISIONAL = True

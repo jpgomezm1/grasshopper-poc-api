@@ -69,12 +69,21 @@ class PlanOfertaOut(BaseModel):
     es_renovacion: bool
     desde: Optional[datetime]
     hasta: Optional[datetime]
+    # Subir de plan · lo que se descuenta por el plan menor ya pagado y lo que
+    # queda por pagar (`pagos_service.credito_al_subir`).
+    credito: int = 0
+    a_pagar: int
+    credito_plan: Optional[str] = None
+    credito_nombre_plan: Optional[str] = None
+    credito_hasta: Optional[datetime] = None
 
 
 class OfertaOut(BaseModel):
     planes: List[PlanOfertaOut]
     # Precios de ejemplo (`precios_planes.PROVISIONAL`) · la pantalla pone el sello.
     precio_provisional: bool
+    # La regla del crédito al subir de plan todavía no la confirma Verónica.
+    credito_provisional: bool = True
     # False = la compra está apagada (`PASARELA_PROVEEDOR=ninguna`).
     pagos_activos: bool
     # True = pasarela simulada · la pantalla dice "Pago de prueba: no se cobra nada".
@@ -122,6 +131,8 @@ class PagoOut(BaseModel):
     id: UUID
     plan: str
     monto: int
+    precio_lista: Optional[int] = None
+    credito: Optional[int] = None
     moneda: str
     estado: str
     motivo: Optional[str]
@@ -151,7 +162,8 @@ def _pago_out(db: DBSession, p: Pago) -> PagoOut:
 
     fila = db.query(UserPlan).filter(UserPlan.id == p.user_plan_id).first() if p.user_plan_id else None
     return PagoOut(
-        id=p.id, plan=p.plan, monto=p.monto, moneda=p.moneda, estado=p.estado, motivo=p.motivo,
+        id=p.id, plan=p.plan, monto=p.monto, precio_lista=p.precio_lista, credito=p.credito,
+        moneda=p.moneda, estado=p.estado, motivo=p.motivo,
         proveedor=p.proveedor, referencia=p.referencia, metodo=p.metodo, ultimos4=p.ultimos4,
         pagador_tipo=p.pagador_tipo, pagador_nombre=p.pagador_nombre, pagador_correo=p.pagador_correo,
         simulado=bool(p.simulado), precio_provisional=p.precio_provisional, creado_en=p.creado_en,

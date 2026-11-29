@@ -20,8 +20,12 @@ simulada ya que todavía no la hemos escogido". Decisiones suyas:
   actual (no se pisan: pagar antes no le quita días). Fuera de la ventana se
   le dice desde cuándo puede renovar; así nadie apila años sin querer.
 - El mismo plan sin vencimiento → no se compra.
-- De Pago a VIP → arranca hoy (sube de una vez; lo que le quedaba de Pago vuelve
-  a regir si el VIP vence antes).
+- De Pago a VIP → arranca hoy con su duración completa. Desde el 29-11 (hallazgo
+  #1 de pagos) se le descuenta lo NO usado del plan Pago que pagó, prorrateado
+  por días (`precios_planes.CREDITO_AL_SUBIR`, provisional hasta que Verónica lo
+  confirme), y ese Pago queda cerrado con una fila nueva: ya se le devolvió en
+  el descuento, así que no vuelve a regir si el VIP vence antes. Ver
+  `credito_al_subir`.
 
 ## La activación es la de siempre
 
@@ -33,6 +37,7 @@ vigente lo sigue decidiendo SOLO `plan_service.plan_vigente`.
 from __future__ import annotations
 
 import logging
+import math
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -81,6 +86,100 @@ class Compra:
     hasta: Optional[datetime]
     meses: int
     es_renovacion: bool = False
+    precio: int = 0
+    # Lo que se descuenta por el plan menor ya pagado · 0 si no aplica.
+    credito: int = 0
+    credito_detalle: tuple = ()
+    # Lo que se cobra: precio - crédito, nunca negativo.
+    a_pagar: int = 0
+
+
+@dataclass(frozen=True)
+class Credito:
+    monto: int
+    # Una entrada por plan pagado que se descuenta (dict serializable a JSON).
+    detalle: tuple
+    # Hasta cuándo tenía el plan que se descuenta (el último vencimiento).
+    hasta: Optional[datetime]
+    plan: Optional[str]
+
+
+SIN_CREDITO = Credito(0, (), None, None)
+
+
+def _dias(delta: timedelta) -> float:
+    return delta.total_seconds() / 86400
+
+
+def credito_al_subir(db: Any, user: Any, plan: str, ahora: Optional[datetime] = None) -> Credito:
+    """Lo NO usado de los planes menores que pagó, para descontarlo al subir.
+
+    Regla por defecto (`precios_planes.CREDITO_AL_SUBIR = "prorrateo_por_dias"`,
+    provisional hasta que Verónica la confirme):
+
+        crédito = precio pagado × días que le quedan / días totales del plan
+
+    redondeado a pesos. El día empezado cuenta como NO usado (a favor de la
+    familia): quien pagó hace un minuto recupera todo. Una renovación que
+    todavía no arranca cuenta completa.
+
+    Solo cuentan los pagos aprobados por la pasarela (un plan de colegio o uno
+    activado a mano por la agencia no tiene precio pagado que prorratear) y
+    solo una vez: un pago que ya se descontó en otra compra no se vuelve a
+    descontar.
+    """
+    from app.db.models import Pago, UserPlan
+
+    if precios_planes.CREDITO_AL_SUBIR != "prorrateo_por_dias":
+        return SIN_CREDITO
+    ahora = ahora or datetime.utcnow()
+    orden = matriz.ORDEN_PLAN
+    menores = [p for p in PLANES_COMPRABLES if orden.get(p, 0) < orden.get(plan, 0)]
+    if not menores:
+        return SIN_CREDITO
+
+    aprobados = db.query(Pago).filter(Pago.user_id == user.id, Pago.estado == "aprobado").all()
+    ya_descontados = {
+        d.get("referencia") for p in aprobados for d in (p.credito_detalle or []) if isinstance(d, dict)
+    }
+    filas = []
+    for p in aprobados:
+        if p.plan not in menores or p.user_plan_id is None or p.referencia in ya_descontados:
+            continue
+        fila = db.query(UserPlan).filter(UserPlan.id == p.user_plan_id).first()
+        if fila is None or fila.hasta is None or fila.hasta <= ahora:
+            continue
+        filas.append((p, fila))
+
+    detalle = []
+    usadas = []
+    total = 0
+    for p, fila in sorted(filas, key=lambda x: x[1].desde):
+        dias_totales = max(1, round(_dias(fila.hasta - fila.desde)))
+        dias_restantes = min(dias_totales, math.ceil(_dias(fila.hasta - max(fila.desde, ahora))))
+        monto = round(p.monto * dias_restantes / dias_totales)
+        if monto <= 0:
+            continue
+        total += monto
+        usadas.append(fila)
+        detalle.append(
+            {
+                "referencia": p.referencia,
+                "plan": p.plan,
+                "user_plan_id": str(fila.id),
+                "pagado": p.monto,
+                "dias_totales": dias_totales,
+                "dias_restantes": dias_restantes,
+                "credito": monto,
+                "desde": fila.desde.isoformat(),
+                "hasta": fila.hasta.isoformat(),
+            }
+        )
+    if not detalle:
+        return SIN_CREDITO
+    # Nunca más que el precio del plan nuevo: el total a pagar no es negativo.
+    total = min(total, precios_planes.PRECIOS_PLANES[plan])
+    return Credito(total, tuple(detalle), max(f.hasta for f in usadas), detalle[0]["plan"])
 
 
 def meses_del_plan(user: Any) -> int:
@@ -122,8 +221,10 @@ def evaluar_compra(db: Any, user: Any, plan: str, ahora: Optional[datetime] = No
     vigente = plan_service.plan_vigente(db, user, ahora)
     orden = matriz.ORDEN_PLAN
 
+    precio = precios_planes.PRECIOS_PLANES[plan]
+
     def no(motivo: str) -> Compra:
-        return Compra(plan, False, motivo, None, None, meses)
+        return Compra(plan, False, motivo, None, None, meses, precio=precio, a_pagar=precio)
 
     if vigente.origen in ("licencia", "rol") and orden.get(vigente.plan, 0) >= orden[plan]:
         return no(NO_LICENCIA)
@@ -151,7 +252,12 @@ def evaluar_compra(db: Any, user: Any, plan: str, ahora: Optional[datetime] = No
             )
         desde = cubierto
         es_renovacion = True
-    return Compra(plan, True, None, desde, desde + _duracion(meses), meses, es_renovacion)
+    credito = credito_al_subir(db, user, plan, ahora)
+    return Compra(
+        plan, True, None, desde, desde + _duracion(meses), meses, es_renovacion,
+        precio=precio, credito=credito.monto, credito_detalle=credito.detalle,
+        a_pagar=max(0, precio - credito.monto),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -169,6 +275,9 @@ def oferta(db: Any, user: Any) -> dict:
     planes = []
     for plan in PLANES_COMPRABLES:
         compra = evaluar_compra(db, user, plan, ahora)
+        # De qué plan sale el crédito y hasta cuándo lo tenía · para el texto
+        # "Ya tienes el plan Pago hasta el … · mejóralo".
+        cred = credito_al_subir(db, user, plan, ahora) if compra.credito else SIN_CREDITO
         planes.append(
             {
                 "plan": plan,
@@ -185,11 +294,17 @@ def oferta(db: Any, user: Any) -> dict:
                 "es_renovacion": compra.es_renovacion,
                 "desde": compra.desde,
                 "hasta": compra.hasta,
+                "credito": compra.credito,
+                "a_pagar": compra.a_pagar,
+                "credito_plan": cred.plan,
+                "credito_nombre_plan": precios_planes.NOMBRE_PLAN.get(cred.plan) if cred.plan else None,
+                "credito_hasta": cred.hasta,
             }
         )
     return {
         "planes": planes,
         "precio_provisional": precios_planes.PROVISIONAL,
+        "credito_provisional": precios_planes.CREDITO_PROVISIONAL,
         "pagos_activos": pasarela is not None,
         "simulado": bool(pasarela and pasarela.simulada),
         "plan_actual": vigente.plan,
@@ -265,12 +380,14 @@ def crear_pago(
     if intentos >= MAX_INTENTOS_POR_HORA:
         raise CompraNoPermitida("Hiciste muchos intentos seguidos. Espera un rato y vuelve a intentarlo.", status=429)
 
-    precio = precios_planes.PRECIOS_PLANES[plan]
+    precio = compra.precio
+    # Se cobra lo que queda después del crédito por el plan menor ya pagado.
+    a_pagar = compra.a_pagar
     referencia = _referencia(pasarela.simulada)
     cobro = pasarela.crear_cobro(
         DatosCobro(
             referencia=referencia,
-            monto=precio,
+            monto=a_pagar,
             moneda=precios_planes.MONEDA,
             descripcion=f"Plan {precios_planes.NOMBRE_PLAN[plan]} de Mentoring · {compra.meses} meses",
             correo_pagador=correo or "",
@@ -280,7 +397,10 @@ def crear_pago(
     pago = Pago(
         user_id=user.id,
         plan=plan,
-        monto=precio,
+        monto=a_pagar,
+        precio_lista=precio,
+        credito=compra.credito or None,
+        credito_detalle=list(compra.credito_detalle) or None,
         moneda=precios_planes.MONEDA,
         precio_provisional=precios_planes.PROVISIONAL,
         estado=ESTADO_PENDIENTE,
@@ -349,6 +469,7 @@ def confirmar_pago(db: Any, user: Any, pago_id: Any, datos: DatosConfirmacion) -
             )
             db.add(fila)
             db.flush()
+            _cerrar_planes_descontados(db, user, pago, fila, ahora)
             pago.estado = ESTADO_APROBADO
             pago.user_plan_id = fila.id
             pago.aprobado_en = ahora
@@ -365,6 +486,8 @@ def confirmar_pago(db: Any, user: Any, pago_id: Any, datos: DatosConfirmacion) -
                     "proveedor": pago.proveedor,
                     "simulado": pago.simulado,
                     "monto": pago.monto,
+                    "precio_lista": pago.precio_lista,
+                    "credito": pago.credito,
                     "desde": compra.desde.isoformat() if compra.desde else None,
                     "hasta": compra.hasta.isoformat() if compra.hasta else None,
                     "renovacion": compra.es_renovacion,
@@ -378,6 +501,50 @@ def confirmar_pago(db: Any, user: Any, pago_id: Any, datos: DatosConfirmacion) -
     db.commit()
     db.refresh(pago)
     return pago
+
+
+def _cerrar_planes_descontados(db: Any, user: Any, pago: Any, nuevo: Any, ahora: datetime) -> None:
+    """El plan que se descontó queda cerrado · con filas nuevas, nunca editando.
+
+    `user_plans` no se edita (ver el modelo): para que el Pago descontado no
+    vuelva a regir si el VIP vence antes, se agrega una fila `gratis` sin
+    vencimiento justo antes del VIP. El plan vigente es la fila vigente con el
+    `desde` más reciente: mientras dura el VIP manda el VIP; cuando vence, manda
+    el cierre (gratis) y no el Pago ya devuelto.
+
+    Una renovación de Pago que todavía no arrancaba (`desde` futuro) le ganaría
+    al VIP cuando llegue su fecha. Para esa se agrega, en su `desde`, otro
+    cierre y la continuación del VIP hasta su mismo vencimiento.
+    """
+    from app.db.models import UserPlan
+
+    detalle = [d for d in (pago.credito_detalle or []) if isinstance(d, dict)]
+    if not pago.credito or not detalle:
+        return
+    nombre = precios_planes.NOMBRE_PLAN.get(detalle[0].get("plan"), "anterior")
+    metodo = f"cierre del plan {nombre} al subir · {pago.referencia}"[:120]
+    notas = f"Se descontaron ${pago.credito:,} de lo no usado del plan {nombre}.".replace(",", ".")
+    un_us = timedelta(microseconds=1)
+
+    def cierre(desde: datetime) -> None:
+        db.add(UserPlan(
+            user_id=user.id, plan=plan_service.PLAN_GRATIS, desde=desde, hasta=None,
+            activado_por_id=None, metodo=metodo, notas=notas, creado_en=ahora,
+        ))
+
+    cierre(nuevo.desde - un_us)
+    futuros = sorted({datetime.fromisoformat(d["desde"]) for d in detalle if d.get("desde")})
+    for desde in futuros:
+        if desde <= nuevo.desde:
+            continue
+        cierre(desde + un_us)
+        if nuevo.hasta is None or nuevo.hasta > desde + 2 * un_us:
+            db.add(UserPlan(
+                user_id=user.id, plan=nuevo.plan, desde=desde + 2 * un_us, hasta=nuevo.hasta,
+                activado_por_id=None, metodo=nuevo.metodo,
+                notas="Continuación del plan comprado (aquí arrancaba una renovación ya descontada).",
+                creado_en=ahora,
+            ))
 
 
 def _atender_solicitud(user: Any) -> None:

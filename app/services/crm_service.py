@@ -87,6 +87,8 @@ logger = logging.getLogger(__name__)
 # Hard threshold to expose a "school_radar" lead in the CRM. Below this we
 # respect ownership of the colegio and hide the row even from gh_commercial.
 SCHOOL_RADAR_MIN_SCORE = 60
+# Las cuentas ficticias del colegio de demo · ver `_candidate_users_query`.
+EMAIL_DEMO_COLEGIO = "demo.%@grasshopper.dev"
 
 # AI cache TTL · 7 days
 AI_CACHE_TTL = timedelta(days=7)
@@ -319,6 +321,11 @@ def _candidate_users_query(
     q = db.query(User).filter(
         User.role == UserRole.STUDENT,
         User.is_active.is_(True),
+        # Los estudiantes ficticios del colegio de demo (`scripts/sembrar_colegio_demo.py`)
+        # tienen tests hechos y pueden pasar el umbral del radar de colegios: el
+        # equipo comercial los vería como prospectos reales. Solo `demo.*`: las
+        # `prueba.*` sí se usan para probar el CRM.
+        ~User.email.like(EMAIL_DEMO_COLEGIO),
     )
     q = _apply_origin_filter(q, origin)
     if pipeline_status:

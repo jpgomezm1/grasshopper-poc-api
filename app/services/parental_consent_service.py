@@ -121,22 +121,10 @@ def request_consent(
     link = f"{base}/consentimiento-parental/{token}"
     student_name = student.name or "tu hijo/a"
     subject = "Mentoring · Autorización para un menor"
-    # SB-02 · si el uso de la plataforma ya está firmado, lo único que se pide
-    # es la autorización de datos sensibles; decirlo evita que el acudiente
-    # crea que le están pidiendo firmar dos veces lo mismo.
-    if student.consent_parental_at is not None:
-        que_pide = (
-            "autorizar, si lo deseas, el tratamiento de sus datos sensibles "
-            "(su ficha de orientación y la lectura clínica de sus tests)"
-        )
-    else:
-        que_pide = (
-            "autorizar su uso de la plataforma Mentoring (tests de orientación "
-            "vocacional y acompañamiento)"
-        )
     html_body = (
         f"<p>Hola,</p>"
-        f"<p>{student_name} te pidió {que_pide}.</p>"
+        f"<p>{student_name} te pidió autorizar su uso de la plataforma "
+        f"Mentoring (tests de orientación vocacional y acompañamiento).</p>"
         f"<p>Para revisar y firmar el consentimiento, abre este enlace "
         f"(válido por {CONSENT_TOKEN_TTL_HOURS} horas):</p>"
         f'<p><a href="{link}">{link}</a></p>'
@@ -289,8 +277,6 @@ def lookup(db: DBSession, token: str) -> Dict[str, Any]:
             "expired": True,
             "already_signed": False,
         }
-    from app.data.sensitive_data_consent import as_payload as _texto_sensibles
-
     return {
         "student_name": student.name or "el/la estudiante",
         "parent_email_masked": _mask_email(student.parental_consent_parent_email),
@@ -298,29 +284,11 @@ def lookup(db: DBSession, token: str) -> Dict[str, Any]:
         "version": CONSENT_VERSION,
         "expired": False,
         "already_signed": student.consent_parental_at is not None,
-        # SB-02 · la autorización de datos sensibles va en la misma página pero
-        # como casilla APARTE y opcional: firmar el uso de la plataforma no
-        # puede arrastrar el permiso sobre datos de salud.
-        "sensitive_consent": _texto_sensibles(),
-        "sensitive_already_granted": consent_service.has_sensitive_data_consent(student)[0],
     }
 
 
-def sign(
-    db: DBSession,
-    token: str,
-    *,
-    request: Optional[Request] = None,
-    acepta_datos_sensibles: bool = False,
-) -> Dict[str, Any]:
-    """El acudiente firma → otorga consentimiento parental + audit. Token de un solo uso.
-
-    SB-02 · `acepta_datos_sensibles` es la segunda casilla, opcional y sin
-    marcar. Si viene en True se registra como dada por el representante, que es
-    la única que vale para un menor de 16. Si el parental ya estaba firmado (el
-    estudiante reenvió el enlace sólo para esto) no se vuelve a registrar: la
-    auditoría tendría dos "firmas" del mismo acto.
-    """
+def sign(db: DBSession, token: str, *, request: Optional[Request] = None) -> Dict[str, Any]:
+    """El acudiente firma → otorga consentimiento parental + audit. Token de un solo uso."""
     student = _student_by_token(db, token)
     if not student:
         raise ParentalConsentError("Enlace inválido o ya utilizado.")
@@ -330,24 +298,12 @@ def sign(
     ):
         raise ParentalConsentError("El enlace expiró. Pide uno nuevo.")
 
-    if student.consent_parental_at is None:
-        consent_service.grant_consent(
-            db, student, "parental", request=request, policy_version=CONSENT_VERSION
-        )
-    if acepta_datos_sensibles:
-        consent_service.grant_sensitive_consent(
-            db,
-            student,
-            by=consent_service.SENSITIVE_BY_REPRESENTANTE,
-            request=request,
-        )
+    consent_service.grant_consent(
+        db, student, "parental", request=request, policy_version=CONSENT_VERSION
+    )
     # Consumir el token (un solo uso).
     student.parental_consent_token = None
     student.parental_consent_token_expires = None
     db.commit()
     logger.info("parental consent signed student=%s", student.id)
-    return {
-        "signed": True,
-        "student_name": student.name or "el/la estudiante",
-        "sensitive_granted": bool(acepta_datos_sensibles),
-    }
+    return {"signed": True, "student_name": student.name or "el/la estudiante"}

@@ -152,55 +152,6 @@ def _resolve_student_in_scope(
     return student
 
 
-# SB-02 · El código que el front reconoce para pintar el aviso, y el texto que
-# ve la psicóloga en el toast (el detail llega tal cual a la pantalla).
-SENSITIVE_CONSENT_REQUIRED = "sensitive_data_consent_required"
-_MENSAJE_SIN_AUTORIZACION = {
-    "no_sensitive_data_consent": (
-        "Este estudiante no ha autorizado el tratamiento de sus datos sensibles. "
-        "Sin esa autorización no se llena su ficha ni se prepara la lectura "
-        "clínica. Puede darla en Preferencias → Datos sensibles."
-    ),
-    "needs_representative": (
-        "Este estudiante es menor de 16 años: la autorización de datos sensibles "
-        "la tiene que dar su acudiente. Puede pedírsela desde Preferencias → "
-        "Datos sensibles."
-    ),
-}
-
-
-def _require_sensitive_consent(student: User) -> None:
-    """SB-02 · candado de la ficha clínica.
-
-    Se aplica a lo que LLENA o PROCESA datos sensibles: crear/editar notas del
-    expediente y de sesión, generar el análisis clínico (que los manda a la IA)
-    y el PDF clínico. Leer lo ya escrito y borrarlo sigue permitido: retirar la
-    autorización no puede impedir que se borre lo que había, y la psicóloga
-    tiene que poder ver qué hay para hacerlo.
-
-    409 y no 403: no es que el rol no pueda, es que falta un permiso del
-    titular que se puede conseguir.
-    """
-    from app.services.consent_service import has_sensitive_data_consent
-
-    ok, motivo = has_sensitive_data_consent(student)
-    if ok:
-        return
-    raise HTTPException(
-        status_code=status.HTTP_409_CONFLICT,
-        detail=_MENSAJE_SIN_AUTORIZACION.get(
-            motivo or "", _MENSAJE_SIN_AUTORIZACION["no_sensitive_data_consent"]
-        ),
-        headers={"X-Consent-Required": SENSITIVE_CONSENT_REQUIRED},
-    )
-
-
-def _sensitive_state(student: User) -> dict:
-    from app.services.consent_service import sensitive_consent_state
-
-    return sensitive_consent_state(student)
-
-
 # ---------------------------------------------------------------------------
 # Bloque A · Dossier
 # ---------------------------------------------------------------------------
@@ -218,9 +169,7 @@ def get_dossier(
 ):
     _require_advisor_or_super(current_user)
     student = _resolve_student_in_scope(db, user_id, current_user)
-    dossier = dossier_service.build_dossier(db, student)
-    dossier.sensitive_consent = _sensitive_state(student)
-    return dossier
+    return dossier_service.build_dossier(db, student)
 
 
 @router.post(
@@ -237,7 +186,6 @@ def create_dossier_note(
 ):
     _require_advisor_or_super(current_user)
     student = _resolve_student_in_scope(db, user_id, current_user)
-    _require_sensitive_consent(student)
     if body.section not in DOSSIER_SECTIONS:
         raise HTTPException(status_code=400, detail="Invalid section.")
     note = dossier_service.create_note(
@@ -285,7 +233,6 @@ def patch_dossier_note(
 ):
     _require_advisor_or_super(current_user)
     student = _resolve_student_in_scope(db, user_id, current_user)
-    _require_sensitive_consent(student)
     note = _get_note_or_404(db, note_id)
     if note.student_user_id != student.id:
         raise HTTPException(status_code=404, detail="Note not found for this student.")
@@ -396,7 +343,6 @@ def get_clinical_analysis(
         stale=clinical_analysis_service.is_stale(student),
         has_inputs=reason is None,
         insufficient_inputs_reason=reason,
-        sensitive_consent=_sensitive_state(student),
     )
 
 
@@ -413,9 +359,6 @@ def generate_clinical_analysis(
 ):
     _require_advisor_or_super(current_user)
     student = _resolve_student_in_scope(db, user_id, current_user)
-    # SB-02 · antes de juntar nada: sin autorización, sus datos ni se leen
-    # para el prompt ni salen hacia la IA.
-    _require_sensitive_consent(student)
     try:
         analysis = clinical_analysis_service.generate(db, student, force=force)
     except clinical_analysis_service.ClinicalAnalysisFailure as exc:
@@ -436,7 +379,6 @@ def generate_clinical_analysis(
         cached_at=student.clinical_analysis_cached_at,
         stale=False,
         has_inputs=True,
-        sensitive_consent=_sensitive_state(student),
     )
 
 
@@ -640,7 +582,6 @@ def create_session_note(
     # Only advisor of the session (or super_admin) can add notes
     if current_user.role != UserRole.SUPER_ADMIN and sess.advisor_user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Forbidden · only the session advisor adds notes.")
-    _require_sensitive_consent(_session_student(db, sess))
     try:
         note = orientation_session_service.create_note(
             db, sess=sess, advisor=current_user,
@@ -660,11 +601,6 @@ def create_session_note(
     return orientation_session_service.note_to_out(
         note, current_user.name or current_user.email
     )
-
-
-def _session_student(db: DBSession, sess: OrientationSession) -> Optional[User]:
-    """El estudiante de la sesión · None si ya no existe (el candado niega)."""
-    return db.query(User).filter(User.id == sess.student_user_id).first()
 
 
 def _get_note_or_404_session(
@@ -693,7 +629,6 @@ def patch_session_note(
     note = _get_note_or_404_session(db, note_id, sess)
     if not orientation_session_service.can_edit_note(note, current_user):
         raise HTTPException(status_code=403, detail="Only the author can edit.")
-    _require_sensitive_consent(_session_student(db, sess))
     try:
         note = orientation_session_service.patch_note(
             db, note, content=body.content, privacy=body.privacy,
@@ -807,7 +742,6 @@ def post_clinical_pdf(
         )
 
     student = _resolve_student_in_scope(db, user_id, current_user)
-    _require_sensitive_consent(student)
 
     dossier = dossier_service.build_dossier(db, student)
     psy = psychometrics_service.build_psychometrics(db, student)

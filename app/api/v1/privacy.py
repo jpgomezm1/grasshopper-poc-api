@@ -89,26 +89,8 @@ class ConsentStateResponse(BaseModel):
     # Pydantic lo descartaba de la respuesta: la persona otorgaba el permiso y
     # la pantalla no tenía cómo saber que quedó otorgado.
     communications: Dict[str, Any]
-    # SB-02 · autorización de datos sensibles. Optional para no romper a quien
-    # construya la respuesta sin ella.
-    sensitive_data: Optional[Dict[str, Any]] = None
     policy_version_current: str
     needs_re_acceptance: bool
-
-
-class SensitiveConsentRequest(BaseModel):
-    """SB-02 · la respuesta de la persona a la autorización de datos sensibles.
-
-    Sin default a propósito: tiene que llegar un sí o un no explícito. Un
-    `acepta` ausente no puede leerse como un sí.
-    """
-
-    acepta: bool
-
-
-class SensitiveConsentResponse(BaseModel):
-    text: Dict[str, Any]
-    state: Dict[str, Any]
 
 
 class PrivacyPolicyResponse(BaseModel):
@@ -460,73 +442,6 @@ def update_my_consents(
 
     state = consent_state(current_user)
     return ConsentStateResponse(**state)
-
-
-# ---------------------------------------------------------------------------
-# SB-02 · GET/POST /me/consents/sensitive · datos sensibles
-# ---------------------------------------------------------------------------
-
-
-@router.get(
-    "/me/consents/sensitive",
-    response_model=SensitiveConsentResponse,
-    summary="SB-02 · texto y estado de la autorización de datos sensibles",
-)
-def get_my_sensitive_consent(
-    current_user: User = Depends(get_current_user),
-):
-    """El texto viaja desde aquí, no desde el front: así la versión que se
-    registra al aceptar es la del texto que de verdad se mostró."""
-    from app.data.sensitive_data_consent import as_payload
-
-    return SensitiveConsentResponse(
-        text=as_payload(),
-        state=consent_service.sensitive_consent_state(current_user),
-    )
-
-
-@router.post(
-    "/me/consents/sensitive",
-    response_model=SensitiveConsentResponse,
-    summary="SB-02 · otorgar o retirar la autorización de datos sensibles",
-)
-def update_my_sensitive_consent(
-    request: Request,
-    payload: SensitiveConsentRequest,
-    db: DBSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Sí → la otorga el titular. No → la retira (o la rechaza si nunca la dio).
-
-    Un menor de 16 no la puede otorgar por sí mismo (Decreto 1377 art. 12): se
-    responde 409 en vez de registrar una autorización que el candado no va a
-    aceptar. Sí puede RETIRARLA, aunque la haya dado su acudiente: decir que no
-    a que se traten sus datos de salud no debería depender de un adulto.
-    """
-    from app.data.sensitive_data_consent import as_payload
-
-    if payload.acepta:
-        if consent_service._sensitive_needs_representative(current_user):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "Como eres menor de 16 años, esta autorización la da tu "
-                    "acudiente. Pídesela desde aquí y le llegará por correo."
-                ),
-            )
-        consent_service.grant_sensitive_consent(
-            db, current_user, by=consent_service.SENSITIVE_BY_TITULAR, request=request
-        )
-    else:
-        consent_service.refuse_sensitive_consent(
-            db, current_user, by=consent_service.SENSITIVE_BY_TITULAR, request=request
-        )
-    db.commit()
-    db.refresh(current_user)
-    return SensitiveConsentResponse(
-        text=as_payload(),
-        state=consent_service.sensitive_consent_state(current_user),
-    )
 
 
 # ---------------------------------------------------------------------------

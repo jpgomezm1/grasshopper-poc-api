@@ -52,7 +52,8 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 CACHE_TTL = timedelta(days=30)
-PROMPT_VERSION = "clinical_analysis_v1"
+# v2 · 29-11: sin nombre, correo ni fecha de nacimiento (SB-02) y con el onboarding.
+PROMPT_VERSION = "clinical_analysis_v2"
 
 
 # ---------------------------------------------------------------------------
@@ -61,13 +62,18 @@ PROMPT_VERSION = "clinical_analysis_v1"
 
 
 def _format_demographic(student: User) -> str:
+    """Lo mínimo que necesita el análisis (SB-02, pedido del cliente).
+
+    Antes iban nombre, correo y fecha de nacimiento: la IA no los necesita para
+    señalar patrones y son datos que identifican a un menor. La edad sí importa
+    (no se lee igual la ansiedad de decisión a los 14 que a los 18).
+    """
+    from app.services.dossier_service import _calc_age
+
     rows = []
-    if student.name:
-        rows.append(f"- Nombre: {student.name}")
-    if student.email:
-        rows.append(f"- Email: {student.email}")
-    if getattr(student, "birthdate", None):
-        rows.append(f"- Fecha nac.: {student.birthdate}")
+    edad = _calc_age(getattr(student, "birthdate", None))
+    if edad is not None:
+        rows.append(f"- Edad: {edad} años")
     if student.english_cefr_level:
         rows.append(f"- Inglés (CEFR): {student.english_cefr_level}")
     if student.budget_band:
@@ -670,13 +676,10 @@ def generate(
 
     inputs = _gather_inputs(db, student)
     template = load_prompt("clinical_analysis")
-    prompt = template.format(
-        demographic_block=inputs["demographic_block"],
-        consolidated_block=inputs["consolidated_block"],
-        tests_block=inputs["tests_block"],
-        journey_answers_block=inputs["journey_answers_block"],
-        journal_block=inputs["journal_block"],
-    )
+    # Se pasan TODOS los bloques de una vez: el prompt pedía `onboarding_block`
+    # (P1-3) y aquí no se pasaba, así que el análisis caía en KeyError antes de
+    # llamar al modelo, para todos. Así un bloque nuevo no se puede olvidar.
+    prompt = template.format(**{k: v for k, v in inputs.items() if not k.startswith("_")})
 
     raw, metadata = _call_llm(prompt, str(student.id))
 

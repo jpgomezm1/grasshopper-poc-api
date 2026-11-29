@@ -358,3 +358,20 @@ def test_el_acudiente_autoriza_en_una_casilla_aparte(app_with_db, buzon):
         ("parental.granted", None),
         ("sensitive_data.granted", "representante"),
     ]
+
+
+def test_el_estudiante_no_se_marca_solo_la_autorizacion_del_acudiente(app_with_db):
+    """Hallazgo de SB-02: POST /me/consents aceptaba `parental: true` del propio estudiante."""
+    from app.db.models import User, UserRole
+
+    app, SL = app_with_db
+    uid = _user(SL, "nino@x.dev", UserRole.STUDENT, birthdate=_hace_anios(14))
+    with TestClient(app) as c:
+        h = _login(c, "nino@x.dev")
+        r = c.post("/api/v1/me/consents", json={"parental": True}, headers=h)
+        assert r.status_code == 403
+    db = SL()
+    try:
+        assert db.get(User, uuid.UUID(uid)).consent_parental_at is None
+    finally:
+        db.close()

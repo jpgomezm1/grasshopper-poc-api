@@ -405,6 +405,16 @@ def update_my_consents(
     settings = get_settings()
     changed: List[str] = []
 
+    # La autorización del acudiente solo la escribe su propio flujo (enlace
+    # firmado por el acudiente, parental_consent_service). Si el estudiante
+    # pudiera marcársela aquí, un menor se saltaría a su acudiente. Retirarla sí
+    # puede: retirar nunca da permisos.
+    if payload.parental is True:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="La autorización del acudiente se firma desde el enlace que le llega a tu acudiente.",
+        )
+
     pairs = [
         ("data_processing", payload.data_processing),
         ("crm_sync", payload.crm_sync),

@@ -618,15 +618,6 @@
    "admin1": "07",
    "como": "recortado"
   },
-  "au:melbourne, perth": {
-   "lat": -37.814,
-   "lng": 144.96332,
-   "precision": "ciudad",
-   "geonameid": 2158177,
-   "nombre_geonames": "Melbourne",
-   "admin1": "07",
-   "como": "recortado"
-  },
   "au:melbourne, swanston, sydney": {
    "lat": -37.814,
    "lng": 144.96332,
@@ -3714,15 +3705,6 @@
    "admin1": "LU",
    "como": "recortado"
   },
-  "ch:montreux": {
-   "lat": 46.43301,
-   "lng": 6.91143,
-   "precision": "ciudad",
-   "geonameid": 2659601,
-   "nombre_geonames": "Montreux",
-   "admin1": "VD",
-   "como": "exacto"
-  },
   "ch:zurich, geneva": {
    "lat": 47.36667,
    "lng": 8.55,
@@ -4115,6 +4097,15 @@
    "admin1": "NIR",
    "como": "exacto"
   },
+  "gb:bexhill-on-sea": {
+   "lat": 50.85023,
+   "lng": 0.47095,
+   "precision": "ciudad",
+   "geonameid": 2655777,
+   "nombre_geonames": "Bexhill-on-Sea",
+   "admin1": "ENG",
+   "como": "exacto"
+  },
   "gb:birmingham": {
    "lat": 52.48142,
    "lng": -1.89983,
@@ -4205,6 +4196,15 @@
    "admin1": "WLS",
    "como": "exacto"
   },
+  "gb:cardiff, pontypridd": {
+   "lat": 51.48,
+   "lng": -3.18,
+   "precision": "ciudad",
+   "geonameid": 2653822,
+   "nombre_geonames": "Cardiff",
+   "admin1": "WLS",
+   "como": "recortado"
+  },
   "gb:carlise": {
    "lat": 54.8951,
    "lng": -2.9382,
@@ -4286,6 +4286,15 @@
    "admin1": "ENG",
    "como": "exacto"
   },
+  "gb:coleraine": {
+   "lat": 55.13333,
+   "lng": -6.66667,
+   "precision": "ciudad",
+   "geonameid": 2652586,
+   "nombre_geonames": "Coleraine",
+   "admin1": "NIR",
+   "como": "exacto"
+  },
   "gb:coventry": {
    "lat": 52.40656,
    "lng": -1.51217,
@@ -4329,6 +4338,15 @@
    "geonameid": 2651587,
    "nombre_geonames": "Dalkeith",
    "admin1": "SCT",
+   "como": "exacto"
+  },
+  "gb:derry": {
+   "lat": 54.9981,
+   "lng": -7.30934,
+   "precision": "ciudad",
+   "geonameid": 2643736,
+   "nombre_geonames": "Derry",
+   "admin1": "NIR",
    "como": "exacto"
   },
   "gb:dundee": {
@@ -4411,6 +4429,24 @@
    "nombre_geonames": "Exeter",
    "admin1": "ENG",
    "como": "exacto"
+  },
+  "gb:exeter, penryn": {
+   "lat": 50.7236,
+   "lng": -3.52751,
+   "precision": "ciudad",
+   "geonameid": 2649808,
+   "nombre_geonames": "Exeter",
+   "admin1": "ENG",
+   "como": "recortado"
+  },
+  "gb:exeter, truro": {
+   "lat": 50.7236,
+   "lng": -3.52751,
+   "precision": "ciudad",
+   "geonameid": 2649808,
+   "nombre_geonames": "Exeter",
+   "admin1": "ENG",
+   "como": "recortado"
   },
   "gb:falmouth, cornwall": {
    "lat": 50.15441,
@@ -4718,6 +4754,15 @@
    "admin1": "ENG",
    "como": "exacto"
   },
+  "gb:penryn": {
+   "lat": 50.16812,
+   "lng": -5.10416,
+   "precision": "ciudad",
+   "geonameid": 2640413,
+   "nombre_geonames": "Penryn",
+   "admin1": "ENG",
+   "como": "exacto"
+  },
   "gb:penryn, cornwall": {
    "lat": 50.16812,
    "lng": -5.10416,
@@ -4744,6 +4789,15 @@
    "nombre_geonames": "Pontypridd",
    "admin1": "WLS",
    "como": "exacto"
+  },
+  "gb:pontypridd, cardiff": {
+   "lat": 51.6021,
+   "lng": -3.34211,
+   "precision": "ciudad",
+   "geonameid": 2640104,
+   "nombre_geonames": "Pontypridd",
+   "admin1": "WLS",
+   "como": "recortado"
   },
   "gb:poole": {
    "lat": 50.71429,
@@ -5815,13 +5869,6 @@
    "admin1": "OH",
    "como": "exacto"
   },
-  "us:connecticut": {
-   "lat": 41.4594,
-   "lng": -72.9191,
-   "precision": "region",
-   "nombre_geonames": "Connecticut",
-   "como": "region US.CT"
-  },
   "us:conway": {
    "lat": 35.0887,
    "lng": -92.4421,
@@ -6018,15 +6065,6 @@
    "admin1": "FL",
    "como": "exacto"
   },
-  "us:fort lauderdale/davie, fl": {
-   "lat": 26.12231,
-   "lng": -80.14338,
-   "precision": "ciudad",
-   "geonameid": 4155966,
-   "nombre_geonames": "Fort Lauderdale",
-   "admin1": "FL",
-   "como": "recortado"
-  },
   "us:fort walton beach": {
    "lat": 30.42059,
    "lng": -86.61707,
@@ -6069,15 +6107,6 @@
    "precision": "ciudad",
    "geonameid": 5118226,
    "nombre_geonames": "Garden City",
-   "admin1": "NY",
-   "como": "exacto"
-  },
-  "us:geneve": {
-   "lat": 42.86896,
-   "lng": -76.97774,
-   "precision": "ciudad",
-   "geonameid": 5118398,
-   "nombre_geonames": "Geneva",
    "admin1": "NY",
    "como": "exacto"
   },
@@ -6685,13 +6714,6 @@
    "precision": "region",
    "nombre_geonames": "Missouri",
    "como": "region US.MO"
-  },
-  "us:montana": {
-   "lat": 46.6714,
-   "lng": -111.1021,
-   "precision": "region",
-   "nombre_geonames": "Montana",
-   "como": "region US.MT"
   },
   "us:montclair": {
    "lat": 40.82593,
@@ -8101,59 +8123,19 @@
  },
  "sin_casar": [
   {
-   "clave": "gb:cornwall",
-   "ciudad": "Cornwall",
-   "opciones": 398
-  },
-  {
-   "clave": "gb:south wales",
-   "ciudad": "South Wales",
-   "opciones": 286
-  },
-  {
-   "clave": "it:miami",
-   "ciudad": "Miami",
-   "opciones": 216
-  },
-  {
-   "clave": "gb:penland road",
-   "ciudad": "Penland Road",
-   "opciones": 188
-  },
-  {
-   "clave": "ie:jordanstown, belfast",
-   "ciudad": "Jordanstown, Belfast",
-   "opciones": 134
-  },
-  {
-   "clave": "gb:varias",
-   "ciudad": "varias",
-   "opciones": 103
-  },
-  {
-   "clave": "de:oestrich-winkel",
-   "ciudad": "Oestrich-Winkel",
-   "opciones": 61
-  },
-  {
    "clave": "us:moon township",
    "ciudad": "Moon Township",
    "opciones": 57
   },
   {
+   "clave": "gb:varias",
+   "ciudad": "varias",
+   "opciones": 36
+  },
+  {
    "clave": "mt:malta",
    "ciudad": "Malta",
-   "opciones": 34
-  },
-  {
-   "clave": "mt:julians",
-   "ciudad": "Julians",
-   "opciones": 29
-  },
-  {
-   "clave": "fr:budeos",
-   "ciudad": "Budeos",
-   "opciones": 27
+   "opciones": 32
   },
   {
    "clave": "gb:staffordshire",
@@ -8161,9 +8143,14 @@
    "opciones": 25
   },
   {
-   "clave": "gb:berlin, alemania",
-   "ciudad": "Berlin, Alemania",
-   "opciones": 11
+   "clave": "mt:julians",
+   "ciudad": "Julians",
+   "opciones": 24
+  },
+  {
+   "clave": "de:oestrich-winkel",
+   "ciudad": "Oestrich-Winkel",
+   "opciones": 20
   },
   {
    "clave": "fr:touraine",
@@ -8206,16 +8193,6 @@
    "opciones": 2
   },
   {
-   "clave": "es:varias",
-   "ciudad": "Varias",
-   "opciones": 2
-  },
-  {
-   "clave": "us:varias",
-   "ciudad": "Varias",
-   "opciones": 2
-  },
-  {
    "clave": "au:narraabeen",
    "ciudad": "Narraabeen",
    "opciones": 1
@@ -8238,11 +8215,6 @@
   {
    "clave": "au:sydney city campus",
    "ciudad": "Sydney City campus",
-   "opciones": 1
-  },
-  {
-   "clave": "au:varias",
-   "ciudad": "Varias",
    "opciones": 1
   },
   {
@@ -8331,11 +8303,6 @@
    "opciones": 1
   },
   {
-   "clave": "fr:varias",
-   "ciudad": "Varias",
-   "opciones": 1
-  },
-  {
    "clave": "gb:bailrigg",
    "ciudad": "Bailrigg",
    "opciones": 1
@@ -8348,11 +8315,6 @@
   {
    "clave": "gb:chattam",
    "ciudad": "Chattam",
-   "opciones": 1
-  },
-  {
-   "clave": "gb:dublin",
-   "ciudad": "Dublin",
    "opciones": 1
   },
   {
@@ -8391,7 +8353,7 @@
    "clave": "us:san luis",
    "escogida": "St. Louis",
    "geonameid": 4407066,
-   "opciones": 364
+   "opciones": 363
   },
   {
    "clave": "us:bridgeport",
@@ -8412,16 +8374,22 @@
    "opciones": 50
   },
   {
-   "clave": "gb:londres, manchester, birmingham, leeds",
-   "escogida": "London",
-   "geonameid": 2643743,
-   "opciones": 37
-  },
-  {
    "clave": "gb:hatfield",
    "escogida": "Hatfield",
    "geonameid": 2647349,
    "opciones": 34
+  },
+  {
+   "clave": "gb:londres, manchester, birmingham, leeds",
+   "escogida": "London",
+   "geonameid": 2643743,
+   "opciones": 32
+  },
+  {
+   "clave": "gb:newport",
+   "escogida": "Newport",
+   "geonameid": 2641598,
+   "opciones": 32
   },
   {
    "clave": "us:atlanta",
@@ -8451,7 +8419,7 @@
    "clave": "ca:brockville",
    "escogida": "Brockville",
    "geonameid": 5909294,
-   "opciones": 7
+   "opciones": 6
   },
   {
    "clave": "ca:maple ridge",
@@ -8733,12 +8701,6 @@
    "clave": "gb:loughton",
    "escogida": "Loughton",
    "geonameid": 2643556,
-   "opciones": 1
-  },
-  {
-   "clave": "gb:newport",
-   "escogida": "Newport",
-   "geonameid": 2641598,
    "opciones": 1
   },
   {

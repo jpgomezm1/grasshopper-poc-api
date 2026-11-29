@@ -5,6 +5,8 @@ Routers:
     consentimiento (envía email al acudiente) y consulta su estado.
   - router_public (sin auth · /parental-consent/{token}): el acudiente abre el
     enlace recibido por email, lo revisa y firma (e-sign nativo).
+  - router_admin (super_admin · /admin/parental-consent): S5-11 · el equipo ve
+    las solicitudes sin firmar y las reenvía desde su panel.
 
 Además expone la dependencia `require_parental_consent_if_minor` que protege
 endpoints sensibles (tests vocacionales + journey) bloqueando a menores de 16
@@ -13,8 +15,9 @@ que aún no tienen consentimiento parental firmado.
 from __future__ import annotations
 
 from typing import Optional
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DBSession
 
@@ -23,10 +26,12 @@ from app.config import get_settings
 from app.db.database import get_db
 from app.db.models import User, UserRole
 from app.services import parental_consent_service
+from app.services.audit_service import log_action
 from app.services.parental_consent_service import ParentalConsentError
 
 router_me = APIRouter(prefix="/me/parental-consent", tags=["StudentMe · Parental consent"])
 router_public = APIRouter(prefix="/parental-consent", tags=["Parental consent (público)"])
+router_admin = APIRouter(prefix="/admin/parental-consent", tags=["Admin · Parental consent"])
 
 
 def _rate_limit_consent(request: Request) -> None:
@@ -124,3 +129,70 @@ def public_sign(token: str, request: Request, db: DBSession = Depends(get_db)):
         return parental_consent_service.sign(db, token, request=request)
     except ParentalConsentError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+# ---------------------------------------------------------------------------
+# Equipo Mentoring (super_admin) · S5-11
+# ---------------------------------------------------------------------------
+#
+# Solo super_admin, como el resto de /admin/*. gh_advisor y gh_commercial no
+# entran: su visibilidad de estudiantes es parcial (B2C u opt-in, ver
+# gh_team.py) y aquí hay menores de colegios que no se inscribieron a eso.
+
+
+def _require_super_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != UserRole.SUPER_ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden · super_admin only",
+        )
+    return current_user
+
+
+@router_admin.get("/pending", summary="S5-11 · solicitudes de consentimiento sin firmar")
+def admin_list_pending(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    _admin: User = Depends(_require_super_admin),
+    db: DBSession = Depends(get_db),
+):
+    return parental_consent_service.list_pending_requests(db, limit=limit, offset=offset)
+
+
+@router_admin.post(
+    "/{student_id}/resend",
+    summary="S5-11 · reenviar el enlace de firma al acudiente registrado",
+)
+def admin_resend(
+    student_id: UUID,
+    request: Request,
+    admin: User = Depends(_require_super_admin),
+    db: DBSession = Depends(get_db),
+):
+    student = db.query(User).filter(User.id == student_id).first()
+    if not student or student.role != UserRole.STUDENT:
+        raise HTTPException(status_code=404, detail="Estudiante no encontrado.")
+    if student.consent_parental_at is not None:
+        raise HTTPException(status_code=409, detail="El consentimiento ya fue otorgado.")
+    if not student.parental_consent_parent_email:
+        raise HTTPException(status_code=400, detail="El estudiante no ha registrado un acudiente.")
+    try:
+        # La misma función que usa el estudiante: un token nuevo (el anterior
+        # deja de servir) y el mismo correo. Una decisión, una función.
+        result = parental_consent_service.request_consent(
+            db, student, student.parental_consent_parent_email, request=request
+        )
+    except ParentalConsentError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    # Sin correos en el payload: el audit log se guarda un año y no necesita
+    # el dato del acudiente para saber quién reenvió y si salió.
+    log_action(
+        db,
+        user=admin,
+        action=parental_consent_service.ADMIN_RESEND_ACTION,
+        resource_type="user",
+        resource_id=str(student.id),
+        payload={"delivered": result["sent"], "provider": result["provider"]},
+        request=request,
+    )
+    return result

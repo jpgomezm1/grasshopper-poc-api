@@ -297,6 +297,7 @@ app.include_router(extracurriculars.router_me, prefix="/api/v1")
 app.include_router(extracurriculars.router_gh, prefix="/api/v1")
 app.include_router(parental_consent.router_me, prefix="/api/v1")
 app.include_router(parental_consent.router_public, prefix="/api/v1")
+app.include_router(parental_consent.router_admin, prefix="/api/v1")
 app.include_router(cv_router.router_me, prefix="/api/v1")
 app.include_router(cv_router.router_foto, prefix="/api/v1")
 # Ruta ABIERTA (sin auth) · sirve el CV compartido. Su guardia no es un

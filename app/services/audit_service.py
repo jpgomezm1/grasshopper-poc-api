@@ -106,6 +106,8 @@ KNOWN_ACTIONS = frozenset({
     # Bloque P · backup
     "backup.export_created",
     "backup.export_downloaded",
+    # S5-11 · el equipo reenvía el enlace de consentimiento parental
+    "parental_consent.admin_resend",
 })
 
 

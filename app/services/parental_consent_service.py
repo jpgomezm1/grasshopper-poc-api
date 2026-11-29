@@ -150,6 +150,103 @@ def request_consent(
     }
 
 
+# ---------------------------------------------------------------------------
+# Vista del equipo (super_admin) · S5-11
+# ---------------------------------------------------------------------------
+
+# Acción del audit log con la que el equipo deja rastro de cada reenvío. Vive
+# aquí (y no en el router) porque el listado también la lee para contar los
+# reenvíos: así escritura y lectura no pueden divergir.
+ADMIN_RESEND_ACTION = "parental_consent.admin_resend"
+
+
+def _fecha_umbral_menor(hoy: date) -> date:
+    """Nacidos DESPUÉS de esta fecha tienen menos de `MINOR_AGE_THRESHOLD` años.
+
+    Es el mismo corte que `age_of`, pero expresado como fecha para poder filtrar
+    en SQL y paginar sin traer a todos los estudiantes a memoria.
+    """
+    try:
+        return hoy.replace(year=hoy.year - MINOR_AGE_THRESHOLD)
+    except ValueError:  # 29 de febrero en un año destino no bisiesto
+        return hoy.replace(year=hoy.year - MINOR_AGE_THRESHOLD, day=28)
+
+
+def list_pending_requests(
+    db: DBSession, *, limit: int = 50, offset: int = 0
+) -> Dict[str, Any]:
+    """Solicitudes de consentimiento sin firmar, para el panel del equipo.
+
+    "Pendiente" = el menor sigue bloqueado (edad conocida < umbral, sin firma) y
+    ya pidió la autorización (hay correo de acudiente). Los que nunca la
+    pidieron no salen: no hay a quién reenviarle nada.
+
+    Datos de menores: solo lo necesario para dar soporte (nombre, correo del
+    estudiante para ubicarlo, correo del acudiente completo para detectar un
+    error de digitación, fechas). Nada del journey ni nada clínico.
+    """
+    from app.db.models import AuditLog, UserRole  # import local: evita ciclos
+
+    ahora = datetime.utcnow()
+    umbral = _fecha_umbral_menor(datetime.now(timezone.utc).date())
+    base = db.query(User).filter(
+        User.role == UserRole.STUDENT,
+        User.consent_parental_at.is_(None),
+        User.parental_consent_parent_email.isnot(None),
+        User.birthdate.isnot(None),
+        User.birthdate > umbral,
+    )
+    total = base.count()
+    # Los vencidos (expira más antiguo) primero: son los que llevan más tiempo
+    # bloqueados y donde un reenvío del equipo hace más falta.
+    filas = (
+        base.order_by(User.parental_consent_token_expires.asc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    # El modelo no guarda cuántas veces reenvió el estudiante; lo que sí queda
+    # es cada reenvío del equipo en el audit log. Se cuenta solo eso, y la
+    # pantalla lo dice así, para no inventar un dato que no existe.
+    ids = [str(u.id) for u in filas]
+    reenvios: Dict[str, int] = {}
+    if ids:
+        from sqlalchemy import func
+
+        for resource_id, n in (
+            db.query(AuditLog.resource_id, func.count(AuditLog.id))
+            .filter(
+                AuditLog.action == ADMIN_RESEND_ACTION,
+                AuditLog.resource_id.in_(ids),
+            )
+            .group_by(AuditLog.resource_id)
+            .all()
+        ):
+            reenvios[resource_id] = n
+
+    items = []
+    for u in filas:
+        expira = u.parental_consent_token_expires
+        # La fecha de la última solicitud no se guarda aparte: el enlace dura
+        # exactamente CONSENT_TOKEN_TTL_HOURS desde que se pide, así que se
+        # deduce del vencimiento sin migrar nada.
+        pedida = expira - timedelta(hours=CONSENT_TOKEN_TTL_HOURS) if expira else None
+        items.append(
+            {
+                "student_id": str(u.id),
+                "student_name": u.name,
+                "student_email": u.email,
+                "parent_email": u.parental_consent_parent_email,
+                "requested_at": pedida.isoformat() if pedida else None,
+                "expires_at": expira.isoformat() if expira else None,
+                "expired": not expira or expira <= ahora,
+                "team_resend_count": reenvios.get(str(u.id), 0),
+            }
+        )
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
 def _student_by_token(db: DBSession, token: str) -> Optional[User]:
     if not token:
         return None

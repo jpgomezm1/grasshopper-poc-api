@@ -331,6 +331,39 @@ def es_obligatorio(hecho_id: str, recolectados: Dict[str, Any]) -> bool:
 # que decide cuál es cada perfil.
 OBLIGATORIOS = ("life_stage", "voice_passion", "voice_strengths", "main_goal")
 
+# ---------------------------------------------------------------------------
+# S5-08 · el estudiante que escribe en otro idioma
+# ---------------------------------------------------------------------------
+# JP, 26-11: un estudiante extranjero de intercambio le escribe en inglés y el
+# bot *"arranca a decir no sé hablar inglés o arranca responder bobadas"*. El
+# extractor entiende el inglés, pero a veces devuelve el valor como lo dijo la
+# persona ("11th grade", "United States") y no como código; la validación lo
+# descartaba y Hopper volvía a preguntar. Estas son las equivalencias EXACTAS
+# que acepta `fact_extractor.normalizar_opcion` (se comparan sin tildes ni
+# mayúsculas). Nada ambiguo entra aquí: "high school" a secas no dice si es 9°
+# o 11°, y "recent graduate" no dice de qué (ver E-6); esos se preguntan.
+_NO_SE = {"i don't know": "unknown", "i dont know": "unknown", "dont know": "unknown",
+          "not sure": "unknown", "no se": "unknown", "no lo se": "unknown"}
+
+
+def _sinonimos_de_grado() -> Dict[str, str]:
+    """"11th grade", "grade 11", "eleventh", "junior"… → "11"."""
+    nombres = {
+        "9": ("noveno", "ninth", "nine", "freshman"),
+        "10": ("decimo", "tenth", "ten", "sophomore"),
+        "11": ("once", "undecimo", "eleventh", "eleven", "junior"),
+        "12": ("doce", "twelfth", "twelve", "senior"),
+    }
+    fuera: Dict[str, str] = {}
+    for n, palabras in nombres.items():
+        for forma in (n, f"{n}th", f"{n}o") + palabras:  # 11th · 11o (de "11°")
+            for variante in (forma, f"{forma} grade", f"grade {forma}",
+                             f"{forma} grado", f"grado {forma}", f"year {forma}",
+                             f"{forma} year"):
+                fuera[variante] = n
+    return fuera
+
+
 HECHOS: List[Hecho] = [
     Hecho(
         id="life_stage",
@@ -350,6 +383,18 @@ HECHOS: List[Hecho] = [
             "career_change": "Buscando cambiar de carrera",
         },
         onboarding_key="life_stage",
+        # S5-08 · solo lo que dice la etapa sin dudas. "High school" a secas
+        # NO está: no distingue 9°-10° de 11° (lo resuelve el grado).
+        sinonimos={
+            "finished high school": "school_grad",
+            "graduated from high school": "school_grad",
+            "high school graduate": "school_grad",
+            "university": "university", "at university": "university",
+            "in university": "university", "in college": "university",
+            "college student": "university", "university student": "university",
+            "work": "working", "i work": "working", "employed": "working",
+            "career change": "career_change", "changing careers": "career_change",
+        },
         obligatorio=True,
         nota="Filtro duro del recomendador · confirmar, no inferir",
     ),
@@ -380,6 +425,13 @@ HECHOS: List[Hecho] = [
             "2_years": "En dos años o más",
             "exploring": "Todavía estoy explorando",
         },
+        sinonimos={  # S5-08
+            "as soon as possible": "asap", "soon": "asap",
+            "6 months": "6_months", "in 6 months": "6_months", "six months": "6_months",
+            "1 year": "1_year", "one year": "1_year", "a year": "1_year", "in a year": "1_year",
+            "2 years": "2_years", "two years": "2_years", "2 years or more": "2_years",
+            "still exploring": "exploring", "just exploring": "exploring",
+        },
         onboarding_key="timeline",
         obligatorio=True,
     ),
@@ -408,6 +460,11 @@ HECHOS: List[Hecho] = [
             "emigrate": "Emigrar · irse a vivir a otro país",
             "explore": "Vivir la experiencia de estar afuera",
         },
+        sinonimos={  # S5-08
+            "discover what to study": "discover", "study a degree": "study",
+            "learn a language": "learn_language", "work abroad": "work",
+            "move abroad": "emigrate", "live abroad": "emigrate",
+        },
         onboarding_key="main_goal",
         obligatorio=True,
     ),
@@ -421,6 +478,11 @@ HECHOS: List[Hecho] = [
             "hybrid": "Híbrido",
             "online": "En línea",
             "no_preference": "Me da igual",
+        },
+        sinonimos={  # S5-08
+            "in person": "in_person", "on campus": "in_person",
+            "face to face": "in_person", "no preference": "no_preference",
+            "doesn't matter": "no_preference", "either": "no_preference",
         },
         onboarding_key="modality",
     ),
@@ -494,6 +556,8 @@ HECHOS: List[Hecho] = [
             "11": "Once",
             "12": "Doce",
         },
+        # S5-08 · "11th grade", "grade 11", "eleventh", "junior", "11°"…
+        sinonimos=_sinonimos_de_grado(),
         onboarding_key="grade",
         # OJO: el campo `obligatorio` de este dataclass es vestigial (ver el
         # comentario de `timeline` en el módulo original) — lo que de verdad
@@ -514,6 +578,10 @@ HECHOS: List[Hecho] = [
             "12": "Termina en doce",
             "unknown": "No sé",
         },
+        sinonimos={  # S5-08
+            "eleventh": "11", "11th": "11", "twelfth": "12", "12th": "12",
+            "ends in 11": "11", "ends in 12": "12", **_NO_SE,
+        },
         onboarding_key="school_reported_last_grade",
         nota="Autoreportado, no verificado · un colegio que llega a doce "
              "cambia si once es el último año o el penúltimo",
@@ -531,6 +599,11 @@ HECHOS: List[Hecho] = [
             "bilingual": "Bilingüe",
             "local": "Calendario colombiano estándar",
             "unknown": "No sé",
+        },
+        sinonimos={  # S5-08
+            "international baccalaureate": "ib", "advanced placement": "ap",
+            "american curriculum": "american", "american school": "american",
+            "bilingual school": "bilingual", **_NO_SE,
         },
         onboarding_key="school_reported_accreditation",
         nota="Gatea los módulos AP/IB · si no se sabe (NULL o 'unknown'), NO "
@@ -642,6 +715,15 @@ HECHOS: List[Hecho] = [
             "intl_maybe": "Todavía no sé",
             "intl_no": "En Colombia",
         },
+        # S5-08 · "open"/"either" es "todavía no sé", como dice la regla 8 del
+        # extractor (S5-03): estar abierto no es elegir quedarse.
+        sinonimos={
+            "abroad": "intl_yes", "outside colombia": "intl_yes",
+            "in another country": "intl_yes",
+            "not sure": "intl_maybe", "i don't know": "intl_maybe",
+            "open": "intl_maybe", "either": "intl_maybe",
+            "in colombia": "intl_no",
+        },
         onboarding_key="international_interest",
     ),
     Hecho(
@@ -653,6 +735,13 @@ HECHOS: List[Hecho] = [
             "usa": "Estados Unidos", "canada": "Canadá", "spain": "España",
             "uk": "Reino Unido", "germany": "Alemania", "australia": "Australia",
             "other": "Otro",
+        },
+        sinonimos={  # S5-08 · "Canada" ya entra por la etiqueta sin tilde
+            "united states": "usa", "us": "usa", "america": "usa",
+            "eeuu": "usa", "estados unidos de america": "usa",
+            "united kingdom": "uk", "england": "uk", "britain": "uk",
+            "great britain": "uk", "inglaterra": "uk", "gran bretana": "uk",
+            "deutschland": "germany",
         },
         onboarding_key="countries",
         nota="Sólo si international_interest != intl_no",
@@ -669,6 +758,7 @@ HECHOS: List[Hecho] = [
             "over_30k": "Más de USD 30.000",
             "unknown": "Todavía no lo sé",
         },
+        sinonimos=dict(_NO_SE),  # S5-08
         onboarding_key="budget",
         nota="Define qué se le muestra como alcanzable · confirmar",
     ),
@@ -678,6 +768,10 @@ HECHOS: List[Hecho] = [
         bloque="destino",
         tipo="opcion",
         opciones={"yes": "Sí", "no": "No", "in_progress": "En trámite"},
+        sinonimos={  # S5-08
+            "yeah": "yes", "yep": "yes", "i have one": "yes", "nope": "no",
+            "in progress": "in_progress", "processing": "in_progress",
+        },
         onboarding_key="passport",
         nota="Sólo si international_interest != intl_no",
     ),

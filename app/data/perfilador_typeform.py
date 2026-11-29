@@ -60,6 +60,13 @@ class Hecho:
     obligatorio: bool = False
     origen_opciones: Optional[str] = None
     nota: Optional[str] = None
+    # S5-08 · otras formas de decir una opción → su código. Las lee
+    # `fact_extractor.normalizar_opcion`, la única puerta de validación. Existen
+    # por el estudiante de intercambio que escribe en inglés: el modelo a veces
+    # devuelve "11th grade" o "United States" en vez del código, y sin esto el
+    # dato se descartaba y Hopper lo volvía a preguntar. Son equivalencias
+    # exactas (un grado, un país), nunca parecidos: ante la duda se descarta.
+    sinonimos: Optional[Dict[str, str]] = None
 
 
 # ---------------------------------------------------------------------------

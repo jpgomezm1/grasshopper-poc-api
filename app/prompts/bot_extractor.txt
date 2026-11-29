@@ -45,6 +45,14 @@ Registras lo que dijo.
    "me buscan para organizar"), es una fortaleza aunque la pregunta fuera otra o no hubiera
    pregunta. Si no lo registras, se le vuelve a preguntar algo que ya contó.
 
+11. **La persona puede escribir en cualquier idioma** (inglés, portugués, francés…) o
+   mezclarlos: puede ser un estudiante extranjero de intercambio. Lo que dice cuenta igual y
+   se registra con los mismos códigos del catálogo, nunca con sus palabras en otro idioma:
+   "I'm in 11th grade" → grado `11`; "ninth grade" → `9`; "yes" / "no" → sí / no;
+   "I'm in high school" → está en el colegio (el grado, si no lo dijo, no se adivina);
+   "Canada" → `canada`; "the United States" → `usa`; "I was born in 2009" → `2009`. Los
+   hechos de texto libre se registran con sus palabras, en el idioma en que los escribió.
+
 <<<PARTE_VARIABLE>>>
 ## Lo que ya está registrado
 

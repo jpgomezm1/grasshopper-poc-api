@@ -89,10 +89,16 @@ def _etapa_desde_grado(hechos: Dict[str, Any]) -> Dict[str, Any]:
     return hechos
 
 
-_COLEGIO = re.compile(r"\b(colegio|bachillerato|bachiller)\b", re.IGNORECASE)
+# S5-08 · también en inglés ("I'm in high school"), para el estudiante de
+# intercambio. "School" a secas no: en Estados Unidos también es la universidad.
+_COLEGIO = re.compile(
+    r"\b(colegio|bachillerato|bachiller|high[\s-]?school|secondary school)\b",
+    re.IGNORECASE,
+)
 # "Ya terminé el colegio", "me gradué del colegio", "salí del colegio" dicen otra
-# etapa (`school_grad`): esos los resuelve el extractor, no esta regla.
-_YA_NO = re.compile(r"\b(termin|gradu|sal[ií]|acab)", re.IGNORECASE)
+# etapa (`school_grad`): esos los resuelve el extractor, no esta regla. Ídem en
+# inglés: "I finished / graduated from / I'm done with high school".
+_YA_NO = re.compile(r"\b(termin|gradu|sal[ií]|acab|finish|done with)", re.IGNORECASE)
 
 
 def _dice_colegio(mensaje: str) -> bool:
@@ -106,6 +112,94 @@ def _ultima_pregunta_del_bot(historial: List[Dict[str, str]]) -> Optional[str]:
         if t.get("role") == "assistant" and (t.get("content") or "").strip():
             return t["content"]
     return None
+
+
+# ---------------------------------------------------------------------------
+# S5-08 · el estudiante que escribe en otro idioma
+# ---------------------------------------------------------------------------
+# JP, 26-11: un estudiante extranjero de intercambio le escribe en inglés y el
+# bot *"arranca a decir no sé hablar inglés o arranca responder bobadas"*. La
+# causa estaba en el prompt: "Español neutro, de tú" era la única regla de
+# idioma, y el modelo la leía como "solo hablo español".
+#
+# DECISIÓN (2026-11-28): el producto es en español, pero Hopper **entiende
+# cualquier idioma** y, si el estudiante escribe en otro de forma SOSTENIDA (sus
+# dos últimos mensajes con idioma reconocible), **le contesta en ese idioma**.
+# Un mensaje suelto en inglés no cambia el idioma: se entiende y se sigue en
+# español sencillo (puede ser un colombiano que contestó "yes"). Se eligió
+# contestar en su idioma y no quedarse en español porque cuesta poco —es una
+# instrucción por turno, el resto del flujo no cambia— y porque a quien apenas
+# está aprendiendo español una conversación vocacional en español lo deja
+# fuera de lo único que vino a hacer. Lo fijo del producto (el saludo, el
+# fallback, la pantalla) sigue en español.
+#
+# La regla general va en el prompt (cualquier idioma). Esto refuerza el caso
+# que sí se puede detectar barato en código —el inglés—, porque "pedirlo en el
+# prompt mejora el tono pero no alcanza" (la lección de este repo): el turno le
+# dice en qué idioma contestar, en vez de dejar que lo deduzca.
+_PALABRAS_EN = frozenset(
+    "i i'm im my the and is am are was to of in on at it this that with for you "
+    "your what like love enjoy want would be have has do don't dont grade school "
+    "yes yeah not but about good really math friends because when".split()
+)
+# Solo palabras que no existen en inglés: "a", "no", "me" o "son" están en los
+# dos y no deciden nada.
+_PALABRAS_ES = frozenset(
+    "el la los las de del que y en yo mi mis es estoy soy un una por con para "
+    "pero muy gusta gustan colegio grado tengo quiero sé creo también cuando "
+    "porque amigos mucho".split()
+)
+_TOKEN = re.compile(r"[a-záéíóúñü']+", re.IGNORECASE)
+_TILDES = re.compile(r"[áéíóúñ¿¡]", re.IGNORECASE)
+
+IDIOMA_INGLES = "en"
+IDIOMA_ESPANOL = "es"
+
+
+def idioma_del_mensaje(texto: str) -> Optional[str]:
+    """`en`, `es` o None si no se puede saber ("2009", "Canada", "ok")."""
+    palabras = [w.lower() for w in _TOKEN.findall(texto or "")]
+    en = sum(1 for w in palabras if w in _PALABRAS_EN)
+    es = sum(1 for w in palabras if w in _PALABRAS_ES) + (2 if _TILDES.search(texto or "") else 0)
+    if en > es:
+        return IDIOMA_INGLES
+    if es > en:
+        return IDIOMA_ESPANOL
+    return None
+
+
+def idioma_sostenido(historial: List[Dict[str, str]], mensaje: str) -> Optional[str]:
+    """En qué idioma le escribe la persona, si lo sostiene · None = el de siempre.
+
+    Mira sus dos últimos mensajes con idioma reconocible (el de este turno
+    incluido): los neutros ("11", "2009", "Canada") no cuentan ni a favor ni en
+    contra, así que un "11th grade" seguido de "2009" sigue siendo inglés.
+    """
+    suyos = [t.get("content") or "" for t in (historial or []) if t.get("role") == "user"]
+    reconocidos = [i for i in (idioma_del_mensaje(m) for m in suyos + [mensaje]) if i]
+    ultimos = reconocidos[-2:]
+    if len(ultimos) == 2 and ultimos[0] == ultimos[1] == IDIOMA_INGLES:
+        return IDIOMA_INGLES
+    return None
+
+
+def _bloque_idioma(historial: List[Dict[str, str]], mensaje: str) -> str:
+    """La instrucción de idioma de ESTE turno · vacía si sigue en español."""
+    if idioma_sostenido(historial, mensaje) == IDIOMA_INGLES:
+        return (
+            "## En qué idioma le contestas\n\n"
+            "**Te está escribiendo en inglés.** Contéstale en inglés —sencillo y "
+            "claro—, con el mismo tono y las mismas reglas de arriba, y sigue con lo "
+            "que toca. Si vuelve a escribirte en español, vuelve al español."
+        )
+    if idioma_del_mensaje(mensaje) == IDIOMA_INGLES:
+        return (
+            "## En qué idioma le contestas\n\n"
+            "Su último mensaje vino en inglés. Entiéndelo igual y úsalo como "
+            "cualquier respuesta; contéstale en español sencillo. Nunca le digas "
+            "que no hablas inglés."
+        )
+    return ""
 
 # Si el modelo no responde, la conversación no puede quedarse muda: la persona
 # está en el primer minuto del producto y un silencio se lee como que se rompió.
@@ -770,6 +864,8 @@ def responder(
         ) if sugerir else _bloque_faltantes([] if listo else pendientes))
         .replace("{sugerencia}", _bloque_sugerencia(actualizados) if sugerir else "")
         .replace("{cierre}", _bloque_cierre(actualizados, pendientes, listo))
+        # S5-08 · en qué idioma contestar este turno (ver `idioma_sostenido`).
+        .replace("{idioma}", _bloque_idioma(historial, mensaje))
     )
 
     recortado = list(historial or [])[-MAX_HISTORIAL:]

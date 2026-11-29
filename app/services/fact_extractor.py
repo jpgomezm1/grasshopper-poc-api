@@ -22,6 +22,8 @@ es barato; que el perfil afirme algo que la persona nunca dijo, no.
 from __future__ import annotations
 
 import logging
+import re
+import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session as DBSession
@@ -56,9 +58,17 @@ CONFIANZA_ACEPTADA = {"alta", "media"}
 # después reciben este contexto.
 MAX_TEXTO = 600
 
-# Sí/no en las formas en que la gente realmente responde.
-_VERDADERO = {"true", "si", "sí", "yes", "y", "1", "claro", "correcto"}
-_FALSO = {"false", "no", "n", "0", "nunca", "negativo"}
+# Sí/no en las formas en que la gente realmente responde. Se comparan plegados
+# (`plegar`), así que "Sí" y "si" son lo mismo. S5-08 · con las formas del
+# inglés, para el estudiante de intercambio que contesta "yeah" o "nope".
+_VERDADERO = {"true", "si", "yes", "y", "1", "claro", "correcto",
+              "yeah", "yep", "yup", "sure", "of course", "correct"}
+_FALSO = {"false", "no", "n", "0", "nunca", "negativo",
+          "nope", "nah", "never", "not really"}
+
+# S5-08 · un entero con su sufijo ordinal: "11th", "11°", "2009". Solo el
+# número; "11th grade" no es un entero, eso lo resuelve el sinónimo del grado.
+_ENTERO = re.compile(r"(\d{1,4})\s*(st|nd|rd|th|o|a)?")
 
 
 def _tool_schema(catalogo=perfilador_typeform) -> Dict[str, Any]:
@@ -160,11 +170,34 @@ def normalizar_opcion(hecho: Hecho, crudo: str) -> Optional[str]:
         return None
     if valor in hecho.opciones:
         return valor
-    plegado = valor.casefold()
+    # S5-08 · se compara plegado (sin tildes, sin "°", sin puntos) para que
+    # "Canada" sea "Canadá", "11°" sea "11" y "EE.UU." sea "EEUU". Y se miran
+    # los `sinonimos` del hecho: las formas en inglés ("11th grade", "United
+    # States") que devuelve el modelo cuando el estudiante le escribe en inglés.
+    plegado = plegar(valor)
     for codigo, etiqueta in hecho.opciones.items():
-        if plegado == codigo.casefold() or plegado == etiqueta.casefold():
+        if plegado == plegar(codigo) or plegado == plegar(etiqueta):
+            return codigo
+    for alias, codigo in (hecho.sinonimos or {}).items():
+        if plegado == plegar(alias) and codigo in hecho.opciones:
             return codigo
     return None
+
+
+def plegar(texto: str) -> str:
+    """Forma comparable de un valor · minúsculas, sin tildes ni signos sueltos.
+
+    S5-08 · es lo que permite tratar como iguales "Canadá"/"Canada" o
+    "11°"/"11" sin adivinar nada: sólo quita lo que no cambia el significado.
+    El guion bajo NO se toca a propósito: "high school" en inglés es colegio en
+    general, y volverlo `high_school` (11°) sería inventar el grado.
+    """
+    sin_tildes = "".join(
+        c for c in unicodedata.normalize("NFKD", texto or "")
+        if not unicodedata.combining(c)
+    )
+    limpio = re.sub(r"[°º.,;:!¡?¿\"]", "", sin_tildes.casefold())
+    return re.sub(r"\s+", " ", limpio).strip()
 
 
 def _coercionar(hecho: Hecho, item: Dict[str, Any]) -> Optional[Any]:
@@ -204,7 +237,7 @@ def _coercionar(hecho: Hecho, item: Dict[str, Any]) -> Optional[Any]:
         return normalizar_opcion(hecho, valor)
 
     if hecho.tipo == "booleano":
-        plegado = valor.casefold()
+        plegado = plegar(valor)
         if plegado in _VERDADERO:
             return True
         if plegado in _FALSO:
@@ -212,10 +245,8 @@ def _coercionar(hecho: Hecho, item: Dict[str, Any]) -> Optional[Any]:
         return None
 
     if hecho.tipo == "entero":
-        try:
-            return int(valor)
-        except ValueError:
-            return None
+        m = _ENTERO.fullmatch(plegar(valor))
+        return int(m.group(1)) if m else None
 
     return valor[:MAX_TEXTO]
 

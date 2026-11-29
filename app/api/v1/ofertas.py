@@ -20,6 +20,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession, load_only
 
 from app.api.v1.auth import get_current_user
@@ -531,6 +532,27 @@ class SaveOfertaRequest(BaseModel):
     oferta_id: str
 
 
+def _programa_por_id_o_slug(db: DBSession, ident: str) -> Optional[Program]:
+    """El catálogo identifica una oferta por su UUID (`oferta.id`), pero hay
+    enlaces y filas viejas con el slug · se aceptan los dos."""
+    try:
+        return db.query(Program).filter(Program.id == UUID(ident)).first()
+    except ValueError:
+        return db.query(Program).filter(Program.slug == ident).first()
+
+
+def _guardada(s: SavedOferta, oferta: Optional[dict] = None, con_oferta: bool = False) -> dict:
+    fila = {
+        "id": str(s.id),
+        "ofertaId": s.oferta_id,
+        "savedAt": s.created_at.isoformat(),
+        "status": s.status,
+    }
+    if con_oferta:
+        fila["oferta"] = oferta
+    return fila
+
+
 @router.get("/saved")
 def list_saved_ofertas(
     current_user: User = Depends(get_current_user),
@@ -542,15 +564,36 @@ def list_saved_ofertas(
         .order_by(SavedOferta.created_at.desc())
         .all()
     )
-    return [
-        {
-            "id": str(s.id),
-            "ofertaId": s.oferta_id,
-            "savedAt": s.created_at.isoformat(),
-            "status": s.status,
-        }
-        for s in saved
-    ]
+
+    # Auditoría UI/UX 29-11 (ofertas O-3) · la vista "Guardados" necesita la
+    # oferta entera, no sólo el id: sin esto el front tendría que descargar el
+    # catálogo completo (2.508 filas) para pintar tres tarjetas. Se resuelven
+    # todas en DOS consultas (UUIDs y slugs), no una por fila.
+    uuids: List[UUID] = []
+    slugs: List[str] = []
+    for s in saved:
+        try:
+            uuids.append(UUID(s.oferta_id))
+        except ValueError:
+            slugs.append(s.oferta_id)
+    por_ident: dict = {}
+    if uuids:
+        for p in db.query(Program).filter(Program.id.in_(uuids)).all():
+            por_ident[str(p.id)] = p
+    if slugs:
+        for p in db.query(Program).filter(Program.slug.in_(slugs)).all():
+            por_ident[p.slug] = p
+
+    salida = []
+    for s in saved:
+        p = por_ident.get(s.oferta_id)
+        # `oferta: null` = el programa salió del catálogo después de guardarlo.
+        # La fila se devuelve igual: borrarla en silencio sería justo lo que la
+        # auditoría criticó ("yo lo guardé y ya no está"). El front lo dice y
+        # ofrece quitarla.
+        oferta = _program_to_oferta(p) if p is not None and p.active else None
+        salida.append(_guardada(s, oferta, con_oferta=True))
+    return salida
 
 
 @router.post("/saved")
@@ -559,32 +602,46 @@ def save_oferta(
     current_user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
+    # Antes se guardaba cualquier texto que llegara: un id que no es de ningún
+    # programa quedaba como un favorito fantasma que ninguna vista puede pintar
+    # (y que cuenta en el avance del colegio, `school_panel_service`).
+    ident = (body.oferta_id or "").strip()
+    p = _programa_por_id_o_slug(db, ident) if ident else None
+    if p is None or not p.active:
+        raise HTTPException(status_code=404, detail="Ese programa ya no está en el catálogo.")
+    # Se guarda siempre el UUID, que es lo que el front usa como `oferta.id`:
+    # guardar por slug y desguardar por id dejaría la fila viva.
+    canonico = str(p.id)
+
     existing = (
         db.query(SavedOferta)
         .filter(
             SavedOferta.user_id == current_user.id,
-            SavedOferta.oferta_id == body.oferta_id,
+            SavedOferta.oferta_id.in_({canonico, ident, p.slug}),
         )
         .first()
     )
     if existing:
-        return {
-            "id": str(existing.id),
-            "ofertaId": existing.oferta_id,
-            "savedAt": existing.created_at.isoformat(),
-            "status": existing.status,
-        }
+        return _guardada(existing)
 
-    saved = SavedOferta(user_id=current_user.id, oferta_id=body.oferta_id)
+    saved = SavedOferta(user_id=current_user.id, oferta_id=canonico)
     db.add(saved)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Doble toque en el corazón: dos POST casi simultáneos. El segundo choca
+        # con `uq_user_oferta`; el resultado que quería el estudiante ya existe.
+        db.rollback()
+        existing = (
+            db.query(SavedOferta)
+            .filter(SavedOferta.user_id == current_user.id, SavedOferta.oferta_id == canonico)
+            .first()
+        )
+        if existing:
+            return _guardada(existing)
+        raise
     db.refresh(saved)
-    return {
-        "id": str(saved.id),
-        "ofertaId": saved.oferta_id,
-        "savedAt": saved.created_at.isoformat(),
-        "status": saved.status,
-    }
+    return _guardada(saved)
 
 
 @router.delete("/saved/{oferta_id}")
@@ -593,16 +650,24 @@ def unsave_oferta(
     current_user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
-    saved = (
+    # Se borra por el id que llegue Y por su equivalente (UUID ↔ slug): una
+    # fila vieja guardada por slug no puede quedar viva cuando el front, que
+    # sólo conoce el UUID, la quita.
+    idents = {oferta_id}
+    p = _programa_por_id_o_slug(db, oferta_id)
+    if p is not None:
+        idents.update({str(p.id), p.slug})
+    filas = (
         db.query(SavedOferta)
         .filter(
             SavedOferta.user_id == current_user.id,
-            SavedOferta.oferta_id == oferta_id,
+            SavedOferta.oferta_id.in_(idents),
         )
-        .first()
+        .all()
     )
-    if saved:
-        db.delete(saved)
+    for fila in filas:
+        db.delete(fila)
+    if filas:
         db.commit()
     return {"ok": True}
 

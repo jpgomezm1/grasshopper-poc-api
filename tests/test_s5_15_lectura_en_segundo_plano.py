@@ -27,6 +27,12 @@ from app.db import database
 from app.services import test_interpretation_service as tis
 from tests.test_bot_gratuito_b4 import app_db  # noqa: F401
 from tests.test_planes_d1 import _plan, _usuario
+from app.data.vocational_tests import get_test_by_id
+
+
+def _completas(test_id: str) -> dict:
+    """Todas las respuestas del test · el envío ya no acepta un test a medias."""
+    return {q["id"]: 3 for q in get_test_by_id(test_id)["questions"]}
 
 pytestmark = pytest.mark.planes_reales
 
@@ -104,7 +110,7 @@ def test_enviar_el_test_lanza_la_lectura_si_su_plan_la_incluye(entorno, monkeypa
     monkeypatch.setattr(ruta, "_disclaimer_accepted", lambda u, t: True)
     _estudiante(Sesion, "envio@s515.dev", con_resultado=False)
     with _cliente(app, "envio@s515.dev") as c:
-        r = c.post("/api/v1/vocational-tests/istrong/submit", json={"answers": {}})
+        r = c.post("/api/v1/vocational-tests/istrong/submit", json={"answers": _completas("istrong")})
         assert r.status_code == 200, r.text
     # Guardada SIN haberla pedido: la lanzó el envío (se mira la base, no la
     # consulta, que también podría generarla).
@@ -126,6 +132,6 @@ def test_sin_lectura_en_su_plan_enviar_no_gasta_ia(entorno, monkeypatch):
         lambda db, u, t: ruta.permisos_service.Acceso(True),
     )
     with _cliente(app, "gratis@s515.dev") as c:
-        r = c.post("/api/v1/vocational-tests/mbti/submit", json={"answers": {}})
+        r = c.post("/api/v1/vocational-tests/mbti/submit", json={"answers": _completas("mbti")})
         assert r.status_code == 200, r.text
     assert llamadas == []

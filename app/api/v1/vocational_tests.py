@@ -36,6 +36,34 @@ class SubmitVocationalRequest(BaseModel):
     answers: dict
 
 
+def _preguntas_sin_responder(test_id: str, user: User, answers: dict) -> list:
+    """Ids de las preguntas del banco de ESTE estudiante que no vienen respondidas.
+
+    Auditoría UI/UX del 2026-11-29: se podía terminar un test con una sola
+    respuesta, porque `calculate_vocational_scores` cuenta cada faltante como 0
+    (o como "no eligió" en los forced_choice). El resultado salía con cara de
+    lectura y era casi todo ceros, y de ahí se alimentaban la lectura con IA y
+    las recomendaciones.
+
+    El banco se pide a `test_para_usuario`, el mismo que le sirvió las preguntas
+    (la versión juvenil de 9°/10° o la adulta), y no a `get_test_by_id`: así la
+    regla es "todas las que le mostramos", no las de otro banco. Hoy las dos
+    versiones comparten ids, pero si alguna vez divergen esto sigue siendo cierto.
+    Ningún test del catálogo tiene preguntas opcionales; si aparece una, que lo
+    declare con `"optional": True` y queda fuera de la cuenta.
+
+    `None` y "" cuentan como sin responder: es lo que manda un formulario que
+    tiene la llave pero no la respuesta.
+    """
+    test = vocational_bank_selector.test_para_usuario(test_id, user) or get_test_by_id(test_id)
+    respuestas = answers or {}
+    return [
+        q["id"]
+        for q in (test or {}).get("questions", [])
+        if not q.get("optional") and respuestas.get(q["id"]) in (None, "")
+    ]
+
+
 def _disclaimer_accepted(user: User, test_id: str) -> bool:
     """F-005 · ¿el estudiante aceptó la versión VIGENTE del aviso para este test?
 
@@ -202,6 +230,20 @@ def submit_test(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Debes aceptar el aviso legal antes de enviar este test.",
+        )
+
+    # Va DESPUÉS de los gates: a un menor sin consentimiento o a quien no aceptó
+    # el aviso se le dice eso primero, que es lo que tiene que resolver.
+    faltan = _preguntas_sin_responder(test_id, current_user, request.answers)
+    if faltan:
+        n = len(faltan)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "Te falta 1 pregunta por responder. Respóndela para ver tu resultado."
+                if n == 1
+                else f"Te faltan {n} preguntas por responder. Respóndelas todas para ver tu resultado."
+            ),
         )
 
     scores = calculate_vocational_scores(test_id, request.answers)

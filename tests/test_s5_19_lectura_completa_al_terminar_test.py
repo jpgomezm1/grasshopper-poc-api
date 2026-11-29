@@ -19,7 +19,7 @@ from app.api.v1 import recommendations as rec
 from app.api.v1 import vocational_tests as ruta
 from app.db import database
 from tests.test_bot_gratuito_b4 import app_db  # noqa: F401
-from tests.test_s5_15_lectura_en_segundo_plano import _cliente, _estudiante
+from tests.test_s5_15_lectura_en_segundo_plano import _cliente, _completas, _estudiante
 
 pytestmark = pytest.mark.planes_reales
 
@@ -48,7 +48,7 @@ def test_con_plan_pago_guardar_el_test_prepara_la_lectura_completa(entorno):
     app, Sesion, generadas = entorno
     _estudiante(Sesion, "pago@s519.dev", con_resultado=False)
     with _cliente(app, "pago@s519.dev") as c:
-        assert c.post("/api/v1/vocational-tests/istrong/submit", json={"answers": {}}).status_code == 200
+        assert c.post("/api/v1/vocational-tests/istrong/submit", json={"answers": _completas("istrong")}).status_code == 200
     assert len(generadas) == 1
     assert rec._GENERATING == {}  # el candado se suelta al terminar
 
@@ -58,7 +58,7 @@ def test_sin_la_lectura_en_su_plan_no_gasta_ia(entorno, monkeypatch):
     _estudiante(Sesion, "gratis@s519.dev", plan=None, con_resultado=False)
     with _cliente(app, "gratis@s519.dev") as c:
         # iStrong es su test gratis de 11°: puede hacerlo, pero la lectura completa no es suya.
-        assert c.post("/api/v1/vocational-tests/istrong/submit", json={"answers": {}}).status_code == 200
+        assert c.post("/api/v1/vocational-tests/istrong/submit", json={"answers": _completas("istrong")}).status_code == 200
     assert generadas == []
 
 
@@ -71,7 +71,7 @@ def test_si_ya_hay_una_en_curso_no_lanza_otra(entorno):
     s.close()
     rec._GENERATING[uid] = time.time()
     with _cliente(app, "doble@s519.dev") as c:
-        assert c.post("/api/v1/vocational-tests/istrong/submit", json={"answers": {}}).status_code == 200
+        assert c.post("/api/v1/vocational-tests/istrong/submit", json={"answers": _completas("istrong")}).status_code == 200
     assert generadas == []
 
 

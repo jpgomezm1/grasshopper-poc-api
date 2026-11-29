@@ -298,7 +298,9 @@ def _students_filter_pipeline(
     students = base.order_by(User.created_at.desc()).limit(5000).all()
 
     user_ids = [u.id for u in students]
-    signals = school_panel_service._batch_student_signals(db, school_id, user_ids)
+    signals = school_panel_service._batch_student_signals(
+        db, school_id, user_ids, students
+    )
 
     # apply derived filters
     rows: List[StudentRow] = []

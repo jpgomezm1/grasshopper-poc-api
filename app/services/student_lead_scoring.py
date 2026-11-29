@@ -44,23 +44,9 @@ from app.db.models import (
 from app.schemas.school import StudentLeadScore
 
 
-# Maximum journey steps · used to derive a 0..1 progress ratio. The journey
-# uses 12 onboarding steps + 3 phases · we treat completed_steps length as
-# proxy and saturate at 12.
-_JOURNEY_TARGET_STEPS = 12
-
-
-def _journey_progress_ratio(session: JourneySession | None) -> float:
-    if session is None:
-        return 0.0
-    completed = session.completed_steps or []
-    if isinstance(completed, list):
-        n = len(completed)
-    else:
-        n = 0
-    if session.is_completed:
-        return 1.0
-    return min(1.0, n / float(_JOURNEY_TARGET_STEPS))
+# 29-11-2026 · el avance del proceso ya no se calcula aquí (antes: pasos del
+# wizard viejo / 12). Es `avance_service`, la misma cifra del Journey del
+# estudiante, del portal del colegio y del panel del acudiente.
 
 
 def _band(score: int) -> str:
@@ -84,10 +70,10 @@ def _rationale(
 ) -> str:
     """1-2 line narrative · plantilla determinística (D-005)."""
     bits: List[str] = []
-    if journey_progress >= 0.95:
-        bits.append("Journey completo")
+    if journey_progress >= 1.0:
+        bits.append("Proceso completo")
     elif journey_progress >= 0.5:
-        bits.append(f"Journey al {int(journey_progress * 100)}%")
+        bits.append(f"Avance del proceso al {round(journey_progress * 100)}%")
     if tests_completed >= 3:
         bits.append(f"{tests_completed} tests aplicados")
     elif tests_completed >= 1:
@@ -117,12 +103,12 @@ def _rationale(
 def _score_one(
     *,
     user: User,
-    session: JourneySession | None,
+    avance: float,
     tests_completed: int,
     has_profile: bool,
     has_open_contact_request: bool,
 ) -> StudentLeadScore:
-    journey_progress = _journey_progress_ratio(session)
+    journey_progress = avance
     score_f = 0.0
 
     # journey progress · 30 pts
@@ -229,27 +215,17 @@ def score_students_for_school(
         .all()
     )
 
-    # La sesión canónica de cada uno · la más antigua CON respuestas, misma
-    # regla que `services/sesion_canonica.py` y que el CRM. El avance del
-    # journey pesa 30 de los 100 puntos de este score, así que elegir mal la
-    # sesión no descuadra un dato de pantalla: mueve el lead de banda.
-    sessions_by_user: dict[UUID, JourneySession] = {}
-    sessions = (
-        db.query(JourneySession)
-        .filter(JourneySession.user_id.in_(user_ids))
-        .order_by(JourneySession.created_at.asc(), JourneySession.id.asc())
-        .all()
-    )
-    for s in sessions:
-        previa = sessions_by_user.get(s.user_id)
-        if previa is None or (not previa.answers and s.answers):
-            sessions_by_user[s.user_id] = s
+    # El avance del proceso · `avance_service`, la misma cifra que ven el
+    # estudiante, su colegio y su familia. Pesa 30 de los 100 puntos.
+    from app.services import avance_service
+
+    avances = avance_service.avances_de(db, students)
 
     rows: List[StudentLeadScore] = []
     for user in students:
         row = _score_one(
             user=user,
-            session=sessions_by_user.get(user.id),
+            avance=avances[user.id].proporcion,
             tests_completed=int(test_counts.get(user.id, 0)),
             has_profile=user.id in profile_users,
             has_open_contact_request=(

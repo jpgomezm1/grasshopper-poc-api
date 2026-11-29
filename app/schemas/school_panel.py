@@ -127,6 +127,12 @@ class JournalEntrySummary(BaseModel):
     auto_generated: bool = False
 
 
+class AvancePaso(BaseModel):
+    id: str
+    titulo: str
+    hecho: bool
+
+
 class StudentDetailResponse(BaseModel):
     id: UUID
     email: str
@@ -134,7 +140,13 @@ class StudentDetailResponse(BaseModel):
     school_id: UUID
 
     journey_status: JourneyStatus
+    # 29-11-2026 · es el avance de `avance_service`: la MISMA cifra que ven el
+    # estudiante en su Journey y su acudiente. El nombre del campo se quedó
+    # por compatibilidad con el front y el CSV.
     completion_pct: int = Field(ge=0, le=100)
+    # Los pasos que cuentan, para que el colegio vea de dónde sale el número
+    # ("1 de 6 pasos") en vez de un porcentaje sin explicación.
+    avance_pasos: List["AvancePaso"] = Field(default_factory=list)
     onboarding_status: str
     english_cefr_level: Optional[str] = None
 

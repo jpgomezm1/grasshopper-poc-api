@@ -3,7 +3,8 @@
 Centralizes the cohort-level logic exposed by `/school/me/*`:
 
     - `classify_journey(user, ...)`       · journey_status decision (GH-S9-BE-04)
-    - `compute_completion_pct(user, ...)` · 0-100 progress proxy
+    - el avance (0-100) · NO se calcula aquí: es `avance_service`, la misma
+      cifra que ven el estudiante y su acudiente (29-11-2026)
     - `build_dashboard_kpis(school)`      · cached 5 min per school
     - `build_cohort_reports(school)`      · cohort distributions
     - `students_query(school)`            · filter + paginate scaffold
@@ -71,39 +72,19 @@ _TTL_SECONDS = 300  # 5 minutes
 # Classification logic · GH-S9-BE-04
 # ============================================================================
 
-# Public so QA-02 can import it directly.
-COMPLETION_WEIGHTS = {
-    "onboarding_completed": 20,    # finished onboarding
-    "tests_per_unit": 12,          # each completed test (cap 5 → 60)
-    "consolidated_profile": 12,    # has cached IA profile
-    "saved_offers": 4,             # at least one bookmarked oferta
-    "report_generated": 4,         # at least one PDF report
-}
+# 29-11-2026 · el avance ya no tiene fórmula propia aquí. Antes era
+# onboarding 20 + 12 por test + perfil IA 12 + oferta guardada 4 + reporte 4, y
+# el mismo estudiante salía 20 % aquí, 30 % para su acudiente y 17 % en su
+# Journey. Ahora `completion_pct` ES `avance_service` (pasos hechos / pasos de
+# su grado) y los umbrales se leen sobre esa cifra:
 LOST_INACTIVE_DAYS = 21  # if last activity > 21d AND not completed → "perdido"
-DECIDED_MIN_PCT = 80     # >=80% → "completado" (a.k.a. decidido)
-PROGRESS_MIN_PCT = 15    # >=15% → "en_progreso"
-
-
-def compute_completion_pct(
-    *,
-    onboarding_completed: bool,
-    tests_completed: int,
-    has_profile: bool,
-    has_saved: bool,
-    has_report: bool,
-) -> int:
-    """Deterministic 0-100 completion score · drives classification."""
-    score = 0
-    if onboarding_completed:
-        score += COMPLETION_WEIGHTS["onboarding_completed"]
-    score += min(5, max(0, tests_completed)) * COMPLETION_WEIGHTS["tests_per_unit"]
-    if has_profile:
-        score += COMPLETION_WEIGHTS["consolidated_profile"]
-    if has_saved:
-        score += COMPLETION_WEIGHTS["saved_offers"]
-    if has_report:
-        score += COMPLETION_WEIGHTS["report_generated"]
-    return max(0, min(100, score))
+# "Completado" = hizo TODOS los pasos de su proceso. Con la fórmula vieja 80
+# era "casi todo"; con pasos de igual peso, 80 dejaría "completado" a quien aún
+# no tiene rutas (5 de 6), y eso no se le puede explicar a un rector.
+DECIDED_MIN_PCT = 100
+# "En progreso" = ya hizo al menos un paso. El 15 viejo dejaba "no iniciado" a
+# quien solo terminó el onboarding si su grado tiene 7 pasos (1/7 = 14 %).
+PROGRESS_MIN_PCT = 1
 
 
 def classify_journey(
@@ -171,15 +152,10 @@ def _student_signal(db: DBSession, user: User) -> Dict[str, Any]:
         db.query(Report.id).filter(Report.user_id == user.id).first() is not None
     )
 
-    onboarding_completed = user.onboarding_status == OnboardingStatus.COMPLETED
+    from app.services import avance_service
 
-    completion_pct = compute_completion_pct(
-        onboarding_completed=onboarding_completed,
-        tests_completed=int(tests_count),
-        has_profile=has_profile,
-        has_saved=has_saved,
-        has_report=has_report,
-    )
+    avance = avance_service.avance_de(db, user)
+    completion_pct = avance.porcentaje
 
     last_active_at = user.updated_at  # proxy: any mutation bumps updated_at
 
@@ -189,6 +165,7 @@ def _student_signal(db: DBSession, user: User) -> Dict[str, Any]:
         "has_saved": has_saved,
         "has_report": has_report,
         "completion_pct": completion_pct,
+        "avance": avance,
         "journey_status": classify_journey(
             completion_pct=completion_pct,
             last_active_at=last_active_at,
@@ -198,7 +175,10 @@ def _student_signal(db: DBSession, user: User) -> Dict[str, Any]:
 
 
 def _batch_student_signals(
-    db: DBSession, school_id: UUID, user_ids: List[UUID]
+    db: DBSession,
+    school_id: UUID,
+    user_ids: List[UUID],
+    users: Optional[List[User]] = None,
 ) -> Dict[UUID, Dict[str, Any]]:
     """Batched signals for cohort listing.
 
@@ -244,8 +224,16 @@ def _batch_student_signals(
     )
     report_set = {r[0] for r in report_rows}
 
+    # El avance · la misma cifra que ve el estudiante (`avance_service`).
+    from app.services import avance_service
+
+    if users is None:
+        users = db.query(User).filter(User.id.in_(user_ids)).all()
+    avances = avance_service.avances_de(db, users)
+
     return {
         uid: {
+            "avance": avances.get(uid),
             "tests_completed_count": int(tests_map.get(uid, 0)),
             "has_consolidated_profile": uid in profile_set,
             "has_saved": uid in saved_set,
@@ -253,6 +241,12 @@ def _batch_student_signals(
         }
         for uid in user_ids
     }
+
+
+def _pct(sig: Dict[str, Any]) -> int:
+    """El avance de una fila de señales · 0 si no se calculó (sin estudiante)."""
+    avance = sig.get("avance")
+    return int(avance.porcentaje) if avance is not None else 0
 
 
 # ============================================================================
@@ -279,7 +273,7 @@ def build_dashboard_kpis(
         .all()
     )
     student_ids = [u.id for u in students]
-    signals = _batch_student_signals(db, school.id, student_ids)
+    signals = _batch_student_signals(db, school.id, student_ids, students)
 
     buckets = Counter()
     completed_journey = 0
@@ -287,13 +281,7 @@ def build_dashboard_kpis(
     pcts: List[int] = []
     for u in students:
         sig = signals.get(u.id, {})
-        completion_pct = compute_completion_pct(
-            onboarding_completed=u.onboarding_status == OnboardingStatus.COMPLETED,
-            tests_completed=sig.get("tests_completed_count", 0),
-            has_profile=sig.get("has_consolidated_profile", False),
-            has_saved=sig.get("has_saved", False),
-            has_report=sig.get("has_report", False),
-        )
+        completion_pct = _pct(sig)
         status = classify_journey(
             completion_pct=completion_pct,
             last_active_at=u.updated_at,
@@ -431,7 +419,7 @@ def build_cohort_reports(
         .all()
     )
     student_ids = [u.id for u in students]
-    signals = _batch_student_signals(db, school.id, student_ids)
+    signals = _batch_student_signals(db, school.id, student_ids, students)
 
     journey_counter: Counter = Counter()
     holland_counter: Counter = Counter()
@@ -441,13 +429,7 @@ def build_cohort_reports(
 
     for u in students:
         sig = signals.get(u.id, {})
-        completion_pct = compute_completion_pct(
-            onboarding_completed=u.onboarding_status == OnboardingStatus.COMPLETED,
-            tests_completed=sig.get("tests_completed_count", 0),
-            has_profile=sig.get("has_consolidated_profile", False),
-            has_saved=sig.get("has_saved", False),
-            has_report=sig.get("has_report", False),
-        )
+        completion_pct = _pct(sig)
         status = classify_journey(
             completion_pct=completion_pct,
             last_active_at=u.updated_at,
@@ -563,13 +545,7 @@ def build_student_row(
     user: User, signals: Dict[str, Any], now: Optional[datetime] = None
 ) -> StudentRow:
     now = now or datetime.utcnow()
-    completion_pct = compute_completion_pct(
-        onboarding_completed=user.onboarding_status == OnboardingStatus.COMPLETED,
-        tests_completed=signals.get("tests_completed_count", 0),
-        has_profile=signals.get("has_consolidated_profile", False),
-        has_saved=signals.get("has_saved", False),
-        has_report=signals.get("has_report", False),
-    )
+    completion_pct = _pct(signals)
     status = classify_journey(
         completion_pct=completion_pct,
         last_active_at=user.updated_at,
@@ -701,6 +677,7 @@ def build_student_detail(
         school_id=user.school_id,
         journey_status=sig["journey_status"],
         completion_pct=sig["completion_pct"],
+        avance_pasos=sig["avance"].como_dict()["pasos"],
         onboarding_status=user.onboarding_status.value if hasattr(user.onboarding_status, "value") else str(user.onboarding_status),
         english_cefr_level=user.english_cefr_level,
         tests=tests,

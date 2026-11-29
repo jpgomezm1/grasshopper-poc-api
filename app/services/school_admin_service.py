@@ -690,6 +690,12 @@ def list_children_for_parent(
         return []
     student_ids = [r.student_user_id for r in rels]
     students = db.query(User).filter(User.id.in_(student_ids)).all()
+    # 29-11-2026 · el avance es el de `avance_service`, el mismo que ven el hijo
+    # en su Journey y el colegio. Antes aquí había otra fórmula (onboarding 30 +
+    # 12,5 por test + perfil IA 20) y el papá veía 30 % donde el hijo veía 17 %.
+    from app.services import avance_service
+
+    avances = avance_service.avances_de(db, students)
     children: List[Dict[str, Any]] = []
     for s in students:
         tests_count = (
@@ -707,16 +713,7 @@ def list_children_for_parent(
             .first()
             is not None
         )
-        # Progress proxy: tests + onboarding
-        pct = 0.0
-        if s.onboarding_status == OnboardingStatus.COMPLETED:
-            pct += 30.0
-        elif s.onboarding_status == OnboardingStatus.IN_PROGRESS:
-            pct += 15.0
-        pct += min(50.0, tests_count * 12.5)
-        if has_profile:
-            pct += 20.0
-        pct = round(min(100.0, pct), 1)
+        pct = avances[s.id].porcentaje
         children.append(
             {
                 "student_user_id": s.id,

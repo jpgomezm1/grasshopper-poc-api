@@ -149,8 +149,15 @@ def _seed_student(
     has_profile=False,
     has_report=False,
     last_active_offset_days=None,
+    english=False,
+    routes=0,
 ):
-    """Create a student with synthetic signals for classification tests."""
+    """Create a student with synthetic signals for classification tests.
+
+    29-11-2026 · "completado" es ahora avance 100 % (`avance_service`): sin
+    grado conocido, onboarding + 1 test + inglés + 3 tests + una ruta. Por eso
+    `english` y `routes`: con perfil IA y reporte ya no basta.
+    """
     from app.db.models import (
         ConsolidatedProfileCache,
         OnboardingStatus,
@@ -169,10 +176,24 @@ def _seed_student(
         role=UserRole.STUDENT,
         school_id=UUID(str(school_id)),
         onboarding_status=OnboardingStatus(onboarding),
+        english_test_completed=english,
     )
     db.add(u)
     db.commit()
     db.refresh(u)
+    if routes:
+        from app.db.models import Route, RouteStatus, Session as JourneySession
+
+        sess = JourneySession(user_id=u.id)
+        db.add(sess)
+        db.flush()
+        for i in range(routes):
+            db.add(Route(
+                session_id=sess.id, key=f"ruta_{i}", name=f"Ruta {i}", why="x",
+                what_it_looks_like="x", next_step="x", is_generic=False,
+                status=RouteStatus.ACTIVE,
+            ))
+        db.commit()
 
     # tests
     for i in range(tests):
@@ -238,6 +259,7 @@ def test_school_admin_dashboard_kpis_reflect_cohort(app_with_db):
     _seed_student(
         SessionLocal, school_a, "decidido@andino.com",
         onboarding="completed", tests=5, has_profile=True, has_report=True,
+        english=True, routes=1,
     )
     _seed_student(
         SessionLocal, school_a, "progreso@andino.com",
@@ -629,55 +651,47 @@ def test_logo_upload_school_admin_only(app_with_db):
 
 
 def test_classification_logic_unit():
-    """GH-S9-BE-04 · the pure helpers."""
-    from app.services.school_panel_service import (
-        classify_journey,
-        compute_completion_pct,
-        DECIDED_MIN_PCT,
-    )
+    """GH-S9-BE-04 · the pure helpers · sobre el avance único (29-11-2026)."""
+    from app.services.avance_service import calcular
+    from app.services.school_panel_service import classify_journey, DECIDED_MIN_PCT
 
-    # decidido: 100% completion
-    pct = compute_completion_pct(
-        onboarding_completed=True,
-        tests_completed=5,
-        has_profile=True,
-        has_saved=True,
-        has_report=True,
+    def pct(**kw):
+        base = dict(
+            tramo="grado_11", onboarding_completo=False, tests_hechos=set(),
+            tests_hechos_n=0, ingles_hecho=False, rutas_activas=0,
+        )
+        base.update(kw)
+        return calcular(**base).porcentaje
+
+    # completado: todos los pasos de su grado
+    todo = pct(
+        onboarding_completo=True, tests_hechos={"istrong", "mbti", "bigfive"},
+        tests_hechos_n=3, ingles_hecho=True, rutas_activas=1,
     )
-    assert pct >= DECIDED_MIN_PCT
-    assert classify_journey(completion_pct=pct, last_active_at=datetime.utcnow()) == "completado"
+    assert todo == 100 == DECIDED_MIN_PCT
+    assert classify_journey(completion_pct=todo, last_active_at=datetime.utcnow()) == "completado"
+
+    # 5 de 6 pasos (sin rutas) NO es completado
+    casi = pct(
+        onboarding_completo=True, tests_hechos={"istrong", "mbti", "bigfive"},
+        tests_hechos_n=3, ingles_hecho=True,
+    )
+    assert casi == 83
+    assert classify_journey(completion_pct=casi, last_active_at=datetime.utcnow()) == "en_progreso"
 
     # no_iniciado: nothing done
-    pct = compute_completion_pct(
-        onboarding_completed=False,
-        tests_completed=0,
-        has_profile=False,
-        has_saved=False,
-        has_report=False,
-    )
-    assert pct == 0
-    assert classify_journey(completion_pct=pct, last_active_at=None) == "no_iniciado"
+    assert pct() == 0
+    assert classify_journey(completion_pct=0, last_active_at=None) == "no_iniciado"
 
     # perdido: started but ghosted
-    pct = compute_completion_pct(
-        onboarding_completed=True,
-        tests_completed=1,
-        has_profile=False,
-        has_saved=False,
-        has_report=False,
-    )
+    p = pct(onboarding_completo=True, tests_hechos={"mbti"}, tests_hechos_n=1)
     last = datetime.utcnow() - timedelta(days=40)
-    assert classify_journey(completion_pct=pct, last_active_at=last) == "perdido"
+    assert classify_journey(completion_pct=p, last_active_at=last) == "perdido"
 
-    # en_progreso: active and below 80%
-    pct = compute_completion_pct(
-        onboarding_completed=True,
-        tests_completed=2,
-        has_profile=False,
-        has_saved=False,
-        has_report=False,
-    )
-    assert classify_journey(completion_pct=pct, last_active_at=datetime.utcnow()) == "en_progreso"
+    # en_progreso: solo el onboarding ya cuenta (1 de 6 → 17 %)
+    p = pct(onboarding_completo=True)
+    assert p == 17
+    assert classify_journey(completion_pct=p, last_active_at=datetime.utcnow()) == "en_progreso"
 
 
 # ============================================================================
@@ -742,8 +756,8 @@ def test_student_filters_journey_status(app_with_db):
     school = _make_school(client, super_token, "Filter", "filter-school")
     _make_school_user(SessionLocal, school, "ad@filter.com", "school_admin")
 
-    _seed_student(SessionLocal, school, "ok1@filter.com", onboarding="completed", tests=5, has_profile=True, has_report=True)
-    _seed_student(SessionLocal, school, "ok2@filter.com", onboarding="completed", tests=5, has_profile=True, has_report=True)
+    _seed_student(SessionLocal, school, "ok1@filter.com", onboarding="completed", tests=5, has_profile=True, has_report=True, english=True, routes=1)
+    _seed_student(SessionLocal, school, "ok2@filter.com", onboarding="completed", tests=5, has_profile=True, has_report=True, english=True, routes=1)
     _seed_student(SessionLocal, school, "lost@filter.com", onboarding="completed", tests=1, last_active_offset_days=40)
 
     token = _login(client, "ad@filter.com", "schoolpass123")

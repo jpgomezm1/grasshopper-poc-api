@@ -74,7 +74,7 @@ from app.schemas.crm import (
 from app.services.ai_usage_service import record_ai_usage
 from app.services.sesion_canonica import sesion_canonica
 from app.services.student_lead_scoring import _band as score_band  # reuse banding
-from app.services.student_lead_scoring import _journey_progress_ratio
+from app.services import avance_service
 
 
 logger = logging.getLogger(__name__)
@@ -111,7 +111,7 @@ _SIGNAL_WEIGHTS = [
 def _compute_signals(
     *,
     user: User,
-    session: Optional[JourneySession],
+    avance: float,
     tests_completed: int,
     has_profile: bool,
     has_open_contact_request: bool,
@@ -126,7 +126,10 @@ def _compute_signals(
     score_f = 0.0
 
     # journey progress · 30 pts
-    journey_progress = _journey_progress_ratio(session)
+    # 29-11-2026 · `avance` (0..1) es el de `avance_service`: el mismo número
+    # que ven el estudiante, su colegio y su familia. Antes salía de los pasos
+    # del wizard viejo / 12 y el CRM decía otro avance para el mismo lead.
+    journey_progress = avance
     contrib = round(30.0 * journey_progress, 2)
     score_f += contrib
     signals.append(
@@ -136,9 +139,9 @@ def _compute_signals(
             weight=30,
             contributed=contrib,
             evidence=(
-                f"Journey al {int(journey_progress * 100)}%"
-                if journey_progress < 0.95
-                else "Journey completado"
+                f"Avance del proceso al {round(journey_progress * 100)}%"
+                if journey_progress < 1.0
+                else "Proceso completado"
             ),
         )
     )
@@ -384,6 +387,8 @@ def _bulk_score_users(
         uid: s.updated_at for uid, s in sessions_by_user.items()
     }
 
+    avances = avance_service.avances_de(db, users)
+
     out: Dict[UUID, Tuple[int, List[ScoreBreakdownSignal], int, bool, bool, Optional[datetime]]] = {}
     for u in users:
         tests_n = int(test_counts.get(u.id, 0))
@@ -391,7 +396,7 @@ def _bulk_score_users(
         has_contact = (u.gh_contact_status or "") in ("pending", "in_progress")
         score, signals = _compute_signals(
             user=u,
-            session=sessions_by_user.get(u.id),
+            avance=avances[u.id].proporcion,
             tests_completed=tests_n,
             has_profile=has_profile,
             has_open_contact_request=has_contact,
@@ -661,7 +666,7 @@ def _get_journey_snapshot(db: DBSession, user: User) -> CrmJourneySnapshot:
     # después de la buena, `updated_at desc` devolvía el cascarón y el lead
     # aparecía frío teniendo el journey hecho.
     sess = sesion_canonica(db, user.id)
-    journey_progress = _journey_progress_ratio(sess)
+    journey_progress = avance_service.avance_de(db, user).proporcion
 
     tests_q = (
         db.query(VocationalTestResult)
@@ -1298,7 +1303,7 @@ def regenerate_ai_analysis(
     has_contact = (user.gh_contact_status or "") in ("pending", "in_progress")
     score, signals = _compute_signals(
         user=user,
-        session=sess,
+        avance=avance_service.avance_de(db, user).proporcion,
         tests_completed=tests_n,
         has_profile=has_profile,
         has_open_contact_request=has_contact,
@@ -1359,7 +1364,7 @@ def get_lead_detail(
     has_contact = (user.gh_contact_status or "") in ("pending", "in_progress")
     score, signals = _compute_signals(
         user=user,
-        session=sess,
+        avance=avance_service.avance_de(db, user).proporcion,
         tests_completed=int(tests_n),
         has_profile=has_profile,
         has_open_contact_request=has_contact,

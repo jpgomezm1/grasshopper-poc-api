@@ -55,6 +55,7 @@ from app.services import notifications_service
 
 logger = logging.getLogger(__name__)
 from app.services import exam_prep_service
+from app.services import avance_service
 
 router = APIRouter(prefix="/me", tags=["StudentMe"])
 
@@ -556,6 +557,23 @@ class StudentDashboardResponse(BaseModel):
     # encuadre: un universitario de primer semestre y alguien que ya trabaja
     # caen los dos en "profesional", y "mover tu carrera" solo le habla al segundo.
     etapa: Optional[str] = None
+    # 29-11-2026 · el avance, calculado UNA vez en `avance_service`. Es la cifra
+    # que ven también su colegio (`completion_pct`) y su acudiente
+    # (`progress_pct`); el front la pinta tal cual en vez de calcularla.
+    avance: Optional["AvanceOut"] = None
+
+
+class AvancePasoOut(BaseModel):
+    id: str
+    titulo: str
+    hecho: bool
+
+
+class AvanceOut(BaseModel):
+    porcentaje: int
+    hechos: int
+    total: int
+    pasos: List[AvancePasoOut] = []
 
 
 class PasoDeTest(BaseModel):
@@ -672,6 +690,7 @@ def get_dashboard(
         ruta=exam_prep_service.ruta_del_estudiante(current_user),
         **_guia_de_su_etapa(db, current_user),
         etapa=(current_user.onboarding_answers or {}).get("life_stage"),
+        avance=AvanceOut(**avance_service.avance_de(db, current_user).como_dict()),
     )
 
 

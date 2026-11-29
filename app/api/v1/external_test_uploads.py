@@ -429,6 +429,7 @@ def retry_parse(
 def confirm_upload(
     upload_id: uuid.UUID,
     request: ConfirmRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
@@ -524,6 +525,19 @@ def confirm_upload(
             "confirm_upload: fallo invalidate_cache user_id=%s upload_id=%s",
             current_user.id,
             upload.id,
+            exc_info=True,
+        )
+
+    # S5-19 · igual que al terminar un test en la plataforma: si tiene la
+    # lectura completa en su plan, se genera ya en segundo plano y no cuando
+    # abra su perfil (donde esperaba ~90 s). Un test externo confirmado es un
+    # test nuevo para la lectura. Mismos candados y mismo costo (~US$0,11).
+    try:
+        from app.api.v1.recommendations import pregenerar_al_terminar_test
+        pregenerar_al_terminar_test(background_tasks, db, current_user)
+    except Exception:
+        logger.warning(
+            "confirm_upload: no se pudo lanzar la lectura completa en segundo plano",
             exc_info=True,
         )
 

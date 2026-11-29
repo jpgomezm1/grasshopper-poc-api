@@ -73,3 +73,43 @@ def test_si_ya_hay_una_en_curso_no_lanza_otra(entorno):
     with _cliente(app, "doble@s519.dev") as c:
         assert c.post("/api/v1/vocational-tests/istrong/submit", json={"answers": {}}).status_code == 200
     assert generadas == []
+
+
+def _carga_lista(Sesion, email):
+    """Un PDF ya leído por el parser, listo para que el estudiante lo confirme."""
+    from app.db.models import ExternalTestUpload, User
+    s = Sesion()
+    u = s.query(User).filter(User.email == email).one()
+    carga = ExternalTestUpload(
+        user_id=u.id, test_type="riasec", file_path="s519/r.pdf",
+        content_type="application/pdf", parsing_status="done",
+        parsed_data={"payload": {"holland_code": "ECR"}},
+    )
+    s.add(carga)
+    s.commit()
+    cid = str(carga.id)
+    s.close()
+    return cid
+
+
+def test_confirmar_un_test_externo_tambien_prepara_la_lectura(entorno):
+    """Un test subido en PDF es un test nuevo para la lectura: mismo trato que
+    uno hecho en la plataforma, para que no espere ~90 s al abrir su perfil."""
+    app, Sesion, generadas = entorno
+    _estudiante(Sesion, "pdf@s519.dev", con_resultado=False)
+    cid = _carga_lista(Sesion, "pdf@s519.dev")
+    with _cliente(app, "pdf@s519.dev") as c:
+        r = c.post(f"/api/v1/external-test-uploads/{cid}/confirm", json={})
+        assert r.status_code == 200, r.text
+    assert len(generadas) == 1
+
+
+def test_confirmar_un_test_externo_sin_plan_no_gasta_ia(entorno):
+    app, Sesion, generadas = entorno
+    _estudiante(Sesion, "pdfgratis@s519.dev", plan=None, con_resultado=False)
+    cid = _carga_lista(Sesion, "pdfgratis@s519.dev")
+    with _cliente(app, "pdfgratis@s519.dev") as c:
+        r = c.post(f"/api/v1/external-test-uploads/{cid}/confirm", json={})
+        # Que la confirmación SÍ pase: si no, la prueba no probaría nada.
+        assert r.status_code == 200, r.text
+    assert generadas == []

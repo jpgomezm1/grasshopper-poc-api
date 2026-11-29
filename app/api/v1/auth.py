@@ -189,7 +189,7 @@ def get_current_user(
     """Get current authenticated user from JWT token."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
+        detail="Tu sesión venció. Vuelve a iniciar sesión.",
         headers={"WWW-Authenticate": "Bearer"},
     )
 
@@ -279,7 +279,7 @@ def login(
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
+            detail="Correo o contraseña incorrectos.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -287,7 +287,7 @@ def login(
         _audit("auth.login_failed", user, {"reason": "user_disabled"})
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="User account is disabled",
+            detail="Tu cuenta está desactivada. Escríbele al administrador para reactivarla.",
         )
 
     # GH-SUPERADMIN-EXPERIENCE · Bloque A · suspended_at gate
@@ -300,7 +300,7 @@ def login(
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Su cuenta fue suspendida. Contacte al administrador.",
+            detail="Tu cuenta fue suspendida. Escríbele al administrador.",
         )
 
     # GH-S8 · D-017 · users from archived schools cannot log in
@@ -314,7 +314,7 @@ def login(
             )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Su colegio está archivado. Contacte al administrador de Mentoring.",
+                detail="Tu colegio está archivado. Escríbele al administrador de Mentoring.",
             )
 
     access_token = create_access_token(data={"sub": str(user.id)})
@@ -436,6 +436,10 @@ def _register_student_internal(
 
     existing_user = db.query(User).filter(User.email == request.email.lower()).first()
     if existing_user:
+        # Se queda en inglés A PROPÓSITO: RegisterPage.tsx (S5-10) reconoce este
+        # caso con /already registered/ para ofrecer "entrar" o "recuperar la
+        # contraseña", y el usuario nunca ve este texto. Traducirlo sin cambiar
+        # el front volvería a dejarlo sin salida.
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered",
@@ -525,27 +529,27 @@ def register_school_user(
     if current_user.role != UserRole.SUPER_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden · only super_admin can create school staff users.",
+            detail="Solo un super administrador puede crear cuentas del equipo de un colegio.",
         )
 
     if request.role not in (UserRole.PSYCHOLOGIST, UserRole.SCHOOL_ADMIN):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="role must be psychologist or school_admin.",
+            detail="El rol tiene que ser psychologist o school_admin.",
         )
 
     school = db.query(School).filter(School.id == request.school_id).first()
     if not school:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="School not found.",
+            detail="No encontramos ese colegio.",
         )
 
     existing_user = db.query(User).filter(User.email == request.email.lower()).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered.",
+            detail="Ese correo ya tiene una cuenta.",
         )
 
     user = User(
@@ -591,12 +595,12 @@ def invite_student(
     if current_user.role != UserRole.SCHOOL_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden · only school_admin can invite students.",
+            detail="Solo el administrador del colegio puede invitar estudiantes.",
         )
     if not current_user.school_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="School admin must be linked to a school.",
+            detail="Tu cuenta de administrador no está vinculada a ningún colegio.",
         )
 
     # license + seats enforcement
@@ -607,7 +611,7 @@ def invite_student(
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered.",
+            detail="Ese correo ya tiene una cuenta.",
         )
 
     user = User(
@@ -973,7 +977,7 @@ def reset_password(request: ResetPasswordRequest, db: DBSession = Depends(get_db
     if not user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Token inválido o expirado."
+            detail="Este enlace ya no sirve: venció o ya se usó. Pide uno nuevo."
         )
 
     # Check token expiration (treat missing expiry as expired for safety)
@@ -984,7 +988,7 @@ def reset_password(request: ResetPasswordRequest, db: DBSession = Depends(get_db
         db.commit()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="El enlace de recuperación ha expirado. Solicita uno nuevo."
+            detail="Este enlace ya venció. Pide uno nuevo."
         )
 
     # Validate new password strength (must match frontend rules)

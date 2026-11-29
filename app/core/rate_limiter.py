@@ -65,7 +65,12 @@ class RateLimitExceeded(HTTPException):
     def __init__(self, retry_after: int, limit_str: str) -> None:
         super().__init__(
             status_code=429,
-            detail=f"Rate limit exceeded · {limit_str}",
+            # Lo ve la persona (p. ej. al quinto intento de login en un minuto):
+            # va en español. El caso para máquinas es `error: rate_limit_exceeded`.
+            detail=(
+                "Hiciste demasiados intentos seguidos. Espera "
+                f"{max(retry_after, 1)} segundos y vuelve a intentarlo."
+            ),
             headers={"Retry-After": str(max(retry_after, 1))},
         )
         self.retry_after = retry_after

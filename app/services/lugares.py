@@ -28,10 +28,13 @@ qué hacer, pero no puede confundirlos con un país de verdad.
 """
 from __future__ import annotations
 
+import json
+import os
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Dict, Optional
+from functools import lru_cache
+from typing import Dict, Optional, Tuple
 
 
 @dataclass(frozen=True)
@@ -339,3 +342,61 @@ def nombre_de_ciudad(ciudad: Optional[str]) -> Optional[str]:
         return None
     limpio = re.sub(r"\s+", " ", str(ciudad)).strip()
     return limpio or None
+
+
+# ---------------------------------------------------------------------------
+# Coordenadas · tabla estática versionada (2026-11-29)
+# ---------------------------------------------------------------------------
+#
+# El mapa salía vacío: dependía sólo de la tabla `lugares`, que se llena
+# preguntándole a Nominatim y nunca se llenó en producción. Ahora las
+# coordenadas salen de `app/data/coordenadas_ciudades.json`, generado UNA vez
+# con `scripts/generar_coordenadas_ciudades.py` desde GeoNames (CC BY 4.0):
+# sin servicios de pago y sin llamar a nadie en caliente.
+#
+# Tres precisiones, de más a menos, y la pantalla las distingue:
+#   * `ciudad` · el lugar casó con una ciudad de GeoNames en ese país.
+#   * `region` · el campo es un estado o provincia (`Ontario`); el punto es el
+#                centroide de sus ciudades. Orienta, no ubica la universidad.
+#   * `pais`   · no casó (`Cornwall`, `South Wales`, ciudades nuevas que aún no
+#                están en la tabla). Cae al centroide del país y se dice.
+
+PRECISION_PAIS = "pais"
+
+_RUTA_COORDENADAS = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "data", "coordenadas_ciudades.json",
+)
+
+
+@lru_cache(maxsize=1)
+def _tabla_de_coordenadas() -> dict:
+    """Se lee una vez por proceso · son ~200 KB y no cambian sin un deploy."""
+    try:
+        with open(_RUTA_COORDENADAS, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        # Sin la tabla el mapa vuelve a salir vacío, pero el endpoint no se cae:
+        # la lista por lugar sigue funcionando y `lugares_sin_coordenadas` lo
+        # dice. Mejor eso que un 500 en toda la pestaña.
+        return {"ciudades": {}, "paises": {}}
+
+
+def coordenadas_de(clave: Optional[str]) -> Optional[Tuple[float, float, str]]:
+    """`(lat, lng, precision)` de un lugar, o `None` si no hay de dónde sacarla.
+
+    Primero la ciudad (o región) de la tabla; si la clave no está, el centroide
+    de su país con `precision='pais'`. `None` sólo cuando ni el país tiene
+    centroide (Chipre del Norte no tiene fila propia, y prestarle el de Chipre
+    sería inventar).
+    """
+    if not clave or ":" not in clave:
+        return None
+    tabla = _tabla_de_coordenadas()
+    fila = tabla.get("ciudades", {}).get(clave)
+    if fila and fila.get("lat") is not None and fila.get("lng") is not None:
+        return float(fila["lat"]), float(fila["lng"]), fila.get("precision") or "ciudad"
+    pais = tabla.get("paises", {}).get(clave.split(":", 1)[0].upper())
+    if pais:
+        return float(pais["lat"]), float(pais["lng"]), PRECISION_PAIS
+    return None

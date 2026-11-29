@@ -32,6 +32,7 @@ from app.db.database import get_db
 from app.db.models import Lugar, Program, ProgramaInvestigado, User
 from app.services.auth_service import get_current_user
 from app.services.lugares import (
+    coordenadas_de,
     es_pais_desconocido,
     nombre_de_ciudad,
     pais_canonico,
@@ -50,7 +51,8 @@ class LugarOut(BaseModel):
     pais_iso: str
     lat: Optional[float] = None
     lng: Optional[float] = None
-    #: ciudad | region | sin_resolver | None (todavía no geocodificado)
+    #: ciudad | region | pais (centroide del país: no casó la ciudad) |
+    #: sin_resolver | None (sin coordenadas)
     precision: Optional[str] = None
     instituciones: int = 0
     programas: int = 0
@@ -63,6 +65,9 @@ class SinUbicacion(BaseModel):
     programas: int = 0
     #: Lugares con ciudad pero sin coordenadas (no geocodificados o irresolubles).
     lugares_sin_coordenadas: int = 0
+    #: Lugares que SÍ salen en el mapa pero en un punto aproximado (región o
+    #: centroide del país) · la pantalla lo dice para que nadie lea "aquí queda".
+    lugares_aproximados: int = 0
 
 
 class LugaresOut(BaseModel):
@@ -176,6 +181,10 @@ def listar_lugares(
             func.count(ProgramaInvestigado.id),
             ProgramaInvestigado.institucion,
         )
+        # Sólo los activos, como la lista y la búsqueda (`programs.py`,
+        # `busqueda_programas.py`): contando también los dados de baja (15.216
+        # el 29-11), el pin prometía más programas de los que la lista muestra.
+        .filter(ProgramaInvestigado.activo.is_(True))
         .group_by(
             ProgramaInvestigado.ciudad,
             ProgramaInvestigado.pais,
@@ -197,12 +206,31 @@ def listar_lugares(
             fila.lng = lugar.lng
             fila.precision = lugar.precision
 
+    # --- Coordenadas · la tabla estática del repo ---------------------------
+    # La caché de arriba sólo se llena corriendo `geocodificar_lugares.py`
+    # (Nominatim), y en producción nunca se corrió: por eso el mapa salía con
+    # 0 pines. Lo que la caché no tenga lo pone la tabla generada desde
+    # GeoNames (`services/lugares.coordenadas_de`), y si la ciudad no está, el
+    # centroide del país marcado `pais`. La caché manda cuando existe porque es
+    # una consulta puntual a un geocodificador, más fina que un emparejamiento
+    # por nombre.
+    for fila in acumulado.values():
+        if fila.lat is not None and fila.lng is not None:
+            continue
+        coords = coordenadas_de(fila.clave)
+        if coords:
+            fila.lat, fila.lng, fila.precision = coords
+
     lugares = list(acumulado.values())
     if pais:
         lugares = [l for l in lugares if l.pais_iso.lower() == pais.strip().lower()]
 
     sin_ubicacion.lugares_sin_coordenadas = sum(
         1 for l in lugares if l.lat is None or l.lng is None
+    )
+    sin_ubicacion.lugares_aproximados = sum(
+        1 for l in lugares
+        if l.lat is not None and l.precision in ("region", "pais")
     )
 
     # Más oferta primero · es el orden con el que se leen tanto la lista como

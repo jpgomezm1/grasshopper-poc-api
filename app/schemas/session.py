@@ -131,6 +131,12 @@ class JourneyResponse(BaseModel):
     # `sessions.answers`, no esta respuesta, y con el flag apagado el contrato
     # es idéntico al de siempre.
     acepta_texto_libre: bool = False
+    # 2026-11-29 · abrir Mi proceso no genera IA. Si el paso necesita un texto de
+    # Hopper (reflexión, síntesis, rutas) y no está guardado, `contenido_pendiente`
+    # le dice al front que ofrezca "Preparar"; si lo guardado es de antes de un
+    # cambio (un test nuevo), se sirve igual con `contenido_desactualizado`.
+    contenido_pendiente: bool = False
+    contenido_desactualizado: bool = False
 
     # AI-generated content for reflections
     reflection_content: Optional[str] = None

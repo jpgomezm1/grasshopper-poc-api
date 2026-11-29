@@ -68,7 +68,9 @@ def create_new_session(
         seed_session_from_onboarding(session, current_user.onboarding_answers)
         db.commit()
         db.refresh(session)
-        return build_journey_response(db, session)
+        # El front lo llama al abrir Mi proceso para retomar: es lectura, no
+        # genera IA (2026-11-29). Ver `build_journey_response(generar=False)`.
+        return build_journey_response(db, session, generar=False)
 
     # Rate limit por IP SOLO para creación anónima (auditoría R5).
     from app.core.rate_limiter import rate_limit
@@ -76,7 +78,7 @@ def create_new_session(
     rate_limit("30/hour", scope="anon_sessions")(request)
 
     session = create_session(db)
-    return build_journey_response(db, session)
+    return build_journey_response(db, session, generar=False)
 
 
 @router.get("/{session_id}", response_model=JourneyResponse)
@@ -94,7 +96,43 @@ def get_session_state(
     session = get_session(db, session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    return build_journey_response(db, session)
+    # 2026-11-29 · abrir una pantalla nunca genera IA: solo lo guardado.
+    return build_journey_response(db, session, generar=False)
+
+
+def _gate_del_dueno(db: DBSession, session: Session, current_user: User) -> None:
+    """M-006 · el consentimiento parental se evalúa sobre el DUEÑO de la sesión."""
+    gate_subject = current_user
+    if session.user_id is not None and session.user_id != current_user.id:
+        owner = db.query(User).filter(User.id == session.user_id).first()
+        if owner is not None:
+            gate_subject = owner
+    if parental_consent_service.needs_parental_consent(gate_subject):
+        raise HTTPException(
+            status_code=403, detail="minor_parental_consent_required"
+        )
+
+
+@router.post(
+    "/{session_id}/preparar",
+    response_model=JourneyResponse,
+    dependencies=[Depends(rate_limit("10/minute", scope="journey_preparar"))],
+)
+def preparar_contenido(
+    session_id: UUID,
+    db: DBSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """El botón "Preparar" del paso actual · 2026-11-29.
+
+    Cuando el GET dice `contenido_pendiente` (o `contenido_desactualizado`), el
+    estudiante lo pide aquí: genera la reflexión, la síntesis o las rutas del
+    paso en el que está y las guarda. Mismo candado de consentimiento que
+    contestar un paso, porque genera con los datos del menor.
+    """
+    session = assert_session_access(session_id, current_user, db)
+    _gate_del_dueno(db, session, current_user)
+    return build_journey_response(db, session, generar=True)
 
 
 @router.post("/{session_id}/events", response_model=JourneyResponse)

@@ -136,7 +136,9 @@ def correr(
     )
 
 
-@router.get(
+# 2026-11-29 · POST y no GET: redacta con el modelo hasta 50 mensajes. Un GET no
+# genera IA (auditoría UI/UX del 29-11); esto es una acción de super_admin.
+@router.post(
     "/preview",
     response_model=List[LineaPreview],
     summary="RM-1 · a quién se le escribiría y qué · NO envía",

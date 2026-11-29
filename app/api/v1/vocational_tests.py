@@ -275,8 +275,9 @@ def submit_test(
 
     db.commit()
 
-    # GH-S6 · invalidate the consolidated profile cache so the next
-    # `GET /recommendations/me` regenerates with the new test data.
+    # GH-S6 · invalidate the consolidated profile cache: desde el 2026-11-29 el
+    # GET /recommendations/me no regenera; la marca como desactualizada (`stale`)
+    # y la pregeneración de abajo (S5-19) la rehace si el plan la incluye.
     try:
         from app.services.consolidation_service import invalidate_cache
         invalidate_cache(db, current_user.id)
@@ -347,28 +348,11 @@ def get_test_result(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{test_id}/interpretation", dependencies=[Depends(requiere_lectura_nueva)])
-def get_test_interpretation(
-    test_id: str,
-    background: BackgroundTasks,
-    force: bool = False,
-    only_cached: bool = False,
-    current_user: User = Depends(get_current_user),
-    db: DBSession = Depends(get_db),
-):
-    """Explicación en prosa del resultado de este test para ESTE estudiante.
-
-    Feedback A1: "cada test tiene que darle más información al estudiante y su
-    familia". Se genera bajo demanda la primera vez y se cachea contra el hash de
-    los scores: si el estudiante repite el test, se regenera sola.
-
-    Si la IA falla, responde 200 con `available: false` en vez de romper: el
-    resultado del test (los puntajes, las barras) tiene que seguir viéndose.
-    """
+def _resultado_y_test(db: DBSession, user: User, test_id: str) -> VocationalTestResult:
     result = (
         db.query(VocationalTestResult)
         .filter(
-            VocationalTestResult.user_id == current_user.id,
+            VocationalTestResult.user_id == user.id,
             VocationalTestResult.test_id == test_id,
         )
         .first()
@@ -379,37 +363,44 @@ def get_test_interpretation(
             detail="Todavía no has completado este test.",
         )
 
-    test = get_test_by_id(test_id)
-    if not test:
+    if not get_test_by_id(test_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Test no encontrado."
         )
+    return result
 
-    # P1-2 · El snapshot y los PDFs piden `only_cached=true`: nunca deben disparar
-    # una generación. Si se dejara generar, descargar un reporte con 4 tests tardaría
-    # minutos y costaría IA en cada clic.
-    if only_cached:
-        cacheada = test_interpretation_service.get_cached(result)
-        if cacheada is None:
-            return {"available": False, "interpretation": None}
-        return {"available": True, "interpretation": cacheada}
 
-    # S5-15 · ya NO se genera dentro de la petición: tarda ~30 s y Heroku corta a
-    # los 30 (Sandra, 26-11: la lectura se guardó, pero su pantalla recibió el
-    # corte). Si no está lista, se lanza en segundo plano y se responde
-    # `generando`; el front vuelve a preguntar cada pocos segundos.
-    data = None if force else test_interpretation_service.get_cached(result)
+@router.get("/{test_id}/interpretation", dependencies=[Depends(requiere_lectura_nueva)])
+def get_test_interpretation(
+    test_id: str,
+    only_cached: bool = False,
+    current_user: User = Depends(get_current_user),
+    db: DBSession = Depends(get_db),
+):
+    """Explicación en prosa del resultado de este test para ESTE estudiante.
+
+    Feedback A1: "cada test tiene que darle más información al estudiante y su
+    familia". Se cachea contra el hash de los scores.
+
+    2026-11-29 · **este GET solo lee**: abrir la página de resultados no genera
+    IA (auditoría UI/UX del 29-11, H-15). La lectura se genera al guardar el test
+    (S5-15) o cuando el estudiante toca "Preparar mi lectura" (el POST de abajo).
+    Respuestas:
+
+    - `available: true` + `interpretation` → guardada y vigente.
+    - `generando: true` → la está preparando un evento o el botón · volver a preguntar.
+    - `falta: true` → no hay una vigente (nunca se hizo, falló o repitió el test
+      y la nueva no llegó): el front muestra el botón.
+
+    `only_cached` (P1-2, snapshot y PDFs) se sigue aceptando: hoy todo el GET se
+    comporta así, y la llave del plan la sigue leyendo para no bloquear el PDF.
+    """
+    result = _resultado_y_test(db, current_user, test_id)
+    data = test_interpretation_service.get_cached(result)
     if data is None:
-        if test_interpretation_service.en_curso(current_user.id, test_id):
+        if not only_cached and test_interpretation_service.en_curso(current_user.id, test_id):
             return {"available": False, "interpretation": None, "generando": True}
-        if not force and test_interpretation_service.fallo_reciente(current_user.id, test_id):
-            # El modelo falló hace poco: no se reintenta en cada consulta.
-            return {"available": False, "interpretation": None}
-        background.add_task(
-            test_interpretation_service.generar_en_segundo_plano,
-            current_user.id, test_id, force=force,
-        )
-        return {"available": False, "interpretation": None, "generando": True}
+        return {"available": False, "interpretation": None, "falta": True}
 
     return {
         "available": True,
@@ -420,6 +411,35 @@ def get_test_interpretation(
             else None
         ),
     }
+
+
+@router.post("/{test_id}/interpretation", dependencies=[Depends(requiere_lectura_nueva)])
+def preparar_test_interpretation(
+    test_id: str,
+    background: BackgroundTasks,
+    force: bool = False,
+    current_user: User = Depends(get_current_user),
+    db: DBSession = Depends(get_db),
+):
+    """"Preparar mi lectura" · la única forma de pedirla fuera del guardado.
+
+    Ya NO se genera dentro de la petición (S5-15): tarda ~30 s y Heroku corta a
+    los 30. Se lanza en segundo plano y se responde `generando`; el front vuelve
+    a preguntar al GET cada pocos segundos. Si ya hay una vigente y no se pide
+    `force`, se devuelve esa sin gastar. Misma llave del plan que el GET.
+    """
+    result = _resultado_y_test(db, current_user, test_id)
+    if not force:
+        data = test_interpretation_service.get_cached(result)
+        if data is not None:
+            return {"available": True, "interpretation": data}
+    if test_interpretation_service.en_curso(current_user.id, test_id):
+        return {"available": False, "interpretation": None, "generando": True}
+    background.add_task(
+        test_interpretation_service.generar_en_segundo_plano,
+        current_user.id, test_id, force=force,
+    )
+    return {"available": False, "interpretation": None, "generando": True}
 
 
 # ---------------------------------------------------------------------------

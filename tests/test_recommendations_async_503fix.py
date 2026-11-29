@@ -155,12 +155,16 @@ def test_fallo_en_background_sale_como_503_y_reencola(env, monkeypatch):
     assert r.status_code == 503
     assert "la IA no respondió" in r.json()["detail"]
 
-    # el fallo se consumió → el siguiente request re-encola
+    # El fallo se consumió. Desde el 2026-11-29 el GET no re-encola (abrir una
+    # pantalla no genera IA): dice `missing` y el botón (POST) la vuelve a pedir.
     calls = []
     monkeypatch.setattr(rec_module, "generate_recommendations", lambda *a, **k: calls.append(1))
     r2 = client.get("/api/v1/recommendations/me", headers=H)
     assert r2.status_code == 200
-    assert r2.json()["status"] == "generating"
+    assert r2.json()["status"] == "missing"
+    assert calls == []
+    r3 = client.post("/api/v1/recommendations/generate", headers=H, json={})
+    assert r3.json()["status"] == "generating"
     assert len(calls) == 1
 
 
@@ -173,9 +177,10 @@ def test_cache_vigente_responde_ready_sin_encolar(env, monkeypatch):
     fake_row = types.SimpleNamespace(
         generated_at=datetime.utcnow(), profile_hash="abc123", recommendations_data=[]
     )
+    # El GET lee con `leer_lectura_guardada` (2026-11-29): vigente = no desactualizada.
     monkeypatch.setattr(
-        rec_module, "peek_recommendations_bundle",
-        lambda db, user, limit=5: (None, [], fake_row),
+        rec_module, "leer_lectura_guardada",
+        lambda db, user, limit=5: (None, [], fake_row, False),
     )
     called = []
     monkeypatch.setattr(rec_module, "generate_recommendations", lambda *a, **k: called.append(1))

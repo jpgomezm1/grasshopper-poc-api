@@ -2,7 +2,7 @@
 
 Endpoints:
   - POST /recommendations/generate    · devuelve cache vigente o encola generación
-  - GET  /recommendations/me          · cache si existe · encola en el primer hit
+  - GET  /recommendations/me          · SOLO lee lo guardado · nunca genera (2026-11-29)
   - POST /recommendations/preferences · PATCH parcial budget_band/preferred_countries
   - POST /recommendations/retry       · forzar regeneración (atajo de FE para fallback)
 
@@ -46,6 +46,7 @@ from app.services.consolidation_service import (
 from app.services.recommendation_service import (
     RecommendationFailure,
     generate_recommendations,
+    leer_lectura_guardada,
     peek_recommendations_bundle,
     user_has_tests,
 )
@@ -78,6 +79,27 @@ def _bundle_from(
         generated_at=cache_row.generated_at if cache_row else None,
         profile_hash=cache_row.profile_hash if cache_row else None,
         status="ready",
+    )
+
+
+def _guardado_bundle(user_id, guardado) -> RecommendationsBundle:
+    """La lectura guardada · `stale` si cambiaron los insumos desde que se hizo."""
+    profile, recs, cache_row, desactualizada = guardado
+    bundle = _bundle_from(user_id, profile, recs, cache_row, cached=True)
+    if desactualizada:
+        bundle.status = "stale"
+    return bundle
+
+
+def _missing_bundle(user_id) -> RecommendationsBundle:
+    """Tiene tests y no hay lectura guardada · el FE ofrece "Preparar mi lectura"."""
+    return RecommendationsBundle(
+        user_id=user_id,
+        profile=None,
+        recommendations=[],
+        cached=False,
+        profile_hash=None,
+        status="missing",
     )
 
 
@@ -202,6 +224,11 @@ def _resolve_bundle(
         if peeked is not None:
             profile, recs, cache_row = peeked
             return _bundle_from(user.id, profile, recs, cache_row, cached=True)
+        # Vencida solo por tiempo o por versión del prompt, con los mismos
+        # insumos: sigue siendo su lectura. "Preparar" no la rehace por eso.
+        guardado = leer_lectura_guardada(db, user, limit)
+        if guardado is not None and not guardado[3]:
+            return _guardado_bundle(user.id, guardado)
 
     if not user_has_tests(db, user):
         raise NoTestsAvailable(
@@ -259,40 +286,58 @@ def post_generate(
         )
 
 
-# GET, pero la primera vez GENERA: también lleva llave. El front que la llama al
-# cargar (inicio, perfil) ya tolera el error y muestra el estado vacío.
+# 2026-11-29 · abrir una pantalla nunca genera IA (auditoría UI/UX del 29-11).
+# Este GET lo llaman al cargar el inicio, Mi perfil, Tests, Rutas y el cierre de
+# año; hasta hoy, si el caché no estaba vigente —incluido el vencimiento de 24 h
+# sin que cambiara nada—, encolaba consolidación + recomendación (~US$0,11). En
+# producción eso fue casi todo el gasto de esas dos funciones en noviembre.
+# Ahora solo lee. La lectura se genera al guardar un test (S5-19), al subir un
+# test externo, o cuando el estudiante toca "Preparar mi lectura" (POST
+# /generate) o "Actualizar" (POST /retry). Conserva la llave del plan: sin
+# `lectura_tests` no hay nada que leer.
 @router.get("/me", response_model=RecommendationsBundle, dependencies=[Depends(requiere("lectura_tests"))])
 def get_me(
-    background_tasks: BackgroundTasks,
     limit: int = 5,
     current_user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
-    """Cache vigente → bundle · primer hit encola y devuelve `generating`
-    (este endpoint es también el objetivo del polling del FE).
+    """Solo lectura · también es el objetivo del polling del FE.
 
-    B-010 (QA round 2): cuando el estudiante todavía no tiene tests
-    psicométricos, devolvemos 200 con `status="empty"` en vez de 503 ·
-    el FE muestra un empty state, no un error.
+    - `ready`      → lectura guardada (aunque haya pasado el TTL: mismos insumos).
+    - `empty`      → aún no tiene tests (B-010: 200, no 503).
+    - `generating` → hay una generación en curso (la pidió un evento o un botón).
+    - 503          → la última generación en segundo plano falló (contrato de siempre).
+    - `stale`      → lo guardado, pero cambiaron los insumos · el FE ofrece actualizar.
+    - `missing`    → tiene tests y nunca se preparó · el FE ofrece prepararla.
     """
     _ensure_student(current_user)
+    uid = str(current_user.id)
 
-    try:
-        return _resolve_bundle(
-            background_tasks, db, current_user, limit=limit, force_refresh=False
-        )
-    except NoTestsAvailable:
-        # Onboarding state · NOT an error. 200 OK + bundle vacío.
+    guardado = leer_lectura_guardada(db, current_user, limit)
+    if guardado is not None and not guardado[3]:
+        return _guardado_bundle(current_user.id, guardado)
+
+    if not user_has_tests(db, current_user):
         logger.info(
             "recommendations.me · empty bundle (no tests yet)",
-            extra={"user_id": str(current_user.id)},
+            extra={"user_id": uid},
         )
         return _empty_bundle(current_user.id)
-    except (ConsolidationFailure, RecommendationFailure) as e:
+
+    started = _GENERATING.get(uid)
+    if started is not None and (time.time() - started) < _GENERATION_TIMEOUT_S:
+        return _generating_bundle(current_user.id)
+
+    failure = _FAILURES.pop(uid, None)
+    if failure is not None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(e),
+            detail=failure,
         )
+
+    if guardado is not None:
+        return _guardado_bundle(current_user.id, guardado)
+    return _missing_bundle(current_user.id)
 
 
 @router.post("/retry", response_model=RecommendationsBundle, dependencies=[Depends(requiere("lectura_tests"))])

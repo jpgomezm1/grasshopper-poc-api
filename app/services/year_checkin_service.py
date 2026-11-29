@@ -98,6 +98,13 @@ def _mensaje_fallback(comparacion: YearComparison) -> str:
     )
 
 
+def mensaje_sin_ia(comparacion: YearComparison) -> Optional[str]:
+    """El mensaje que muestra el GET · None si no es grado nuevo · nunca llama al modelo."""
+    if not comparacion.is_new_grade or comparacion.previous is None:
+        return None
+    return _mensaje_fallback(comparacion)
+
+
 def build_checkin_message(
     db: DBSession, user: User, comparacion: YearComparison
 ) -> Optional[str]:

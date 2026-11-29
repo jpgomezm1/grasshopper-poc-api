@@ -457,9 +457,13 @@ class RecommendationsBundle(BaseModel):
     profile_hash: Optional[str] = Field(
         default=None, description="Hash del input usado para generar (cache key)."
     )
-    status: Literal["ready", "empty", "generating"] = Field(
+    status: Literal["ready", "empty", "generating", "stale", "missing"] = Field(
         default="ready",
         description=(
+            "`stale` → se devuelve la lectura guardada, pero cambiaron los insumos "
+            "(un test nuevo): el FE ofrece actualizarla con un botón. `missing` → "
+            "tiene tests y no hay lectura guardada: el FE ofrece prepararla. Ni el "
+            "GET ni el FE generan solos (2026-11-29). "
             "`ready` → bundle generado o cacheado. `empty` → el estudiante no "
             "tiene aún tests psicométricos · profile y recommendations vacíos "
             "(B-010 QA round 2 · evita 503 espurio en `/recommendations/me`). "

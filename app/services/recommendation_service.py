@@ -1044,6 +1044,56 @@ def peek_recommendations_bundle(
     )[:limit], cache_row
 
 
+def leer_lectura_guardada(
+    db: DBSession,
+    user: User,
+    limit: int = 5,
+) -> Optional[Tuple[ConsolidatedProfile, List[RecommendedProgram], ConsolidatedProfileCache, bool]]:
+    """Lo que el estudiante ya tiene guardado, sin generar nada · 2026-11-29.
+
+    Abrir una pantalla nunca genera IA (auditoría UI/UX del 29-11): el GET lee
+    esto y nada más. Devuelve `(profile, recs, cache_row, desactualizada)` o None
+    si no hay una lectura que mostrar.
+
+    `desactualizada` es True solo cuando **cambiaron los insumos**: llegó un test
+    nuevo (hash distinto o `invalidated_at`), o las recomendaciones apuntan a
+    programas que ya no están en el catálogo. Ahí se le muestra lo guardado con
+    un aviso y un botón para actualizarla.
+
+    Lo que vence por **tiempo** (TTL de 24 h) o por **versión del prompt** NO la
+    vuelve desactualizada: con los mismos insumos la lectura sigue diciendo lo
+    mismo. Antes eso bastaba para regenerar al abrir: cada estudiante que volvía
+    al día siguiente gastaba dos llamadas (~US$0,11) por una lectura idéntica.
+    """
+    cache_row = get_cached_profile(db, user.id)
+    if cache_row is None or not cache_row.profile_data:
+        return None
+    try:
+        profile = ConsolidatedProfile(**cache_row.profile_data)
+    except Exception:
+        return None
+    recs_data = cache_row.recommendations_data
+    if not isinstance(recs_data, list) or not recs_data:
+        return None
+    try:
+        recs = [RecommendedProgram(**r) for r in recs_data]
+    except Exception:
+        return None
+
+    expected_hash = hash_inputs(gather_user_inputs(db, user))
+    desactualizada = (
+        cache_row.invalidated_at is not None
+        or cache_row.profile_hash != expected_hash
+    )
+    if not _cached_recs_match_catalog(db, recs):
+        # Programas que ya no existen: no se muestran (llevarían a una ficha
+        # vacía). El perfil sí, porque es de la persona y sigue siendo suyo.
+        desactualizada = True
+        recs = []
+    ordenadas = completar_y_ordenar_por_tipo(db, recs, tramo_del_estudiante(user))[:limit] if recs else []
+    return profile, ordenadas, cache_row, desactualizada
+
+
 def user_has_tests(db: DBSession, user: User) -> bool:
     """Chequeo barato (solo DB) de si el estudiante ya tiene tests — para que
     los endpoints devuelvan `empty` sin encolar una generación que fallaría

@@ -25,7 +25,7 @@ from app.schemas.year_memory import (
     TestTomadoOut,
     YearCheckinResponse,
 )
-from app.services.year_checkin_service import build_checkin_message
+from app.services.year_checkin_service import mensaje_sin_ia
 from app.services.year_memory_service import PerfilDeclarado, get_year_comparison
 
 router = APIRouter(prefix="/year-checkin", tags=["Memoria entre años"])
@@ -50,10 +50,12 @@ def year_checkin(
 ) -> YearCheckinResponse:
     comparacion = get_year_comparison(db, current_user)
 
-    # La llamada a la IA sólo ocurre cuando hay algo que decir · ver
-    # `year_checkin_service.build_checkin_message` (devuelve None de una vez
-    # si `is_new_grade` es False, sin gastar una llamada).
-    mensaje = build_checkin_message(db, current_user, comparacion)
+    # 2026-11-29 · abrir una pantalla nunca genera IA. Este GET lo pide la
+    # tarjeta "¿Algo cambió desde el año pasado?" en cada visita y redactaba el
+    # mensaje con el modelo cada vez (sin caché) mientras el grado fuera nuevo.
+    # Ahora es la plantilla con el dato concreto del año anterior: sigue
+    # demostrando memoria, que es la promesa del check-in, y no cuesta nada.
+    mensaje = mensaje_sin_ia(comparacion)
 
     previous_out = None
     if comparacion.previous is not None:

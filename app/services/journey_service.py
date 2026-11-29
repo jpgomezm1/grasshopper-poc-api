@@ -271,6 +271,20 @@ def _ai_cache_get_any(session: Session, key: str) -> Optional[dict]:
     return entry.get("data") if isinstance(entry, dict) else None
 
 
+def _sin_generar(session: Session, key: str, response: JourneyResponse) -> Optional[dict]:
+    """Camino de lectura sin caché vigente · nunca llama a la IA (2026-11-29).
+
+    Devuelve la última versión guardada (marcando la respuesta como
+    desactualizada) o None (marcándola pendiente: el front ofrece "Preparar").
+    """
+    anterior = _ai_cache_get_any(session, key)
+    if anterior is not None:
+        response.contenido_desactualizado = True
+    else:
+        response.contenido_pendiente = True
+    return anterior
+
+
 def _ai_cache_put(
     db: DBSession, session: Session, key: str, inputs_hash: str, data: dict
 ) -> None:
@@ -362,8 +376,18 @@ def get_side_panel_data(db: DBSession, session: Session) -> SidePanel:
 def build_journey_response(
     db: DBSession,
     session: Session,
+    generar: bool = True,
 ) -> JourneyResponse:
-    """Build the complete journey response for the current step."""
+    """Build the complete journey response for the current step.
+
+    `generar=False` (2026-11-29 · abrir una pantalla nunca genera IA): lo usan
+    los caminos de LECTURA —el GET del estado y el POST que retoma la sesión al
+    abrir Mi proceso—. Sirven lo guardado; si cambiaron los insumos sirven la
+    versión anterior con `contenido_desactualizado`, y si nunca se hizo marcan
+    `contenido_pendiente` para que el front ofrezca "Preparar". Generan los
+    eventos (contestar un paso, el cierre del chat del journey) y el botón
+    (`POST /sessions/{id}/preparar`).
+    """
     step = get_step(session.current_step)
     if not step:
         step = JOURNEY_STEPS[0]
@@ -424,7 +448,9 @@ def build_journey_response(
             if why_here:
                 h = _ai_inputs_hash({"whyHere": why_here}, onboarding, activities=activities)
                 cached = _ai_cache_get(session, "empathy", h)
-                if cached is None:
+                if cached is None and not generar:
+                    cached = _sin_generar(session, "empathy", response)
+                if cached is None and generar:
                     reflection = generate_empathy_reflection(
                         why_here,
                         str(session.id),
@@ -435,11 +461,14 @@ def build_journey_response(
                     )
                     cached = {"text": reflection.text}
                     _ai_cache_put(db, session, "empathy", h, cached)
-                response.reflection_content = cached["text"]
+                if cached is not None:
+                    response.reflection_content = cached["text"]
         elif step.id == "synthesis":
             h = _ai_inputs_hash(answers, onboarding, activities=activities)
             cached = _ai_cache_get(session, "synthesis", h)
-            if cached is None:
+            if cached is None and not generar:
+                cached = _sin_generar(session, "synthesis", response)
+            if cached is None and generar:
                 synthesis = generate_synthesis(
                     answers,
                     str(session.id),
@@ -457,8 +486,9 @@ def build_journey_response(
                     "constraints": synthesis.constraints,
                 }
                 _ai_cache_put(db, session, "synthesis", h, cached)
-            response.synthesis_text = cached["text"]
-            response.synthesis_chips = cached["chips"]
+            if cached is not None:
+                response.synthesis_text = cached.get("text")
+                response.synthesis_chips = cached.get("chips") or []
 
     elif step.view_type == ViewType.PARTIAL_SUMMARY:
         summary = generate_partial_summary(answers, str(session.id))
@@ -472,7 +502,9 @@ def build_journey_response(
         # El hash incluye los tests · si hace uno nuevo, las rutas se regeneran.
         h = _ai_inputs_hash(answers, onboarding, tests_block, activities=activities)
         cached = _ai_cache_get(session, "routes", h)
-        if cached is None:
+        if cached is None and not generar:
+            cached = _sin_generar(session, "routes", response)
+        if cached is None and generar:
             routes_output = generate_routes(
                 answers,
                 str(session.id),
@@ -497,7 +529,7 @@ def build_journey_response(
                 ]
             }
             _ai_cache_put(db, session, "routes", h, cached)
-        response.suggested_routes = [
+        response.suggested_routes = None if cached is None else [
             {
                 "key": r["key"],
                 "name": r["name"],

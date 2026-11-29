@@ -513,8 +513,8 @@ def confirm_upload(
     db.commit()
     db.refresh(upload)
 
-    # GH-S6 · invalidate consolidated profile cache so a new external
-    # test result triggers regeneration on next /recommendations/me call.
+    # GH-S6 · invalidate consolidated profile cache: el GET /recommendations/me
+    # ya no regenera (2026-11-29), la muestra desactualizada; la rehace S5-19.
     try:
         from app.services.consolidation_service import invalidate_cache
         invalidate_cache(db, current_user.id)

@@ -198,14 +198,23 @@ def test_memoria_mismo_grado_no_llama_ia(app_with_db, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# (c) grado nuevo · genera el check-in y el prompt trae el detalle real
+# (c) grado nuevo · el mensaje sale de la plantilla con el detalle real, SIN IA
+#
+# 2026-11-29 · abrir una pantalla nunca genera IA. La tarjeta pide este GET en
+# cada visita y antes redactaba con el modelo cada vez (sin caché). Ahora el
+# mensaje es la plantilla determinista, que ya usaba el dato concreto.
 # ---------------------------------------------------------------------------
 
-def test_grado_nuevo_genera_checkin_con_detalle_real(app_with_db, monkeypatch):
+def test_grado_nuevo_da_checkin_con_detalle_real_sin_llamar_ia(app_with_db, monkeypatch):
     app, SessionLocal = app_with_db
     user_id, email = _student(SessionLocal, grade=11)
     _seed_snapshot(SessionLocal, user_id, school_year=2025, grade=10)
-    calls = _mock_ai(monkeypatch, reply="¿Sigue siendo diseñar videojuegos tu pasión ahora en 11°?")
+    calls = _mock_ai(monkeypatch, reply="esto no debería verse")
+
+    recorded = []
+    from app.services import year_checkin_service
+    monkeypatch.setattr(year_checkin_service, "record_ai_usage",
+                        lambda db, **kw: recorded.append(kw))
 
     client = TestClient(app)
     token = _login(client, email)
@@ -217,70 +226,11 @@ def test_grado_nuevo_genera_checkin_con_detalle_real(app_with_db, monkeypatch):
     assert body["previous"]["grade"] == 10
     assert body["previous"]["perfil"]["pasion"] == "diseñar videojuegos"
     assert body["today"]["grade"] == 11
-    assert body["checkin_message"] == "¿Sigue siendo diseñar videojuegos tu pasión ahora en 11°?"
-
-    assert len(calls) == 1
-    prompt = calls[0]["prompt"]
-    # El detalle concreto del año pasado sí llegó a la IA · no quedaron
-    # placeholders sin reemplazar.
-    assert "diseñar videojuegos" in prompt
-    assert "grado 10" in prompt
-    assert "grado 11" in prompt
-    assert "{grado_anterior}" not in prompt
-    assert "{resumen_anterior}" not in prompt
-    assert calls[0]["feature"] == "year_checkin"
-
-
-# ---------------------------------------------------------------------------
-# (d) IA caída en caso de grado nuevo · fallback determinista, no 503
-# ---------------------------------------------------------------------------
-
-def test_ia_caida_usa_plantilla_determinista(app_with_db, monkeypatch):
-    app, SessionLocal = app_with_db
-    user_id, email = _student(SessionLocal, grade=12)
-    _seed_snapshot(SessionLocal, user_id, school_year=2025, grade=11)
-    _mock_ai(monkeypatch, reply=None, metadata={
-        "model": "claude-sonnet-4-5", "latency_ms": 90, "error_kind": "timeout",
-    })
-
-    client = TestClient(app)
-    token = _login(client, email)
-    r = _get(client, token)
-
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["is_new_grade"] is True
     assert body["checkin_message"] is not None
-    # La plantilla determinista sigue usando el dato concreto, no un genérico.
     assert "diseñar videojuegos" in body["checkin_message"]
-
-
-# ---------------------------------------------------------------------------
-# (e) record_ai_usage sólo cuando hubo llamada real
-# ---------------------------------------------------------------------------
-
-def test_record_ai_usage_solo_si_hubo_llamada(app_with_db, monkeypatch):
-    app, SessionLocal = app_with_db
-    user_id, email = _student(SessionLocal, grade=11)
-    _seed_snapshot(SessionLocal, user_id, school_year=2025, grade=10)
-    _mock_ai(monkeypatch)
-
-    recorded = []
-
-    def _spy(db, **kwargs):
-        recorded.append(kwargs)
-
-    from app.services import year_checkin_service
-    monkeypatch.setattr(year_checkin_service, "record_ai_usage", _spy)
-
-    client = TestClient(app)
-    token = _login(client, email)
-    r = _get(client, token)
-
-    assert r.status_code == 200, r.text
-    assert len(recorded) == 1
-    assert recorded[0]["feature"] == "year_checkin"
-    assert recorded[0]["user_id"] == user_id
+    assert "esto no debería verse" not in body["checkin_message"]
+    assert calls == []
+    assert recorded == []
 
 
 def test_record_ai_usage_no_se_llama_sin_grado_nuevo(app_with_db, monkeypatch):

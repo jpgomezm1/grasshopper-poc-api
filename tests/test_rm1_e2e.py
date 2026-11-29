@@ -253,7 +253,7 @@ def test_el_preview_no_manda_nada(entorno):
     client.post("/api/v1/me/consents", headers=H, json={"communications": True})
 
     # El preview es sólo para super_admin.
-    assert client.get("/api/v1/outreach/preview", headers=H).status_code == 403
+    assert client.post("/api/v1/outreach/preview", headers=H).status_code == 403
 
     from app.db.models import User, UserRole
 
@@ -262,7 +262,7 @@ def test_el_preview_no_manda_nada(entorno):
     db.commit()
     db.close()
 
-    r = client.get("/api/v1/outreach/preview", headers=H)
+    r = client.post("/api/v1/outreach/preview", headers=H)
     assert r.status_code == 200, r.text
     assert enviados == [], "el preview mandó correo"
 

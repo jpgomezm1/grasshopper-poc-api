@@ -145,7 +145,10 @@ def get_advisor_lead(
     return lead
 
 
-@router.get("/{session_id}/brief")
+# 2026-11-29 · era un GET que redactaba con IA en cada llamada (sin caché). Un
+# GET no genera IA: pasa a POST, que es pedirlo a propósito. Nadie en el front
+# lo usa hoy (`getAdvisorBriefPreview` no tiene llamadores).
+@router.post("/{session_id}/brief")
 def get_advisor_brief_preview(
     session_id: UUID,
     db: DBSession = Depends(get_db),

@@ -84,7 +84,13 @@ def test_responde_generando_y_al_terminar_la_lectura_queda(entorno):
     app, Sesion, _, llamadas = entorno
     _estudiante(Sesion, "lec@s515.dev")
     with _cliente(app, "lec@s515.dev") as c:
-        primera = c.get("/api/v1/vocational-tests/istrong/interpretation").json()
+        # 2026-11-29 · abrir la página no la genera: el GET dice que falta…
+        assert c.get("/api/v1/vocational-tests/istrong/interpretation").json() == {
+            "available": False, "interpretation": None, "falta": True,
+        }
+        assert llamadas == []
+        # …y el botón "Preparar mi lectura" (POST) la encola.
+        primera = c.post("/api/v1/vocational-tests/istrong/interpretation").json()
         assert primera == {"available": False, "interpretation": None, "generando": True}
         # TestClient corre la tarea en segundo plano al cerrar la respuesta.
         segunda = c.get("/api/v1/vocational-tests/istrong/interpretation").json()
@@ -98,10 +104,10 @@ def test_si_el_modelo_falla_no_se_reintenta_en_cada_consulta(entorno):
     modelo.falla = True
     _estudiante(Sesion, "falla@s515.dev")
     with _cliente(app, "falla@s515.dev") as c:
-        assert c.get("/api/v1/vocational-tests/istrong/interpretation").json()["generando"] is True
+        assert c.post("/api/v1/vocational-tests/istrong/interpretation").json()["generando"] is True
         for _ in range(3):
             r = c.get("/api/v1/vocational-tests/istrong/interpretation").json()
-            assert r == {"available": False, "interpretation": None}
+            assert r == {"available": False, "interpretation": None, "falta": True}
     assert len(llamadas) == 1
 
 

@@ -29,6 +29,7 @@ from app.services import admission_fit_service, busqueda_programas
 from app.services.catalog_service import display_name_for_program
 from app.services import prioridad_comercial
 from app.services.tipo_de_programa import etiqueta as etiqueta_tipo, tipo_de_ficha
+from app.data import costos_referencia
 
 logger = logging.getLogger(__name__)
 
@@ -257,7 +258,23 @@ def _program_to_oferta(p: Program) -> dict:
             "currency": p.currency,
             "includes": [],
             "excludes": [],
+            # SB-05 · Sebastián: "una familia colombiana piensa en pesos". El
+            # equivalente es aproximado (tasa de referencia del mes, ver
+            # `costos_referencia`) y el front lo dice. NULL sin precio.
+            "cop": costos_referencia.precio_en_cop(p.cost_total, p.cost_total, p.currency),
         },
+        # SB-05 · matrícula + vida + visa del país, estimado. NULL si el país
+        # no está en la tabla de referencia: sin fuente no se da total. Sin
+        # matrícula trae vida y visa, con `total` en NULL.
+        "costoEstimado": costos_referencia.costo_estimado(
+            pais=p.country,
+            matricula=p.cost_total,
+            moneda=p.currency,
+            duracion_meses=p.duration_months,
+            # getattr: varios tests arman la fila con un SimpleNamespace que no
+            # trae las columnas nuevas; en una fila de verdad siempre existe.
+            vida_ciudad_usd_anual=getattr(p, "living_cost_city_usd_year", None),
+        ),
         "budgetTier": _BUDGET_TIER_DB_TO_OFERTA.get(p.budget_tier) if p.budget_tier else None,
         "eligibility": {
             "requiredDocuments": [],
@@ -346,6 +363,9 @@ def list_ofertas(
             Program.min_sat, Program.avg_sat,
             Program.min_english_level,
             Program.subject, Program.area,
+            # SB-05 · el costo de vida de la ciudad, si la agencia lo cargó,
+            # le gana a la cifra del país en `costoEstimado`.
+            Program.living_cost_city_usd_year,
             # S5-25 · `raw.category` (la clase de institución) decide si la
             # ficha es un campamento o una academia de idiomas.
             Program.raw,

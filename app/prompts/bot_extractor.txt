@@ -52,6 +52,11 @@ Registras lo que dijo.
    "I'm in high school" → está en el colegio (el grado, si no lo dijo, no se adivina);
    "Canada" → `canada`; "the United States" → `usa`; "I was born in 2009" → `2009`. Los
    hechos de texto libre se registran con sus palabras, en el idioma en que los escribió.
+12. **Un presupuesto dicho como monto se registra como monto, no como rango.** Si dice
+   cuánto pueden invertir con una cifra ("unos 80 millones de pesos", "20 mil dólares",
+   "entre 50 y 70 millones"), pon en `valor` la cifra tal como la dijo, con su moneda, y
+   confianza `alta`. No la conviertas tú ni elijas el rango: el sistema la convierte con
+   la tasa de referencia. En Colombia "millones" son pesos.
 
 <<<PARTE_VARIABLE>>>
 ## Lo que ya está registrado

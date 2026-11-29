@@ -23,12 +23,19 @@ a inferir la cifra de su familia hay un paso.
 Este módulo sólo lee el catálogo y responde al padre. No escribe nada del
 estudiante, y nada de aquí viaja a su pantalla ni a su reporte al colegio.
 
-## Lo que NO hace: convertir monedas
+## Convertir monedas: sí, con tasa de referencia y diciéndolo (SB-05)
 
-Si el padre declara COP y las ofertas están en USD, no se inventa una tasa. Se
-dice que no se puede comparar y ya. Una tasa desactualizada en una decisión de
-educación es peor que no dar el dato: la familia planearía sobre un número
-falso.
+Hasta noviembre de 2026 este módulo se negaba a convertir: si el padre
+escribía COP y las ofertas estaban en USD, respondía "no se puede comparar".
+Sebastián lo pidió al revés (diagnóstico del 23-11): *"Una familia colombiana
+piensa en pesos y cuotas."* Negarse dejaba la calculadora inútil justo para
+la familia típica.
+
+El riesgo que motivaba la negativa —planear sobre una tasa vieja— se contiene
+de otra forma: la tasa es la de `app.data.costos_referencia` (con su mes), y
+cuando la comparación cruzó monedas el `aviso` lo dice con esa fecha. Lo que
+sigue sin hacerse es mezclar monedas en un solo rango: cada rango va en su
+moneda, con su equivalente en pesos al lado.
 """
 from __future__ import annotations
 
@@ -38,6 +45,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session as DBSession
 
+from app.data import costos_referencia
 from app.data.ofertas import OFERTAS
 from app.db.models import FamilyBudget, ParentRelationship, User
 
@@ -141,10 +149,16 @@ def que_alcanza(presupuesto: Optional[FamilyBudget]) -> Dict[str, Any]:
         ]
         minimos = [mn for (mn, _mx) in de_esa if mn is not None]
         maximos = [mx for (_mn, mx) in de_esa if mx is not None]
+        minimo = min(minimos) if minimos else None
+        maximo = max(maximos) if maximos else None
         rangos.append({
             "moneda": moneda,
-            "min": min(minimos) if minimos else None,
-            "max": max(maximos) if maximos else None,
+            "min": minimo,
+            "max": maximo,
+            # SB-05 · el mismo rango en pesos aproximados, al lado y no en su
+            # lugar: la cifra original es la que cobra el programa.
+            "min_cop": costos_referencia.a_cop(minimo, moneda),
+            "max_cop": costos_referencia.a_cop(maximo, moneda),
             "cuantas": len(de_esa),
         })
 
@@ -159,17 +173,30 @@ def que_alcanza(presupuesto: Optional[FamilyBudget]) -> Dict[str, Any]:
     if presupuesto is None or presupuesto.anual_max is None or not presupuesto.moneda:
         return resultado
 
-    # Nada de tasas de cambio inventadas · ver la cabecera.
-    comparables = [
-        (o, mn, mx) for (o, mn, mx, c) in con_precio if c == presupuesto.moneda
-    ]
+    # SB-05 · cada precio se lleva a la moneda del presupuesto con la tasa de
+    # referencia (ver la cabecera). Un precio en una moneda que no está en la
+    # tabla se queda fuera en vez de compararse a ojo.
+    comparables = []
+    for (o, mn, mx, c) in con_precio:
+        if c == presupuesto.moneda:
+            comparables.append((o, mn, mx))
+            continue
+        mn_c = costos_referencia.convertir(mn, c, presupuesto.moneda)
+        mx_c = costos_referencia.convertir(mx, c, presupuesto.moneda)
+        if mn_c is not None:
+            comparables.append((o, mn_c, mx_c))
     if not comparables:
         resultado["aviso"] = (
             f"Las opciones del catálogo están en {', '.join(sorted(monedas)) or 'otra moneda'} "
-            f"y tu presupuesto en {presupuesto.moneda}. No las convertimos con una tasa "
-            "nuestra: preferimos no darte un número que podría estar desactualizado."
+            f"y no tenemos tasa de referencia para {presupuesto.moneda}."
         )
         return resultado
+    if any(c != presupuesto.moneda for c in monedas):
+        resultado["aviso"] = (
+            f"Convertimos los precios a {presupuesto.moneda} con una tasa aproximada de "
+            f"{costos_referencia.ACTUALIZADO}. Sirve para orientarte; la cifra exacta "
+            "depende de la tasa del día en que pagues."
+        )
 
     techo = presupuesto.anual_max
     dentro = [o for (o, mn, _mx) in comparables if mn is not None and mn <= techo]

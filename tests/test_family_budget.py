@@ -252,13 +252,19 @@ def test_el_rango_NO_mezcla_monedas_en_un_solo_numero(app_with_db):
     for r in rangos.values():
         assert r["cuantas"] > 0
 
-    # El denominador de "alcanzan X de Y" es el de SU moneda, no el total.
-    assert alcanza["alcanzables"]["de"] == rangos["USD"]["cuantas"]
+    # SB-05 · desde que se convierte con tasa de referencia, el denominador es
+    # el de TODAS las que tienen precio convertible, y coincide con el total
+    # que se le muestra arriba.
+    assert alcanza["alcanzables"]["de"] == alcanza["total_con_precio"]
+    # Cada rango trae su equivalente en pesos, sin perder la cifra original.
+    for r in rangos.values():
+        assert r["min_cop"] and r["min_cop"] > r["min"]
 
 
-def test_no_inventa_tasas_de_cambio(app_with_db):
-    """⭐ Una tasa desactualizada en una decisión de educación es peor que no
-    dar el dato: la familia planearía sobre un número falso."""
+def test_un_presupuesto_en_pesos_se_compara_con_tasa_de_referencia(app_with_db):
+    """⭐ SB-05 · antes se negaba a convertir y la calculadora no le servía a
+    la familia que piensa en pesos. Ahora compara, y el aviso dice que la tasa
+    es aproximada y de qué mes es."""
     app, S = app_with_db
     hijo, _madre = _familia(S)
 
@@ -270,8 +276,11 @@ def test_no_inventa_tasas_de_cambio(app_with_db):
     )
     alcanza = r.json()["que_alcanza"]
 
-    assert alcanza["alcanzables"] is None
-    assert "no convertimos" in (alcanza["aviso"] or "").lower() or "tasa" in (alcanza["aviso"] or "").lower()
+    # 60 millones de pesos ≈ USD 18.000: algo tiene que alcanzar.
+    assert alcanza["alcanzables"] is not None
+    assert alcanza["alcanzables"]["cuantas"] > 0
+    aviso = (alcanza["aviso"] or "").lower()
+    assert "aproximada" in aviso and "2026" in aviso
 
 
 def test_cerca_no_esconde_lo_que_una_beca_vuelve_posible(app_with_db):

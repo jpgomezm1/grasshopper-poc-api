@@ -181,7 +181,102 @@ def normalizar_opcion(hecho: Hecho, crudo: str) -> Optional[str]:
     for alias, codigo in (hecho.sinonimos or {}).items():
         if plegado == plegar(alias) and codigo in hecho.opciones:
             return codigo
+    # SB-05 · un presupuesto dicho como monto ("80 millones de pesos", "unos
+    # 20 mil dólares") se ubica en su rango con la tasa de referencia. Sólo
+    # para los hechos cuyas opciones son los rangos en dólares.
+    if _ES_RANGO_DE_PRESUPUESTO <= set(hecho.opciones):
+        return rango_de_presupuesto(valor)
     return None
+
+
+# Los cuatro rangos en dólares que comparten `budget` (onboarding) e `inversion`
+# (perfilador). Si un catálogo tiene estas cuatro claves, sus opciones son de
+# presupuesto y un monto se puede ubicar.
+_ES_RANGO_DE_PRESUPUESTO = {"under_5k", "5k_15k", "15k_30k", "over_30k"}
+
+_MONEDAS_EN_TEXTO = (
+    # El orden importa: "millones de dolares" es USD aunque diga "millones".
+    ("USD", re.compile(r"\b(usd|us|dolar|dolares|dollars?|u\$s)\b")),
+    ("EUR", re.compile(r"\b(eur|euros?)\b|€")),
+    ("COP", re.compile(r"\b(cop|pesos?|millon(?:es)?|palos?|melones?)\b")),
+)
+_NUMERO = re.compile(r"\d+(?:[.,]\d+)*")
+_MULTIPLICADOR = re.compile(r"^\s*(millon(?:es)?|palos?|melones?|mil|k|m)\b")
+
+
+def _a_numero(crudo: str) -> Optional[float]:
+    """'80.000.000' → 80e6 · '2,5' → 2.5 · '1.5' → 1.5 · '20,000' → 20000.
+
+    En Colombia el punto separa miles y la coma decimales, pero la gente copia
+    cifras en formato gringo. Regla que no adivina de más: un grupo de tres
+    dígitos tras el separador es de miles; cualquier otro largo es decimal.
+    """
+    partes = re.split(r"[.,]", crudo)
+    if len(partes) == 1:
+        return float(partes[0])
+    if all(len(p) == 3 for p in partes[1:]):
+        return float("".join(partes))
+    if len(partes) == 2:
+        return float(f"{partes[0]}.{partes[1]}")
+    return None
+
+
+def monto_en_usd(texto: str) -> Optional[float]:
+    """El monto más alto que dijo la persona, en dólares · o `None`.
+
+    Se toma el más alto porque lo que se guarda es un techo: "entre 50 y 80
+    millones" es un techo de 80. Sin moneda explícita sólo se interpreta una
+    cifra de un millón o más (eso son pesos: nadie presupuesta un millón de
+    dólares para estudiar); "5.000" a secas puede ser cualquier cosa y no se
+    adivina.
+    """
+    # No se usa `plegar`: borra puntos y comas, y "2,5 millones" pasaría a
+    # ser 25 millones. Aquí sólo se quitan tildes y mayúsculas.
+    plano = "".join(
+        c for c in unicodedata.normalize("NFKD", texto or "")
+        if not unicodedata.combining(c)
+    ).casefold()
+    moneda = None
+    for codigo, patron in _MONEDAS_EN_TEXTO:
+        if patron.search(plano):
+            moneda = codigo
+            break
+
+    montos: List[float] = []
+    for m in _NUMERO.finditer(plano):
+        numero = _a_numero(m.group(0))
+        if numero is None:
+            continue
+        mult = _MULTIPLICADOR.match(plano[m.end():])
+        if mult:
+            palabra = mult.group(1)
+            numero *= 1_000 if palabra in ("mil", "k") else 1_000_000
+        montos.append(numero)
+    if not montos:
+        return None
+    techo = max(montos)
+    if moneda is None:
+        if techo < 1_000_000:
+            return None
+        moneda = "COP"
+
+    from app.data.costos_referencia import convertir
+
+    return convertir(techo, moneda, "USD")
+
+
+def rango_de_presupuesto(texto: str) -> Optional[str]:
+    """El código del rango (`under_5k`…`over_30k`) para un monto dicho en texto."""
+    usd = monto_en_usd(texto)
+    if usd is None or usd <= 0:
+        return None
+    if usd < 5_000:
+        return "under_5k"
+    if usd <= 15_000:
+        return "5k_15k"
+    if usd <= 30_000:
+        return "15k_30k"
+    return "over_30k"
 
 
 def plegar(texto: str) -> str:

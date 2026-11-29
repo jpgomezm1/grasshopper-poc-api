@@ -49,7 +49,9 @@ def test_sin_etapa_no_se_esconde_nada():
     sql, params = bp._where(bp.Filtros())
 
     assert "fuera" not in params
-    assert sql == "pi.activo = true"
+    # S5-31 · la única otra condición base es la de los enlaces caídos.
+    from app.services.revision_de_enlaces import CAIDAS_PARA_CERRADO
+    assert sql == f"pi.activo = true AND COALESCE(pi.enlace_caidas_seguidas, 0) < {CAIDAS_PARA_CERRADO}"
 
 
 def test_el_filtro_por_pais_deja_pasar_las_redes_multi_destino():

@@ -409,6 +409,10 @@ class ProgramResponse(ProgramBase):
     tipo_label: Optional[str] = None
     pais_nombre: Optional[str] = None
     continente: Optional[str] = None
+    # S5-31 · cómo va la revisión de los enlaces de los programas de esta ficha:
+    # {"total", "revisados", "ultima" (ISO), "posiblemente_cerrados"}. None si
+    # la ficha no tiene programas investigados.
+    revision: Optional[Dict[str, Any]] = None
 
     model_config = ConfigDict(from_attributes=True)
 

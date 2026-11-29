@@ -34,6 +34,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.services import academic_level, areas as areas_mod, lugares
+from app.services.revision_de_enlaces import CAIDAS_PARA_CERRADO
 
 logger = logging.getLogger(__name__)
 
@@ -274,7 +275,12 @@ _SQL_AUTORIZAN_ESTE_NIVEL = _sql_autorizan_este_nivel()
 
 def _where(f: Filtros) -> tuple:
     """Las condiciones duras · devuelve (sql, params)."""
-    cond = ["pi.activo = true"]
+    # S5-31 · lo "posiblemente cerrado" (2 caídas seguidas del enlace oficial)
+    # no se le muestra al estudiante mientras la agencia decide. No se borra.
+    cond = [
+        "pi.activo = true",
+        f"COALESCE(pi.enlace_caidas_seguidas, 0) < {CAIDAS_PARA_CERRADO}",
+    ]
     params: dict = {}
 
     if f.paises:

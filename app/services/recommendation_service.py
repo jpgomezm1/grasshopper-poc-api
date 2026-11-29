@@ -32,6 +32,7 @@ from app.services import areas as areas_mod
 from app.services.catalog_service import get_catalog_for_recommender
 from app.services import academic_level
 from app.services import prioridad_comercial, rankings, tipo_de_programa
+from app.services.revision_de_enlaces import CAIDAS_PARA_CERRADO
 from app.schemas.consolidated_profile import (
     ConsolidatedProfile,
     RecommendedProgram,
@@ -214,6 +215,8 @@ def programas_concretos_por_ficha(
                 "         ) AS rn"
                 "    FROM programas_investigados pi"
                 "   WHERE pi.activo"
+                # S5-31 · lo posiblemente cerrado no se le propone al modelo.
+                f"     AND COALESCE(pi.enlace_caidas_seguidas, 0) < {CAIDAS_PARA_CERRADO}"
                 "     AND pi.program_id = ANY(CAST(:ids AS uuid[]))"
                 "     AND pi.area = ANY(CAST(:areas AS text[]))"
                 ") t WHERE rn <= :tope"

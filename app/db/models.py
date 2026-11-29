@@ -2988,6 +2988,18 @@ class ProgramaInvestigado(Base):
     # sí sin ninguna razón.
     glosa = Column(Text, nullable=True)
 
+    # Migración 086 · S5-31 · la revisión diaria del enlace oficial
+    # (`scripts/revisar_enlaces_catalogo.py`, regla en `revision_de_enlaces.py`).
+    # `enlace_estado`: vivo / caido / portada / sin_respuesta. Ojo: "vivo" solo
+    # dice que la página responde (ver `confianza` arriba); lo que sirve es la
+    # caída. Con 2 caídas seguidas el programa queda "posiblemente cerrado": se
+    # le avisa a la agencia en el panel y deja de llegarle al recomendador, pero
+    # NO se desactiva solo — eso lo decide Verónica.
+    enlace_revisado_en = Column(DateTime, nullable=True, index=True)
+    enlace_estado = Column(String(20), nullable=True)
+    enlace_codigo_http = Column(Integer, nullable=True)
+    enlace_caidas_seguidas = Column(Integer, nullable=True)
+
     # `embedding` (vector(1536)) existe en la tabla pero NO se declara aquí: el
     # tipo `vector` necesitaría el paquete pgvector como dependencia del modelo,
     # y la búsqueda semántica lo consulta por SQL directo de todos modos. Ver

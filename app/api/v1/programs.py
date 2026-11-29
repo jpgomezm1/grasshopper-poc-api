@@ -56,7 +56,7 @@ from app.schemas.program import (
     ProgramUpdate,
 )
 from app.schemas.roi import RoiCalculation
-from app.services import prioridad_comercial, roi_service
+from app.services import prioridad_comercial, revision_de_enlaces, roi_service
 from app.services.tipo_de_programa import etiqueta as etiqueta_tipo, tipo_de_ficha
 from app.services.audit_service import log_action
 
@@ -133,6 +133,39 @@ def _con_derivados(p: Program) -> ProgramResponse:
     r.tipo, r.tipo_label = d["tipo"], d["tipo_label"]
     r.pais_nombre, r.continente = d["pais_nombre"], d["continente"]
     return r
+
+
+def _revision_por_ficha(db: DBSession, ids: list) -> dict:
+    """S5-31 · {program.id: resumen de la revisión de sus programas} para una página."""
+    if not ids:
+        return {}
+    from sqlalchemy import case, func
+    from app.db.models import ProgramaInvestigado as PI
+
+    cerrado = case(
+        (PI.enlace_caidas_seguidas >= revision_de_enlaces.CAIDAS_PARA_CERRADO, 1), else_=0
+    )
+    filas = (
+        db.query(
+            PI.program_id,
+            func.count(PI.id),
+            func.count(PI.enlace_revisado_en),
+            func.max(PI.enlace_revisado_en),
+            func.sum(cerrado),
+        )
+        .filter(PI.program_id.in_(ids), PI.activo.is_(True))
+        .group_by(PI.program_id)
+        .all()
+    )
+    return {
+        pid: {
+            "total": total,
+            "revisados": revisados,
+            "ultima": ultima.isoformat() if ultima else None,
+            "posiblemente_cerrados": int(cerrados or 0),
+        }
+        for pid, total, revisados, ultima, cerrados in filas
+    }
 
 
 def _slugify(value: str) -> str:
@@ -261,6 +294,8 @@ def list_programs(
     pais: Optional[str] = Query(None, description="Código ISO (US, GB, CA…)."),
     tipo: Optional[str] = Query(None, description="Tipo visible de S5-25 (pregrado, campamento…)."),
     prioridad: Optional[str] = Query(None, description="1, 2, 3 o 'sin'."),
+    # S5-31 · solo las fichas con algún programa "posiblemente cerrado".
+    enlaces_caidos: Optional[bool] = Query(None),
 ):
     q = db.query(Program)
 
@@ -297,6 +332,14 @@ def list_programs(
             q = q.filter(condicion)
     if continente or pais or tipo:
         q = _filtrar_por_derivados(q, continente=continente, pais=pais, tipo=tipo)
+    if enlaces_caidos:
+        from app.db.models import ProgramaInvestigado as PI
+        q = q.filter(Program.id.in_(
+            db.query(PI.program_id).filter(
+                PI.activo.is_(True),
+                PI.enlace_caidas_seguidas >= revision_de_enlaces.CAIDAS_PARA_CERRADO,
+            )
+        ))
 
     total = q.count()
     rows = (
@@ -307,8 +350,15 @@ def list_programs(
     )
     total_pages = max(1, math.ceil(total / page_size)) if total else 0
 
+    revision = _revision_por_ficha(db, [r.id for r in rows])
+    items = []
+    for r in rows:
+        item = _con_derivados(r)
+        item.revision = revision.get(r.id)
+        items.append(item)
+
     return ProgramListResponse(
-        items=[_con_derivados(r) for r in rows],
+        items=items,
         total=total,
         page=page,
         page_size=page_size,
@@ -372,6 +422,25 @@ def facetas(
             for k, n in tipos.most_common()
         ],
         "prioridades": {str(k): n for k, n in prioridades.items()},
+        "revision": _resumen_revision(db),
+    }
+
+
+def _resumen_revision(db: DBSession) -> dict:
+    """S5-31 · la línea que ve el panel: hasta dónde va la revisión de enlaces."""
+    from sqlalchemy import func
+    from app.db.models import ProgramaInvestigado as PI
+
+    base = db.query(PI).filter(PI.activo.is_(True), PI.url_fuente.isnot(None))
+    return {
+        "total": base.count(),
+        "revisados": base.filter(PI.enlace_revisado_en.isnot(None)).count(),
+        "ultima": (lambda u: u.isoformat() if u else None)(
+            db.query(func.max(PI.enlace_revisado_en)).scalar()
+        ),
+        "posiblemente_cerrados": base.filter(
+            PI.enlace_caidas_seguidas >= revision_de_enlaces.CAIDAS_PARA_CERRADO
+        ).count(),
     }
 
 

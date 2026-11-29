@@ -113,8 +113,10 @@ _ANCHORS = {
     "AU": ("Autonomía", "Decidir cómo y cuándo trabajar."),
     "SE": ("Seguridad y estabilidad", "Previsibilidad y continuidad."),
     "EC": ("Creatividad emprendedora", "Crear algo propio."),
-    "SV": ("Servicio a una causa", "Trabajar por algo que importa."),
-    "CH": ("Puro desafío", "Resolver lo que parece imposible."),
+    # SD y PC: los mismos códigos del banco (vocational_tests.py). Estaban como
+    # SV/CH y la IA recibía estas dos anclas sin nombre.
+    "SD": ("Servicio a una causa", "Trabajar por algo que importa."),
+    "PC": ("Puro desafío", "Resolver lo que parece imposible."),
     "LS": ("Estilo de vida", "Que el trabajo encaje con la vida que quiere."),
 }
 

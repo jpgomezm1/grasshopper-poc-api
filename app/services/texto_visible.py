@@ -140,3 +140,23 @@ _TIER_VISIBLE = {
 
 def presupuesto_visible(tier: Optional[str]) -> Optional[str]:
     return _TIER_VISIBLE.get((tier or "").strip().lower())
+
+
+# Las lecturas ya guardadas (escritas por la IA) dicen "en UK", "Pregrado en
+# USA", "destino UK". No se regeneran (cuesta y cambia el texto que ya leyó el
+# estudiante): solo se nombra el país en español. El prompt ya lo pide para las
+# nuevas (`recommend_programs.txt`, regla 11).
+_SIGLAS_DE_PAIS = [
+    (re.compile(r"\ben (el )?UK\b"), "en el Reino Unido"),
+    (re.compile(r"\ben (los )?USA\b"), "en Estados Unidos"),
+    (re.compile(r"\bUK\b"), "Reino Unido"),
+    (re.compile(r"\bUSA\b"), "Estados Unidos"),
+]
+
+
+def sin_siglas_de_pais(texto: Optional[str]) -> Optional[str]:
+    if not texto:
+        return texto
+    for patron, reemplazo in _SIGLAS_DE_PAIS:
+        texto = patron.sub(reemplazo, texto)
+    return texto

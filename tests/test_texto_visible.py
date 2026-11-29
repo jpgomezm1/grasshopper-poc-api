@@ -86,6 +86,17 @@ def test_recomendacion_guardada_se_lee_en_espanol():
     assert r.countries == ["Estados Unidos"]
 
 
+def test_lectura_guardada_sin_siglas_de_pais():
+    r = RecommendedProgram(
+        **_rec(
+            why_match="Es una entrada sólida al pregrado en UK para explorar psicología y más.",
+            matching_dimensions=["Pregrado en USA", "UK como destino"],
+        )
+    )
+    assert "en el Reino Unido" in r.why_match and "UK" not in r.why_match
+    assert r.matching_dimensions == ["Pregrado en Estados Unidos", "Reino Unido como destino"]
+
+
 def test_rutas_sin_slug_ni_guion():
     cache = SimpleNamespace(
         recommendations_data=[_rec(), _rec(program_id="p2", countries=[], budget_tier=None)],

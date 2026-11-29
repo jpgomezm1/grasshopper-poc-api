@@ -440,6 +440,20 @@ class RecommendedProgram(BaseModel):
 
         return nombre_de_programa(v) or v
 
+    @field_validator("why_match")
+    @classmethod
+    def _razon_visible(cls, v: str) -> str:
+        from app.services.texto_visible import sin_siglas_de_pais
+
+        return sin_siglas_de_pais(v) or v
+
+    @field_validator("matching_dimensions")
+    @classmethod
+    def _dimensiones_visibles(cls, v: List[str]) -> List[str]:
+        from app.services.texto_visible import sin_siglas_de_pais
+
+        return [sin_siglas_de_pais(x) or x for x in v]
+
     @field_validator("countries")
     @classmethod
     def _paises_visibles(cls, v: List[str]) -> List[str]:

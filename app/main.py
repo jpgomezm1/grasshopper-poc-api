@@ -57,6 +57,7 @@ from app.api.v1 import (
     admin,
     admin_stats_advanced,
     school_panel,
+    programas_colegio,
     bitrix,
     privacy,
     gh_team,
@@ -264,6 +265,9 @@ app.include_router(admin.router, prefix="/api/v1")
 app.include_router(admin_stats_advanced.router, prefix="/api/v1")
 app.include_router(school_panel.router, prefix="/api/v1")
 app.include_router(school_panel.public_router, prefix="/api/v1")
+# 29-11 · la consulta de programas de la psicóloga y el admin del colegio: solo
+# campos públicos, filtros SQL, sin IA ni plan (ver el docstring del módulo).
+app.include_router(programas_colegio.router, prefix="/api/v1")
 # Bitrix CRM Sync (GH-S10 · D-020 stub default · activation in S12)
 app.include_router(bitrix.admin_router, prefix="/api/v1")
 app.include_router(bitrix.webhook_router, prefix="/api/v1")

@@ -3542,6 +3542,10 @@ class Pago(Base):
     precio_lista = Column(Integer, nullable=True)
     credito = Column(Integer, nullable=True)
     credito_detalle = Column(JSON, nullable=True)
+    # Compró pagando mientras le regía un plan que la agencia activó a mano
+    # (29-11, migración 090): quién lo activó, cuándo y el texto que lee la
+    # agencia para decidir si devuelve algo. NULL si no aplica.
+    plan_a_mano = Column(JSON(none_as_null=True), nullable=True)
     moneda = Column(String(3), nullable=False, default="COP")
     # El precio venía marcado como de ejemplo (`precios_planes.PROVISIONAL`).
     precio_provisional = Column(Boolean, nullable=True)

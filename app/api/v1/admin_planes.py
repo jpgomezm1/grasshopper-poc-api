@@ -91,6 +91,8 @@ class PlanFila(BaseModel):
     # Pantalla de pago · si vino de la pasarela, su referencia y si fue simulado.
     pago_referencia: Optional[str] = None
     pago_simulado: Optional[bool] = None
+    # Compró pagando teniendo un plan activado a mano (JP, 29-11) · el texto.
+    pago_plan_a_mano: Optional[str] = None
 
 
 class EstudiantePlan(BaseModel):
@@ -104,6 +106,9 @@ class EstudiantePlan(BaseModel):
     vence_en_dias: Optional[int]
     solicitud: Optional[str]
     solicitud_en: Optional[datetime]
+    # El último pago aprobado se hizo teniendo un plan activado a mano · la
+    # agencia decide si devuelve algo (JP, 29-11). Se ve en la lista sin abrir.
+    aviso_pago: Optional[str] = None
 
 
 class EstudianteDetalle(EstudiantePlan):
@@ -138,6 +143,31 @@ def _fila(db: DBSession, u: User, ahora: datetime) -> EstudiantePlan:
     )
 
 
+def _texto_plan_a_mano(p) -> Optional[str]:
+    marca = p.plan_a_mano if isinstance(p.plan_a_mano, dict) else None
+    return marca.get("texto") if marca else None
+
+
+def _avisos_de_pago(db: DBSession, user_ids: List[UUID]) -> dict:
+    """user_id → el texto del pago más reciente con plan a mano (una consulta)."""
+    from app.db.models import Pago
+
+    if not user_ids:
+        return {}
+    avisos: dict = {}
+    pagos = (
+        db.query(Pago)
+        .filter(Pago.user_id.in_(user_ids), Pago.estado == "aprobado", Pago.plan_a_mano.isnot(None))
+        .order_by(Pago.aprobado_en.desc())
+        .all()
+    )
+    for p in pagos:
+        texto = _texto_plan_a_mano(p)
+        if texto and p.user_id not in avisos:
+            avisos[p.user_id] = texto
+    return avisos
+
+
 def _estudiante_o_404(db: DBSession, user_id: UUID) -> User:
     u = db.query(User).filter(User.id == user_id, User.role == UserRole.STUDENT).first()
     if u is None:
@@ -167,6 +197,9 @@ def listar(
             User.gh_contact_message.like(f"{PREFIJO_SOLICITUD}%"),
         )
     filas = [_fila(db, u, ahora) for u in consulta.order_by(User.created_at.desc()).limit(limit * 3).all()]
+    avisos = _avisos_de_pago(db, [f.user_id for f in filas])
+    for f in filas:
+        f.aviso_pago = avisos.get(f.user_id)
     if vencen_en_dias is not None:
         filas = [f for f in filas if f.vence_en_dias is not None and f.vence_en_dias <= vencen_en_dias]
     # Dos ordenamientos estables: la solicitud más reciente primero y, encima,
@@ -196,6 +229,7 @@ def detalle(
         for x in db.query(User).filter(User.id.in_({f.activado_por_id for f in filas if f.activado_por_id})).all()
     } if any(f.activado_por_id for f in filas) else {}
     base = _fila(db, u, datetime.utcnow())
+    base.aviso_pago = _avisos_de_pago(db, [u.id]).get(u.id)
     from app.db.models import Pago
 
     pagos = {
@@ -211,6 +245,7 @@ def detalle(
                 creado_en=f.creado_en,
                 pago_referencia=pagos[f.id].referencia if f.id in pagos else None,
                 pago_simulado=bool(pagos[f.id].simulado) if f.id in pagos else None,
+                pago_plan_a_mano=_texto_plan_a_mano(pagos[f.id]) if f.id in pagos else None,
             )
             for f in filas
         ],

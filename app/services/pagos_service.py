@@ -22,8 +22,8 @@ simulada ya que todavía no la hemos escogido". Decisiones suyas:
 - El mismo plan sin vencimiento → no se compra.
 - De Pago a VIP → arranca hoy con su duración completa. Desde el 29-11 (hallazgo
   #1 de pagos) se le descuenta lo NO usado del plan Pago que pagó, prorrateado
-  por días (`precios_planes.CREDITO_AL_SUBIR`, provisional hasta que Verónica lo
-  confirme), y ese Pago queda cerrado con una fila nueva: ya se le devolvió en
+  por días (`precios_planes.CREDITO_AL_SUBIR`, regla definitiva desde el 29-11),
+  y ese Pago queda cerrado con una fila nueva: ya se le devolvió en
   el descuento, así que no vuelve a regir si el VIP vence antes. Ver
   `credito_al_subir`.
 
@@ -114,8 +114,8 @@ def _dias(delta: timedelta) -> float:
 def credito_al_subir(db: Any, user: Any, plan: str, ahora: Optional[datetime] = None) -> Credito:
     """Lo NO usado de los planes menores que pagó, para descontarlo al subir.
 
-    Regla por defecto (`precios_planes.CREDITO_AL_SUBIR = "prorrateo_por_dias"`,
-    provisional hasta que Verónica la confirme):
+    Regla definitiva (`precios_planes.CREDITO_AL_SUBIR = "prorrateo_por_dias"`,
+    JP 29-11):
 
         crédito = precio pagado × días que le quedan / días totales del plan
 
@@ -180,6 +180,50 @@ def credito_al_subir(db: Any, user: Any, plan: str, ahora: Optional[datetime] = 
     # Nunca más que el precio del plan nuevo: el total a pagar no es negativo.
     total = min(total, precios_planes.PRECIOS_PLANES[plan])
     return Credito(total, tuple(detalle), max(f.hasta for f in usadas), detalle[0]["plan"])
+
+
+def plan_a_mano_vigente(db: Any, user: Any, ahora: Optional[datetime] = None) -> Optional[Any]:
+    """La fila del plan Pago/VIP que rige hoy, si la activó la agencia a mano.
+
+    La agencia activa desde `/gh/planes` (`admin_planes.activar`) y deja su id en
+    `activado_por_id`; la pasarela y los cierres automáticos lo dejan en NULL.
+    Un plan de colegio no es una fila, así que no cuenta.
+    """
+    fila = plan_service.plan_propio_vigente(db, user.id, ahora)
+    if fila is None or fila.activado_por_id is None or fila.plan not in PLANES_COMPRABLES:
+        return None
+    return fila
+
+
+def marca_plan_a_mano(db: Any, fila: Any, plan_comprado: str) -> dict:
+    """Lo que la agencia lee en el pago: compró pagando teniendo un plan a mano.
+
+    Decisión de JP (29-11): el cierre se mantiene (el VIP incluye el Pago), pero
+    si ese plan a mano lo pagó por transferencia u otro medio, la agencia tiene
+    que enterarse para decidir si le devuelve algo. Queda en el pago y en la
+    auditoría, con quién lo activó y cuándo.
+    """
+    from app.db.models import User
+
+    quien = db.get(User, fila.activado_por_id) if fila.activado_por_id else None
+    por = (quien.name or quien.email) if quien is not None else "la agencia"
+    cuando = en_colombia(fila.creado_en or fila.desde)
+    nombre_tenia = precios_planes.NOMBRE_PLAN.get(fila.plan, fila.plan)
+    nombre_compro = precios_planes.NOMBRE_PLAN.get(plan_comprado, plan_comprado)
+    if matriz.ORDEN_PLAN.get(plan_comprado, 0) > matriz.ORDEN_PLAN.get(fila.plan, 0):
+        accion = f"Subió a {nombre_compro} pagando"
+    else:
+        accion = f"Pagó el plan {nombre_compro}"
+    return {
+        "texto": f"{accion}; tenía un plan {nombre_tenia} activado a mano (por {por}, {cuando:%d/%m/%Y}).",
+        "user_plan_id": str(fila.id),
+        "plan": fila.plan,
+        "activado_por_id": str(fila.activado_por_id) if fila.activado_por_id else None,
+        "activado_por": por,
+        "activado_en": (fila.creado_en or fila.desde).isoformat(),
+        "metodo": fila.metodo,
+        "hasta": fila.hasta.isoformat() if fila.hasta else None,
+    }
 
 
 def meses_del_plan(user: Any) -> int:
@@ -304,7 +348,10 @@ def oferta(db: Any, user: Any) -> dict:
     return {
         "planes": planes,
         "precio_provisional": precios_planes.PROVISIONAL,
-        "credito_provisional": precios_planes.CREDITO_PROVISIONAL,
+        # Un plan que activó la agencia a mano no genera crédito (no hay precio
+        # pagado que prorratear): si lo pagó por fuera, comprar aquí sería pagar
+        # dos veces. La pantalla avisa antes de pagar (decisión de JP, 29-11).
+        "plan_activado_por_asesor": plan_a_mano_vigente(db, user, ahora) is not None,
         "pagos_activos": pasarela is not None,
         "simulado": bool(pasarela and pasarela.simulada),
         "plan_actual": vigente.plan,
@@ -456,6 +503,10 @@ def confirmar_pago(db: Any, user: Any, pago_id: Any, datos: DatosConfirmacion) -
             pago.estado = ESTADO_RECHAZADO
             pago.motivo = compra.motivo
         else:
+            # Antes de agregar la fila nueva: ¿lo que regía lo activó la agencia a mano?
+            a_mano = plan_a_mano_vigente(db, user, ahora)
+            if a_mano is not None:
+                pago.plan_a_mano = marca_plan_a_mano(db, a_mano, pago.plan)
             etiqueta = "pasarela simulada" if pago.simulado else f"pasarela {pago.proveedor}"
             fila = UserPlan(
                 user_id=user.id,
@@ -492,6 +543,7 @@ def confirmar_pago(db: Any, user: Any, pago_id: Any, datos: DatosConfirmacion) -
                     "hasta": compra.hasta.isoformat() if compra.hasta else None,
                     "renovacion": compra.es_renovacion,
                     "pagador_tipo": pago.pagador_tipo,
+                    "plan_a_mano": pago.plan_a_mano,
                 },
                 commit=False,
             )

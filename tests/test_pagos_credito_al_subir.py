@@ -1,7 +1,7 @@
 """Subir de Pago a VIP descuenta lo no usado del Pago · auditoría de pagos 29-11 (#1).
 
 Quien pagaba Pago ($490.000) y al minuto subía a VIP pagaba el VIP entero
-($1.290.000). Regla por defecto, provisional (`precios_planes.CREDITO_AL_SUBIR`):
+($1.290.000). Regla definitiva desde el 29-11 (`precios_planes.CREDITO_AL_SUBIR`):
 crédito = precio pagado × días restantes / días totales, redondeado a pesos; el
 VIP arranca hoy completo y el Pago queda cerrado con una fila nueva.
 
@@ -113,7 +113,9 @@ def test_subir_a_vip_cobra_la_diferencia_y_lo_guarda(escenario):
     assert vip["precio"] == VIP and vip["credito"] == PAGO and vip["a_pagar"] == VIP - PAGO
     assert vip["credito_plan"] == "pago" and vip["credito_nombre_plan"] == "Pago"
     assert vip["credito_hasta"] is not None
-    assert oferta["credito_provisional"] is True
+    # Regla definitiva desde el 29-11 (JP): ya no se manda como provisional.
+    assert "credito_provisional" not in oferta
+    assert oferta["plan_activado_por_asesor"] is False
     # El plan Pago no tiene crédito (no hay nada menor que descontar).
     assert oferta["planes"][0]["credito"] == 0 and oferta["planes"][0]["a_pagar"] == PAGO
 

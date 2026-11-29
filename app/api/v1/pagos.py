@@ -82,8 +82,9 @@ class OfertaOut(BaseModel):
     planes: List[PlanOfertaOut]
     # Precios de ejemplo (`precios_planes.PROVISIONAL`) · la pantalla pone el sello.
     precio_provisional: bool
-    # La regla del crédito al subir de plan todavía no la confirma Verónica.
-    credito_provisional: bool = True
+    # Le rige un plan que activó la agencia a mano · la pantalla avisa antes de
+    # pagar: si lo pagó por otro medio, que hable con su asesor (JP, 29-11).
+    plan_activado_por_asesor: bool = False
     # False = la compra está apagada (`PASARELA_PROVEEDOR=ninguna`).
     pagos_activos: bool
     # True = pasarela simulada · la pantalla dice "Pago de prueba: no se cobra nada".
@@ -223,6 +224,9 @@ def mis_pagos(db: DBSession = Depends(get_db), current_user: User = Depends(get_
 class PagoAdminOut(PagoOut):
     user_id: UUID
     email: Optional[str]
+    # "Subió a VIP pagando; tenía un plan Pago activado a mano (por …, …)" · solo
+    # para la agencia (lleva el nombre de quien lo activó).
+    plan_a_mano: Optional[str] = None
 
 
 @router.get("/admin/pagos", response_model=List[PagoAdminOut])
@@ -242,6 +246,9 @@ def listar_pagos(
     if estado:
         q = q.filter(Pago.estado == estado)
     return [
-        PagoAdminOut(**_pago_out(db, p).model_dump(), user_id=p.user_id, email=email)
+        PagoAdminOut(
+            **_pago_out(db, p).model_dump(), user_id=p.user_id, email=email,
+            plan_a_mano=(p.plan_a_mano or {}).get("texto") if isinstance(p.plan_a_mano, dict) else None,
+        )
         for p, email in q.order_by(Pago.creado_en.desc()).limit(limit).all()
     ]

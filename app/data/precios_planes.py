@@ -41,8 +41,8 @@ NOMBRE_PLAN: Dict[str, str] = {
 # ($1.290.000): $1.780.000 por algo que vale $1.290.000. Con la pasarela real
 # eso llega como reclamo o contracargo.
 #
-# **PROVISIONAL hasta que Verónica la confirme (D-8).** La regla por defecto,
-# decidida por JP el 2026-11-29:
+# **Regla definitiva** (JP, 29-11: deja de ser provisional; los PRECIOS siguen
+# siendo de ejemplo, ver `PROVISIONAL`). Decidida por JP el 2026-11-29:
 #
 #   "prorrateo_por_dias" · se descuenta lo NO usado del plan Pago pagado:
 #       crédito = precio pagado × días que le quedan / días totales del plan,
@@ -56,4 +56,3 @@ NOMBRE_PLAN: Dict[str, str] = {
 # colegio (licencia) o que activó la agencia a mano no genera crédito: no hay
 # un precio pagado que prorratear (la agencia lo arregla a mano si hace falta).
 CREDITO_AL_SUBIR = "prorrateo_por_dias"
-CREDITO_PROVISIONAL = True

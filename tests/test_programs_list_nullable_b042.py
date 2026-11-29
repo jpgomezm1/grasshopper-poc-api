@@ -150,8 +150,10 @@ def test_list_programs_with_null_financials_returns_200_super_admin(app_with_db)
     assert all(it["duration_months"] is None and it["budget_tier"] is None for it in nulls)
 
 
-def test_list_programs_with_null_financials_returns_200_psychologist(app_with_db):
-    """El tester vio el catálogo caído como psy/comercial/super admin."""
+def test_list_programs_psychologist_queda_fuera(app_with_db):
+    """El tester vio el catálogo caído como psy/comercial/super admin. Desde la
+    auditoría UI/UX del 29-11 la psicóloga del colegio ya no entra al panel del
+    catálogo de la agencia (ver `test_catalogo_fuera_del_colegio.py`)."""
     from app.db.models import UserRole
 
     app, SessionLocal = app_with_db
@@ -164,8 +166,7 @@ def test_list_programs_with_null_financials_returns_200_psychologist(app_with_db
         "/api/v1/programs?page=1&page_size=25",
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert r.status_code == 200, r.text
-    assert r.json()["total"] == 4  # no-super_admin ve solo activos (todos lo son)
+    assert r.status_code == 403, r.text
 
 
 def test_program_detail_with_null_financials_returns_200(app_with_db):

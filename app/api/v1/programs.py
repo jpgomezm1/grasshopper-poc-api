@@ -85,6 +85,24 @@ def _ensure_super_admin(user: User) -> None:
         )
 
 
+# Auditoría UI/UX 29-11 (colegio #5) · la psicóloga del colegio entraba al panel
+# del catálogo de la agencia: alianzas, prioridades comerciales, tier, la revisión
+# de enlaces y el conteo para exportar. Este router ES ese panel (lo consumen
+# `/admin/catalog` y su detalle), así que el personal del colegio y el acudiente
+# quedan fuera de todo él, también de la lectura. Para orientar tienen la vista de
+# programas del estudiante (`/busqueda`, `/ofertas`), que no expone lo interno.
+# `/{id}/roi` queda abierto: es la tarjeta de costo/retorno de la oferta.
+_ROLES_DEL_COLEGIO = frozenset({UserRole.SCHOOL_ADMIN, UserRole.PSYCHOLOGIST, UserRole.PARENT})
+
+
+def _fuera_del_colegio(current_user: User = Depends(get_current_user)) -> None:
+    if current_user.role in _ROLES_DEL_COLEGIO:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El catálogo de programas es una herramienta interna de Mentoring.",
+        )
+
+
 # ---------------------------------------------------------------------------
 # S5-29 · datos derivados para el panel: tipo visible, país canónico, continente
 # ---------------------------------------------------------------------------
@@ -271,6 +289,7 @@ def _coerce_excel_bool_optional(v):
     "",
     response_model=ProgramListResponse,
     summary="GH-S8-BE-06 · paginated list with filters",
+    dependencies=[Depends(_fuera_del_colegio)],
 )
 def list_programs(
     db: DBSession = Depends(get_db),
@@ -369,6 +388,7 @@ def list_programs(
 @router.get(
     "/facetas",
     summary="S5-29 · conteos por continente, país, tipo y prioridad para los filtros del panel",
+    dependencies=[Depends(_fuera_del_colegio)],
 )
 def facetas(
     db: DBSession = Depends(get_db),
@@ -449,6 +469,7 @@ def _resumen_revision(db: DBSession) -> dict:
     response_model=ProgramResponse,
     status_code=status.HTTP_201_CREATED,
     summary="GH-S8-BE-06 · create program (super_admin only)",
+    dependencies=[Depends(_fuera_del_colegio)],
 )
 def create_program(
     payload: ProgramCreate,
@@ -513,6 +534,7 @@ def create_program(
 @router.get(
     "/export.xlsx",
     summary="GH-S8-BE-08 · download canonical program catalogue as Excel",
+    dependencies=[Depends(_fuera_del_colegio)],
 )
 def export_programs(
     db: DBSession = Depends(get_db),
@@ -585,6 +607,7 @@ def export_programs(
     "/{program_id}",
     response_model=ProgramResponse,
     summary="Read program by id",
+    dependencies=[Depends(_fuera_del_colegio)],
 )
 def get_program(
     program_id: UUID,
@@ -631,6 +654,7 @@ def get_program_roi(
     "/{program_id}",
     response_model=ProgramResponse,
     summary="GH-S8-BE-06 · update program (super_admin only)",
+    dependencies=[Depends(_fuera_del_colegio)],
 )
 def update_program(
     program_id: UUID,
@@ -684,6 +708,7 @@ def update_program(
     "/{program_id}",
     status_code=status.HTTP_200_OK,
     summary="GH-S8-BE-06 · soft delete program (active=false) · ?force=true for hard delete",
+    dependencies=[Depends(_fuera_del_colegio)],
 )
 def delete_program(
     program_id: UUID,
@@ -726,7 +751,7 @@ def delete_program(
     "/import",
     response_model=ProgramImportReport,
     summary="GH-S8-BE-07 · Excel upload · validate + upsert (super_admin only)",
-    dependencies=[Depends(_rate_limit_programs_import)],
+    dependencies=[Depends(_fuera_del_colegio), Depends(_rate_limit_programs_import)],
 )
 async def import_programs(
     request: Request,
@@ -971,6 +996,7 @@ def _safe_image_upload(
 @router.post(
     "/{program_id}/upload-image",
     summary="Bloque B · upload editorial image (super_admin · max 5MB JPG/PNG/WebP)",
+    dependencies=[Depends(_fuera_del_colegio)],
 )
 def upload_program_image(
     program_id: UUID,
@@ -1028,6 +1054,7 @@ def upload_program_image(
 @router.post(
     "/{program_id}/upload-logo",
     summary="Bloque B · upload institution logo (super_admin · max 5MB)",
+    dependencies=[Depends(_fuera_del_colegio)],
 )
 def upload_program_logo(
     program_id: UUID,
@@ -1088,6 +1115,7 @@ def upload_program_logo(
     "/by-slug/{slug}",
     response_model=ProgramResponse,
     summary="Bloque B · public program detail by slug (any authenticated user)",
+    dependencies=[Depends(_fuera_del_colegio)],
 )
 def get_program_by_slug(
     slug: str,

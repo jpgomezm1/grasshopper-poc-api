@@ -108,6 +108,11 @@ KNOWN_ACTIONS = frozenset({
     "backup.export_downloaded",
     # S5-11 · el equipo reenvía el enlace de consentimiento parental
     "parental_consent.admin_resend",
+    # Planes · la agencia activa (D-5) y, desde el 2026-11-29, la pantalla de
+    # pago (pasarela simulada) y su reversión (`scripts/pagos_simulados.py`).
+    "plan.activado",
+    "plan.pagado",
+    "plan.pago_revertido",
 })
 
 

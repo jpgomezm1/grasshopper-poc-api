@@ -17,7 +17,7 @@ tenemos un dato que, filtrado, le haría daño a una familia.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 from uuid import UUID
 
@@ -139,6 +139,11 @@ class PagoOut(BaseModel):
     # Del plan que activó · None si no se aprobó.
     plan_desde: Optional[datetime] = None
     plan_hasta: Optional[datetime] = None
+    # True = el plan arranca cuando vence el actual. Lo decide el backend: el
+    # front no puede deducirlo comparando fechas, porque estas van en UTC sin
+    # zona y el navegador las lee en hora local (en producción, una compra nueva
+    # salía como "renovaste", 5 horas en el futuro).
+    es_renovacion: bool = False
 
 
 def _pago_out(db: DBSession, p: Pago) -> PagoOut:
@@ -152,6 +157,7 @@ def _pago_out(db: DBSession, p: Pago) -> PagoOut:
         simulado=bool(p.simulado), precio_provisional=p.precio_provisional, creado_en=p.creado_en,
         aprobado_en=p.aprobado_en,
         plan_desde=fila.desde if fila else None, plan_hasta=fila.hasta if fila else None,
+        es_renovacion=bool(fila and p.aprobado_en and fila.desde > p.aprobado_en + timedelta(minutes=1)),
     )
 
 

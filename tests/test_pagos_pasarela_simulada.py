@@ -95,6 +95,7 @@ def test_pago_aprobado_activa_el_plan_y_abre_los_permisos(escenario):
     assert r.status_code == 200, r.text
     pago = r.json()
     assert pago["estado"] == "aprobado"
+    assert pago["es_renovacion"] is False
     assert pago["referencia"].startswith("SIM-")
     assert antes["plan"] == "gratis" and not antes["funciones"]["chat_hopper"]["permitido"]
     assert despues["plan"] == "pago" and despues["funciones"]["chat_hopper"]["permitido"]
@@ -327,7 +328,7 @@ def test_renovar_arranca_cuando_vence_el_actual(escenario):
         # Ya renovado: la segunda renovación queda lejos y no se ofrece.
         otra = c.get("/api/v1/planes/oferta", headers=h).json()
     assert oferta["planes"][0]["es_renovacion"] is True
-    assert r.json()["estado"] == "aprobado"
+    assert r.json()["estado"] == "aprobado" and r.json()["es_renovacion"] is True
     nueva = max(_filas(Sesion, ids["sara"]), key=lambda f: f.creado_en)
     assert abs((nueva.desde - vence).total_seconds()) < 2
     assert otra["planes"][0]["comprable"] is False and "renovarlo desde" in otra["planes"][0]["motivo_no_comprable"]

@@ -91,6 +91,8 @@ nivel arranca, calificación de una sesión) vive en
 """
 from __future__ import annotations
 
+import hashlib
+import re
 from typing import Any, Dict, List, Optional
 
 # ---------------------------------------------------------------------------
@@ -555,6 +557,84 @@ from app.data.exam_prep_saber11 import construir as _construir_saber11  # noqa: 
 _TEXTOS.update(_TEXTOS_SABER11)
 
 
+# ---------------------------------------------------------------------------
+# En qué orden se muestran las opciones
+#
+# Auditoría UI/UX del 2026-11-29: en los 350 ejercicios la respuesta correcta
+# era SIEMPRE la primera opción, porque así se escribieron (primero la buena,
+# después los distractores). Un estudiante lo nota en la tercera pregunta y la
+# práctica deja de medir nada.
+#
+# Se reordena AQUÍ, al construir el banco, y no en el router ni en el front:
+# así `options` sale ya mezclado por todos los caminos (la tanda, el catálogo,
+# los tests) y la corrección no cambia, porque se corrige por el TEXTO de la
+# opción (`elegida == item["correct"]`), no por su posición. El contrato con el
+# front queda igual: sigue recibiendo `options` como lista de strings y manda
+# el texto elegido.
+#
+# El orden es DETERMINISTA (hash del id + el texto de la opción): el mismo
+# ejercicio sale siempre igual, para todos y en cada despliegue. Mezclar al azar
+# en cada petición haría que la explicación y lo que la persona vio no
+# coincidieran si recarga, y que dos estudiantes no pudieran comentar "la
+# tercera" del mismo ejercicio. Se usa sha256 y no `random` porque su salida no
+# depende de la versión de Python.
+#
+# Excepciones, que se ORDENAN en vez de mezclarse porque tienen un orden natural
+# que el estudiante espera: True/False/Not Given (así lo presenta el IELTS),
+# "Sentence 1…4" / "After sentence 1…4", y las opciones que son solo números
+# (de menor a mayor, como en el SAT). Con ellas la correcta igual cambia de
+# lugar, porque depende de cuál sea.
+#
+# Las explicaciones que nombran una opción por su lugar ("la segunda opción")
+# se escriben con `{op:N}`, donde N es su posición EN EL ORDEN EN QUE ESTÁ
+# ESCRITO el ítem; aquí se traduce al lugar donde quedó después de reordenar.
+# Escribir "la segunda opción" a mano está prohibido (revienta al importar):
+# después de mezclar ya no sería la segunda.
+# ---------------------------------------------------------------------------
+
+_ORDINALES = ("primera", "segunda", "tercera", "cuarta", "quinta", "sexta")
+_TOKEN_OPCION = re.compile(r"\{op:(\d+)\}")
+_POSICION_A_MANO = re.compile(r"(?i)\b(primera|segunda|tercera|cuarta|quinta|última) opción")
+_ORDEN_FIJO = (
+    ("True", "False", "Not Given"),
+    ("Yes", "No", "Not Given"),
+)
+_SENTENCE_N = re.compile(r"(?:After s|S)entence (\d+)")
+_NUMERO = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+def _orden_de_presentacion(id_: str, options: List[str]) -> List[str]:
+    """Las opciones en el orden en que las ve el estudiante · ver arriba."""
+    for orden in _ORDEN_FIJO:
+        if set(options) == set(orden):
+            return list(orden)
+    sentencias = [_SENTENCE_N.fullmatch(o) for o in options]
+    if all(sentencias):
+        return sorted(options, key=lambda o: int(_SENTENCE_N.fullmatch(o).group(1)))
+    # "−" (signo menos tipográfico) cuenta como número; la coma no, porque en
+    # Saber 11 es decimal y en el SAT es de miles: ordenar con ella sería adivinar.
+    if all(_NUMERO.fullmatch(o.strip().replace("−", "-")) for o in options):
+        return sorted(options, key=lambda o: float(o.strip().replace("−", "-")))
+    return sorted(
+        options,
+        key=lambda o: hashlib.sha256(f"{id_}|{o}".encode("utf-8")).hexdigest(),
+    )
+
+
+def _explicacion_con_posiciones(
+    id_: str, explanation: str, escritas: List[str], presentadas: List[str]
+) -> str:
+    """Traduce cada `{op:N}` al lugar donde quedó la opción N tras reordenar."""
+
+    def _lugar(m: "re.Match[str]") -> str:
+        n = int(m.group(1))
+        if not 1 <= n <= len(escritas):
+            raise ValueError(f"{id_}: {{op:{n}}} apunta a una opción que no existe")
+        return _ORDINALES[presentadas.index(escritas[n - 1])]
+
+    return _TOKEN_OPCION.sub(_lugar, explanation)
+
+
 def _item(
     id_: str,
     *,
@@ -580,6 +660,14 @@ def _item(
         raise ValueError(f"{id_}: sin explicación · es lo único que da valor al ejercicio")
     if passage is not None and passage not in _TEXTOS:
         raise ValueError(f"{id_}: texto {passage!r} inexistente")
+    if _POSICION_A_MANO.search(explanation):
+        raise ValueError(
+            f"{id_}: la explicación nombra una opción por su lugar a mano · "
+            "usa {op:N} (ver 'En qué orden se muestran las opciones')"
+        )
+
+    presentadas = _orden_de_presentacion(id_, list(options))
+    explanation = _explicacion_con_posiciones(id_, explanation, list(options), presentadas)
 
     return {
         "id": id_,
@@ -588,7 +676,7 @@ def _item(
         "level": nivel,
         "type": "multiple_choice",
         "question": question,
-        "options": list(options),
+        "options": presentadas,
         "correct": correct,
         "explanation": explanation,
         "passage_id": passage,
@@ -657,7 +745,7 @@ _ITEMS_SAT_GRAMATICA = [
             "coma, o con coma más conjunción (“, and the team…”). "
             "Sólo con coma se produce un “comma splice”, que es el "
             "error de puntuación que más aparece en este examen; sin nada queda "
-            "un “run-on”; y la última opción mete una coma después de "
+            "un “run-on”; y la {op:4} opción mete una coma después de "
             "la conjunción, donde nunca va."
         ),
     ),
@@ -1308,7 +1396,7 @@ _ITEMS_SAT_EXPRESION = [
         correct="She repeated the instructions.",
         explanation=(
             "\"Repeat\" ya incluye la idea de \"otra vez\", así que \"again\" sobra, "
-            "y \"a second time\" sobra todavía más. La última opción dice lo mismo "
+            "y \"a second time\" sobra todavía más. La {op:4} opción dice lo mismo "
             "dos veces con verbos distintos. La redundancia suena natural al "
             "hablar, y por eso el examen la usa como trampa."
         ),
@@ -1415,9 +1503,9 @@ _ITEMS_SAT_EXPRESION = [
         correct="Gabriel García Márquez, a Colombian writer best known for the novel One Hundred Years of Solitude, won the Nobel Prize in Literature in 1982.",
         explanation=(
             "Para un público que no lo conoce hace falta decir QUIÉN es: el "
-            "nombre completo y que era un escritor colombiano. Solo la primera "
+            "nombre completo y que era un escritor colombiano. Solo la {op:1} "
             "opción lo dice. Las otras asumen que el lector ya sabe quién es "
-            "(\"García Márquez\" a secas), y la última ni siquiera dice qué premio "
+            "(\"García Márquez\" a secas), y la {op:4} ni siquiera dice qué premio "
             "ganó."
         ),
     ),
@@ -1552,10 +1640,10 @@ _ITEMS_SAT_EXPRESION = [
         ],
         correct="In a one-year study of 300 high-school students, those who walked for 20 minutes before class scored higher on attention tests, though the researchers say more studies are needed.",
         explanation=(
-            "El objetivo tiene dos partes: el hallazgo Y sus límites. La segunda "
+            "El objetivo tiene dos partes: el hallazgo Y sus límites. La {op:2} "
             "opción da el hallazgo pero lo convierte en una verdad para \"every "
-            "student\", lo contrario de reconocer límites. La tercera describe el "
-            "estudio sin decir qué encontró, y la cuarta solo da el límite. "
+            "student\", lo contrario de reconocer límites. La {op:3} describe el "
+            "estudio sin decir qué encontró, y la {op:4} solo da el límite. "
             "Revisa que la opción cumpla TODAS las partes del objetivo."
         ),
     ),
@@ -1646,7 +1734,7 @@ _ITEMS_SAT_EXPRESION = [
         ],
         correct="In one experiment, students who read a story on paper recalled the order of events better than students who read the same story on a tablet.",
         explanation=(
-            "La afirmación es sobre RECORDAR, y solo la primera opción da "
+            "La afirmación es sobre RECORDAR, y solo la {op:1} opción da "
             "evidencia sobre memoria, comparando papel y pantalla con el mismo "
             "texto. Que a la gente le guste el olor del papel es una preferencia, "
             "no un efecto en la memoria. Las otras dos son datos ciertos que no "
@@ -1680,7 +1768,7 @@ _ITEMS_SAT_LECTURA = [
         explanation=(
             "La idea principal tiene que cubrir el texto entero, no una línea. La "
             "nitidez de las fotos y las tormentas aparecen, pero como detalles de "
-            "apoyo. La cuarta convierte en error (“mistakes”) lo que el "
+            "apoyo. La {op:4} convierte en error (“mistakes”) lo que el "
             "texto llama costumbre (“habit”) de una época: cambiarle la "
             "carga al texto es el distractor más frecuente en este examen."
         ),
@@ -1795,7 +1883,7 @@ _ITEMS_SAT_LECTURA = [
             "“rehearsed for two days”, “specific” y "
             "“unhurried” sostienen la primera mitad. Para la segunda: "
             "“okay” más irse del cuarto es ambiguo, no un rechazo "
-            "explícito, así que la última opción dice más de lo que el texto "
+            "explícito, así que la {op:4} opción dice más de lo que el texto "
             "autoriza. En opciones de dos partes, verifica que las DOS estén "
             "respaldadas: basta con que una falle para descartarla."
         ),
@@ -1817,9 +1905,9 @@ _ITEMS_SAT_LECTURA = [
         correct="A small study suggests that sleep helps strengthen memories, though the authors treat the result with caution.",
         explanation=(
             "La idea principal tiene que cubrir el texto entero: el hallazgo "
-            "(dormir ayudó a recordar) Y la cautela del final. La última opción "
+            "(dormir ayudó a recordar) Y la cautela del final. La {op:4} opción "
             "dice \"proven\" y \"all ages\", justo lo que los autores se cuidan de "
-            "no decir. La segunda se queda con un detalle de la hora. Desconfía "
+            "no decir. La {op:2} se queda con un detalle de la hora. Desconfía "
             "de las opciones más absolutas que el texto."
         ),
     ),
@@ -1864,7 +1952,7 @@ _ITEMS_SAT_LECTURA = [
         correct="A larger study including people of many ages finds a similar effect of sleep on memory.",
         explanation=(
             "Los autores nombran DOS límites: el grupo era pequeño y todos eran "
-            "estudiantes de 18 a 22 años. Solo la primera opción responde a los "
+            "estudiantes de 18 a 22 años. Solo la {op:1} opción responde a los "
             "dos. Repetirlo con otros veinticuatro estudiantes sigue siendo un "
             "grupo pequeño y de la misma edad. Que se sientan descansados no dice "
             "nada sobre la memoria."
@@ -1955,7 +2043,7 @@ _ITEMS_SAT_LECTURA = [
         correct="The person who received the letter",
         explanation=(
             "Está en la primera frase: \"the person who received a letter, not the "
-            "person who sent it, paid the postage\". La segunda opción es justo lo "
+            "person who sent it, paid the postage\". La {op:2} opción es justo lo "
             "que cambió DESPUÉS, con la reforma del final, y por eso confunde: "
             "fíjate a qué época se refiere cada parte del texto."
         ),
@@ -2000,7 +2088,7 @@ _ITEMS_SAT_LECTURA = [
             "La última frase sale del truco y mira hacia adelante: fue \"one of "
             "the reasons\" para que luego pagara el remitente. Esa es su función: "
             "conectar. No dice que fuera ilegal ni cómo lo descubrieron, y la "
-            "cuarta opción defiende lo contrario de lo que pedían los reformadores."
+            "{op:4} opción defiende lo contrario de lo que pedían los reformadores."
         ),
     ),
     _item(
@@ -2021,7 +2109,7 @@ _ITEMS_SAT_LECTURA = [
         correct="They were in a valley that received unusually heavy snowfall.",
         explanation=(
             "El texto separa los cuatro casos: tres por la nevada en un mismo "
-            "valle, y UNO que no se pudo medir por un deslizamiento. La segunda "
+            "valle, y UNO que no se pudo medir por un deslizamiento. La {op:2} "
             "opción aplica a los tres la razón del cuarto, y por eso es la "
             "trampa. La altitud no aparece en ninguna parte."
         ),
@@ -2046,8 +2134,8 @@ _ITEMS_SAT_LECTURA = [
         explanation=(
             "Los autores lo anticipan: advierten contra usar los glaciares "
             "estables \"as evidence that the trend has stopped\", y el texto da "
-            "una explicación local para cada uno. La tercera opción exagera: un "
-            "glaciar sin medir no anula los otros veintinueve. La cuarta convierte "
+            "una explicación local para cada uno. La {op:3} opción exagera: un "
+            "glaciar sin medir no anula los otros veintinueve. La {op:4} convierte "
             "un período de nevadas en un cambio de tendencia."
         ),
     ),
@@ -2067,7 +2155,7 @@ _ITEMS_SAT_LECTURA = [
         explanation=(
             "El texto entero sostiene dos cosas: el préstamo \"was never the "
             "whole job\" y la caída del préstamo es razón para \"changing what "
-            "libraries offer, not for closing them\". La tercera opción es lo que "
+            "libraries offer, not for closing them\". La {op:3} opción es lo que "
             "dicen los críticos, no el autor (y además habla de visitas, no de "
             "préstamos). Los puentes son una comparación, no el tema."
         ),
@@ -2092,7 +2180,7 @@ _ITEMS_SAT_LECTURA = [
             "Los tres ejemplos aparecen justo después de \"lending was never the "
             "whole job\": hacer tareas, imprimir una hoja de vida y pedir ayuda "
             "con un formulario. Ninguno es pedir un libro, y ese es el punto. "
-            "Uno de los tres es una persona mayor, así que la segunda opción "
+            "Uno de los tres es una persona mayor, así que la {op:2} opción "
             "contradice el texto."
         ),
     ),
@@ -2114,7 +2202,7 @@ _ITEMS_SAT_LECTURA = [
             "autor acepta el dato. Lo que discute es la conclusión: \"That is an "
             "argument for changing… not for closing\". Esta estrategia (conceder "
             "el hecho y discutir la interpretación) es muy frecuente en los "
-            "textos argumentativos del examen, y la segunda opción es su trampa "
+            "textos argumentativos del examen, y la {op:2} opción es su trampa "
             "simétrica."
         ),
     ),
@@ -2136,8 +2224,8 @@ _ITEMS_SAT_LECTURA = [
         correct="In its arms",
         explanation=(
             "\"Roughly two thirds of them sit in the arms rather than in the "
-            "central brain\": dos tercios es la mayoría. La segunda opción es lo "
-            "que uno esperaría sin leer, y por eso está. La tercera exagera hacia "
+            "central brain\": dos tercios es la mayoría. La {op:2} opción es lo "
+            "que uno esperaría sin leer, y por eso está. La {op:3} exagera hacia "
             "el otro lado: dos tercios no es mitad y mitad."
         ),
     ),
@@ -2160,7 +2248,7 @@ _ITEMS_SAT_LECTURA = [
         explanation=(
             "Un brazo separado del cuerpo que todavía busca comida solo puede "
             "estar controlado por sus propias neuronas: eso respalda que los "
-            "brazos \"work out many of the details on their own\". La cuarta "
+            "brazos \"work out many of the details on their own\". La {op:4} "
             "opción va demasiado lejos: el texto dice que el cerebro central "
             "\"set[s] general goals\". La comparación con el perro es sobre el "
             "número de neuronas, no sobre inteligencia."
@@ -2183,7 +2271,7 @@ _ITEMS_SAT_LECTURA = [
         correct="the silence of a house after guests have left.",
         explanation=(
             "Está definido en el texto: \"the particular silence of a house after "
-            "guests have left\". La segunda opción le pone una emoción que el "
+            "guests have left\". La {op:2} opción le pone una emoción que el "
             "texto descarta (\"not emptiness\"; tiene \"the warmth\" de la paz). "
             "La casa no está deshabitada: los invitados se acaban de ir."
         ),
@@ -2275,7 +2363,7 @@ _ITEMS_SAT_ALGEBRA = [
         explanation=(
             "Lo que se repite por minuto multiplica a la variable; lo que se paga "
             "una sola vez se suma. Aquí lo variable son los 5 centavos por minuto "
-            "(0.05m) y lo fijo son los 12 dólares. La segunda opción invierte los "
+            "(0.05m) y lo fijo son los 12 dólares. La {op:2} opción invierte los "
             "papeles: cobraría 12 dólares por minuto. Ojo con la unidad: 5 "
             "centavos son 0.05 dólares, no 5."
         ),
@@ -2944,7 +3032,7 @@ _ITEMS_SAT_DATOS = [
         explanation=(
             "En y = mx + b, la pendiente (1.5) es cuánto cambia y por cada unidad "
             "de x: centímetros por semana. El 20 es la altura en la semana 0, el "
-            "punto de partida. La segunda y la tercera opción intercambian los "
+            "punto de partida. La {op:2} y la {op:3} opción intercambian los "
             "papeles de los dos números. \"About\" está ahí porque es una recta de "
             "ajuste: describe la tendencia, no cada planta."
         ),
@@ -3044,7 +3132,7 @@ _ITEMS_SAT_DATOS = [
         correct="It is plausible that between 31 and 41 percent of all residents of the city support the park.",
         explanation=(
             "El margen de error habla de TODA la población, no de la muestra: en "
-            "la muestra ya sabemos que fue exactamente 36%. Por eso la tercera "
+            "la muestra ya sabemos que fue exactamente 36%. Por eso la {op:3} "
             "opción está mal aunque traiga los mismos números. \"Exactamente\" "
             "ignora el margen, y \"la mayoría\" contradice el dato. La palabra "
             "\"plausible\" es la que el examen usa para estas conclusiones."
@@ -3839,8 +3927,8 @@ _ITEMS_IELTS_LECTURA = [
         explanation=(
             "Juntas dos frases: las medidas \"do not remove the effect entirely\" "
             "y donde se combinaron \"summer night temperatures have fallen\". La "
-            "segunda opción contradice la primera frase. La tercera compara dos "
-            "medidas que el texto nunca compara, y la cuarta va mucho más allá "
+            "{op:2} opción contradice la primera frase. La {op:3} compara dos "
+            "medidas que el texto nunca compara, y la {op:4} va mucho más allá "
             "de lo que dice."
         ),
     ),
@@ -4055,8 +4143,8 @@ _ITEMS_IELTS_LECTURA = [
         explanation=(
             "El texto cierra con lo que \"is already clear\": sacarlos del mar es "
             "casi imposible, así que la prioridad es evitar que lleguen. La "
-            "segunda opción contradice el texto (\"still know relatively little\" "
-            "sobre la salud), la tercera invierte el origen y la cuarta inventa "
+            "{op:2} opción contradice el texto (\"still know relatively little\" "
+            "sobre la salud), la {op:3} invierte el origen y la {op:4} inventa "
             "una solución."
         ),
     ),
@@ -4992,9 +5080,9 @@ _ITEMS_IELTS_ESCRITURA = [
         ),
         explanation=(
             "El resumen general describe la tendencia de todo el período y la "
-            "excepción más visible. La segunda opción es un dato puntual (va en "
-            "el cuerpo, no en el resumen), la tercera es una opinión que el "
-            "gráfico no muestra y la cuarta sólo repite el enunciado sin decir "
+            "excepción más visible. La {op:2} opción es un dato puntual (va en "
+            "el cuerpo, no en el resumen), la {op:3} es una opinión que el "
+            "gráfico no muestra y la {op:4} sólo repite el enunciado sin decir "
             "qué pasó. Regla práctica: si tu resumen no tiene una dirección "
             "(subió, bajó, se mantuvo), todavía no es un resumen."
         ),
@@ -5020,9 +5108,9 @@ _ITEMS_IELTS_ESCRITURA = [
         ),
         explanation=(
             "Parafrasear es cambiar estructura y vocabulario conservando el "
-            "sentido. La segunda opción sólo cambia una palabra, así que sigue "
-            "siendo copiar. La tercera adelanta la postura antes de presentar el "
-            "tema y la cuarta es relleno que no dice nada del asunto. Copiar el "
+            "sentido. La {op:2} opción sólo cambia una palabra, así que sigue "
+            "siendo copiar. La {op:3} adelanta la postura antes de presentar el "
+            "tema y la {op:4} es relleno que no dice nada del asunto. Copiar el "
             "enunciado tal cual es la forma más rápida de empezar mal."
         ),
     ),
@@ -5068,9 +5156,9 @@ _ITEMS_IELTS_ESCRITURA = [
         correct="As a result, commuting times have grown in most large capitals.",
         explanation=(
             "La continuación tiene que avanzar la idea y el conector tiene que "
-            "describir de verdad la relación. La segunda es información "
-            "irrelevante, la tercera anuncia contraste y repite lo mismo, y la "
-            "cuarta anuncia un ejemplo y da una generalidad. Un conector mal "
+            "describir de verdad la relación. La {op:2} es información "
+            "irrelevante, la {op:3} anuncia contraste y repite lo mismo, y la "
+            "{op:4} anuncia un ejemplo y da una generalidad. Un conector mal "
             "usado desorienta más que no poner ninguno."
         ),
     ),
@@ -5167,8 +5255,8 @@ _ITEMS_IELTS_ESCRITURA = [
         correct="Overall, coffee was more popular than tea in three of the four countries.",
         explanation=(
             "El overview resume la tendencia principal sin cifras sueltas. La "
-            "segunda es un detalle (va en el cuerpo), la tercera habla del mundo "
-            "y no del gráfico, y la cuarta solo repite el enunciado: describe el "
+            "{op:2} es un detalle (va en el cuerpo), la {op:3} habla del mundo "
+            "y no del gráfico, y la {op:4} solo repite el enunciado: describe el "
             "gráfico, no lo que muestra. Sin un overview claro, el Task 1 no pasa "
             "de cierta banda."
         ),
@@ -5213,7 +5301,7 @@ _ITEMS_IELTS_ESCRITURA = [
         correct="It is often argued that online resources have made acquiring new abilities simpler.",
         explanation=(
             "Parafrasear es decir lo mismo con otras palabras y otra estructura. "
-            "La segunda copia el enunciado palabra por palabra, y el examinador "
+            "La {op:2} copia el enunciado palabra por palabra, y el examinador "
             "no cuenta las palabras copiadas. Las otras dos se salen del tema o "
             "dan una opinión antes de presentar la pregunta."
         ),
@@ -5253,8 +5341,8 @@ _ITEMS_IELTS_ESCRITURA = [
         correct="In conclusion, although fewer people borrow books, libraries remain valuable as free public spaces for learning.",
         explanation=(
             "La conclusión repite la postura del ensayo y su razón principal. La "
-            "segunda no dice nada, la tercera abre un tema nuevo (una conclusión "
-            "nunca lo hace) y la cuarta deja el ensayo sin postura, que es lo "
+            "{op:2} no dice nada, la {op:3} abre un tema nuevo (una conclusión "
+            "nunca lo hace) y la {op:4} deja el ensayo sin postura, que es lo "
             "que el \"Task Response\" penaliza."
         ),
     ),
@@ -5320,8 +5408,8 @@ _ITEMS_IELTS_ESCRITURA = [
         correct="One major advantage of public transport is that it reduces traffic congestion.",
         explanation=(
             "La oración temática anuncia de qué trata el párrafo: aquí, una "
-            "ventaja concreta. La segunda es un detalle sin importancia, la "
-            "tercera es historia y la cuarta habla del punto de vista contrario. "
+            "ventaja concreta. La {op:2} es un detalle sin importancia, la "
+            "{op:3} es historia y la {op:4} habla del punto de vista contrario. "
             "Un párrafo con una idea clara al comienzo es más fácil de seguir."
         ),
     ),
@@ -5364,9 +5452,9 @@ _ITEMS_IELTS_ESCRITURA = [
         correct="First, used paper is collected and sorted.",
         explanation=(
             "En los diagramas de proceso importa qué le pasa al material, no "
-            "quién lo hace: voz pasiva (\"is collected and sorted\"). La segunda "
-            "es correcta pero menos adecuada, la tercera no tiene verbo y la "
-            "cuarta usa la primera persona, que no corresponde."
+            "quién lo hace: voz pasiva (\"is collected and sorted\"). La {op:2} "
+            "es correcta pero menos adecuada, la {op:3} no tiene verbo y la "
+            "{op:4} usa la primera persona, que no corresponde."
         ),
     ),
     _item(
@@ -5404,7 +5492,7 @@ _ITEMS_IELTS_ESCRITURA = [
         ],
         correct="Free tuition could allow talented students from poor families to study.",
         explanation=(
-            "Solo la primera responde a la pregunta (el costo y quién puede "
+            "Solo la {op:1} responde a la pregunta (el costo y quién puede "
             "estudiar). Las otras hablan de universidades pero no de si deberían "
             "ser gratuitas. Salirse del tema es la forma más rápida de perder "
             "puntos en \"Task Response\"."
@@ -5444,7 +5532,7 @@ _ITEMS_IELTS_ESCRITURA = [
         correct="Although some believe that exams are the fairest way to assess students, I would argue that coursework gives a more complete picture, provided it is carefully supervised.",
         explanation=(
             "La tarea pide dos cosas: las dos posturas Y tu opinión. Solo la "
-            "primera hace ambas: nombra la postura contraria, da la propia y la "
+            "{op:1} hace ambas: nombra la postura contraria, da la propia y la "
             "matiza (\"provided…\"). Las demás anuncian el tema sin tomar postura, "
             "que es justo lo que la consigna pide evitar."
         ),
@@ -5465,7 +5553,7 @@ _ITEMS_IELTS_ESCRITURA = [
         correct="While technology has made communication faster, it has arguably made it more superficial.",
         explanation=(
             "Una oración compleja con \"while\" une las dos ideas y muestra el "
-            "contraste, y \"arguably\" matiza la afirmación. La segunda es "
+            "contraste, y \"arguably\" matiza la afirmación. La {op:2} es "
             "correcta pero simple (dos oraciones cortas); las otras pierden la "
             "relación entre las ideas. El criterio de gramática premia la "
             "variedad de estructuras bien usadas."
@@ -5487,7 +5575,7 @@ _ITEMS_IELTS_ESCRITURA = [
         ],
         correct="In a survey of employers, a majority said they prefer candidates who speak more than one language, particularly for roles involving international clients.",
         explanation=(
-            "Solo la primera da evidencia que conecta el idioma con el empleo, y "
+            "Solo la {op:1} da evidencia que conecta el idioma con el empleo, y "
             "además dice en qué tipo de puesto pesa más. Las otras son ciertas "
             "pero no sostienen la afirmación. Un buen párrafo pasa de la idea "
             "general a un apoyo concreto."

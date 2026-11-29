@@ -111,8 +111,8 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             explanation=(
                 "La idea principal recoge los dos párrafos: el primero dice que el trabajo "
                 "remoto rompió la relación entre empleo y ciudad, y el segundo, que sería "
-                "apresurado hablar del fin de las ciudades. La segunda opción es justo lo "
-                "que el texto rechaza; la tercera no aparece; la cuarta exagera (las "
+                "apresurado hablar del fin de las ciudades. La {op:2} opción es justo lo "
+                "que el texto rechaza; la {op:3} no aparece; la {op:4} exagera (las "
                 "empresas piden volver algunos días, no prohíben)."
             ),
         ),
@@ -164,7 +164,7 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
                 "sentido. Si deja de ser indispensable vivir allí cuando el trabajo se "
                 "puede hacer a distancia, es porque el trabajo era lo que obligaba a "
                 "vivir allí (el texto lo dice al comienzo). Las otras opciones no se "
-                "necesitan para que la frase funcione, y la cuarta contradice que solo "
+                "necesitan para que la frase funcione, y la {op:4} contradice que solo "
                 "«una parte de las tareas» se puede hacer a distancia."
             ),
         ),
@@ -232,8 +232,8 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             explanation=(
                 "Era «el último domingo de funciones», pero don Aurelio no dice que no: "
                 "dice que depende de que lleguen más personas. La respuesta deja el final "
-                "abierto. La tercera opción contradice que la invite a traer amigos, y la "
-                "cuarta, que fuera la última función."
+                "abierto. La {op:3} opción contradice que la invite a traer amigos, y la "
+                "{op:4}, que fuera la última función."
             ),
         ),
         item(
@@ -243,7 +243,7 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="Una niña",
             explanation=(
                 "El texto dice que entraron «los mismos de siempre, más una niña que nunca "
-                "había visto una película en pantalla grande». La trampa de la última "
+                "había visto una película en pantalla grande». La trampa de la {op:4} "
                 "opción es quedarse con la primera mitad de la frase y no leer el «más»."
             ),
         ),
@@ -277,7 +277,7 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             explanation=(
                 "La postura aparece después de «En mi opinión»: la pregunta es «para qué "
                 "entra», y lo razonable es acordar momentos de uso. Las dos opciones del "
-                "medio son justo los extremos que el autor critica, y la última "
+                "medio son justo los extremos que el autor critica, y la {op:4} "
                 "contradice que reconozca usos del celular."
             ),
         ),
@@ -292,8 +292,8 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             ],
             correct="Una prohibición no enseña a usar la tecnología con responsabilidad.",
             explanation=(
-                "Aquí la clave es quién dice cada cosa. La segunda y la tercera son "
-                "argumentos de los defensores de la prohibición, y la cuarta es la "
+                "Aquí la clave es quién dice cada cosa. La {op:2} y la {op:3} son "
+                "argumentos de los defensores de la prohibición, y la {op:4} es la "
                 "opinión del autor, no de los que se oponen."
             ),
         ),
@@ -309,8 +309,8 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="Ninguno decide el uso del celular a partir de un propósito.",
             explanation=(
                 "El texto lo explica después de los dos puntos: los dos «le dejan la "
-                "decisión a la costumbre y no a un propósito». La segunda es falsa para "
-                "uno de ellos, la tercera no aparece, y consultar a los estudiantes es lo "
+                "decisión a la costumbre y no a un propósito». La {op:2} es falsa para "
+                "uno de ellos, la {op:3} no aparece, y consultar a los estudiantes es lo "
                 "que el autor propone, no lo que hacen."
             ),
         ),
@@ -342,9 +342,9 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="Que los acuerdos de uso casi nunca se cumplen y solo la prohibición total reduce la distracción.",
             explanation=(
                 "La propuesta del autor descansa en que los acuerdos funcionan. Si no se "
-                "cumplen, su solución se cae. La segunda opción más bien apoya que el "
-                "celular tiene usos; la tercera no dice nada sobre si los acuerdos sirven, "
-                "y la cuarta es compatible con su propuesta."
+                "cumplen, su solución se cae. La {op:2} opción más bien apoya que el "
+                "celular tiene usos; la {op:3} no dice nada sobre si los acuerdos sirven, "
+                "y la {op:4} es compatible con su propuesta."
             ),
         ),
         # --- Biblioteca Municipal (texto discontinuo) ----------------------------
@@ -418,10 +418,10 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             ],
             correct="Se consultan para búsquedas cortas, y si alguien se los lleva 15 días los demás se quedan sin ellos.",
             explanation=(
-                "Aquí se pide inferir el propósito de una norma. La primera opción encaja "
+                "Aquí se pide inferir el propósito de una norma. La {op:1} opción encaja "
                 "con cómo se usa un diccionario y con la duración del préstamo. La "
-                "segunda no tiene relación con la regla, la tercera no aparece y la "
-                "cuarta contradice el texto, que dice que sí se consultan en la sala."
+                "{op:2} no tiene relación con la regla, la {op:3} no aparece y la "
+                "{op:4} contradice el texto, que dice que sí se consultan en la sala."
             ),
         ),
     ]
@@ -509,7 +509,7 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="C = 5.000 + 1.200k",
             explanation=(
                 "El arranque se cobra una vez (fijo) y los kilómetros se multiplican por "
-                "1.200. C = 6.200k cobraría el arranque en cada kilómetro, y la tercera "
+                "1.200. C = 6.200k cobraría el arranque en cada kilómetro, y la {op:3} "
                 "opción intercambia lo fijo con lo que depende de k."
             ),
         ),
@@ -790,9 +790,9 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             ],
             correct="Estudiar un trazado que conecte la vereda sin atravesar el humedal.",
             explanation=(
-                "La primera opción busca la conexión que quieren los comerciantes y la "
+                "La {op:1} opción busca la conexión que quieren los comerciantes y la "
                 "protección que quiere el grupo ambiental. Las dos siguientes le dan la "
-                "razón a un solo grupo, y la última reemplaza el diálogo por el poder "
+                "razón a un solo grupo, y la {op:4} reemplaza el diálogo por el poder "
                 "económico."
             ),
         ),
@@ -856,7 +856,7 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="Más demanda de vivienda, transporte y servicios públicos.",
             explanation=(
                 "Más habitantes necesitan dónde vivir, cómo moverse y servicios como agua "
-                "y salud. La segunda opción dice lo contrario, y la cuarta supone sin "
+                "y salud. La {op:2} opción dice lo contrario, y la {op:4} supone sin "
                 "razón que no pasa nada."
             ),
         ),
@@ -907,7 +907,7 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="Votar a los 16 podría crear el hábito de votar, porque la primera elección llegaría cuando todavía están en el colegio, donde se discuten estos temas.",
             explanation=(
                 "Un argumento da una razón que se puede discutir («porque…»). Las otras "
-                "intervenciones afirman sin sustentar, y la segunda además generaliza "
+                "intervenciones afirman sin sustentar, y la {op:2} además generaliza "
                 "sobre todo un grupo. No se trata de estar de acuerdo o no: el argumento "
                 "podría ser a favor o en contra."
             ),
@@ -1088,8 +1088,8 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="A mayor temperatura del agua, el azúcar se disuelve más rápido.",
             explanation=(
                 "Cuando la temperatura sube, el tiempo baja: se disuelve más rápido. A "
-                "20 °C sí se disuelve, solo que tarda más, así que la segunda opción "
-                "exagera. La cuarta lee la tabla al revés."
+                "20 °C sí se disuelve, solo que tarda más, así que la {op:2} opción "
+                "exagera. La {op:4} lee la tabla al revés."
             ),
         ),
         item(
@@ -1131,7 +1131,7 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="El jugo de limón es ácido y el agua con jabón es básica.",
             explanation=(
                 "Se aplica la regla que da el enunciado: rojo es ácido, azul es básico. "
-                "La tercera opción invierte la regla, que es el error típico cuando se "
+                "La {op:3} opción invierte la regla, que es el error típico cuando se "
                 "lee rápido."
             ),
         ),
@@ -1163,7 +1163,7 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="energía luminosa en energía eléctrica.",
             explanation=(
                 "Recibe la luz del sol y produce electricidad. Un bombillo hace lo "
-                "contrario (la segunda opción), y la energía del viento la aprovecha un "
+                "contrario (la {op:2} opción), y la energía del viento la aprovecha un "
                 "aerogenerador, no un panel solar."
             ),
         ),
@@ -1194,9 +1194,9 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             ],
             correct="Dejar trozos del mismo pan, del mismo día, unos en la nevera y otros en la cocina, y anotar cuándo aparece el moho en cada uno.",
             explanation=(
-                "Solo cambia la temperatura; el pan es el mismo. En la segunda opción "
+                "Solo cambia la temperatura; el pan es el mismo. En la {op:2} opción "
                 "cambian dos cosas a la vez (lugar y tipo de pan), así que no se sabría "
-                "cuál causó la diferencia. La cuarta no tiene con qué comparar."
+                "cuál causó la diferencia. La {op:4} no tiene con qué comparar."
             ),
         ),
         item(
@@ -1272,7 +1272,7 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="Menos frutos, porque habrá menos polinización.",
             explanation=(
                 "Muchas plantas necesitan a las abejas para polinizar sus flores, y sin "
-                "polinización no hay fruto. La segunda opción ve solo el objetivo del "
+                "polinización no hay fruto. La {op:2} opción ve solo el objetivo del "
                 "insecticida y olvida que las abejas también son insectos."
             ),
         ),
@@ -1491,8 +1491,8 @@ def construir(item: Callable[..., Dict[str, Any]], F: str, I: str, A: str) -> Li
             correct="Laura enjoyed it, even though not everything went as planned.",
             explanation=(
                 "Dice que fue «amazing», pero que no pudieron ir al río: le gustó, aunque "
-                "no todo salió como se esperaba. La segunda opción contradice «amazing», "
-                "la tercera contradice lo de la lluvia, y los papás no fueron (les llevó "
+                "no todo salió como se esperaba. La {op:2} opción contradice «amazing», "
+                "la {op:3} contradice lo de la lluvia, y los papás no fueron (les llevó "
                 "café)."
             ),
         ),

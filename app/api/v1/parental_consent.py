@@ -25,7 +25,7 @@ from app.api.v1.auth import get_current_user
 from app.config import get_settings
 from app.db.database import get_db
 from app.db.models import User, UserRole
-from app.services import parental_consent_service
+from app.services import consent_service, parental_consent_service
 from app.services.audit_service import log_action
 from app.services.parental_consent_service import ParentalConsentError
 
@@ -69,6 +69,12 @@ class RequestConsentBody(BaseModel):
     parent_email: Optional[str] = None
 
 
+class SignBody(BaseModel):
+    # SB-02 · casilla aparte y opcional. El body entero es opcional para que el
+    # front anterior (que firmaba sin body) siga funcionando durante el deploy.
+    acepta_datos_sensibles: bool = False
+
+
 @router_me.get("/status", summary="M-006 · estado del consentimiento parental")
 def get_status(current_user: User = Depends(get_current_user)):
     return parental_consent_service.consent_status(current_user)
@@ -87,7 +93,12 @@ def request_consent(
 ):
     if current_user.role != UserRole.STUDENT:
         raise HTTPException(status_code=403, detail="student-only endpoint")
-    if current_user.consent_parental_at is not None:
+    # SB-02 · con el parental ya firmado, se permite reenviar SÓLO si falta la
+    # autorización de datos sensibles, que para un menor de 16 también la da el
+    # acudiente (por el mismo enlace, en una casilla aparte).
+    if current_user.consent_parental_at is not None and not consent_service.sensitive_consent_state(
+        current_user
+    )["needs_representative"]:
         raise HTTPException(status_code=400, detail="El consentimiento ya fue otorgado.")
     correo = (body.parent_email or "").strip() or current_user.parental_consent_parent_email
     if not correo:
@@ -124,9 +135,19 @@ def public_lookup(token: str, db: DBSession = Depends(get_db)):
     summary="M-006 · firmar consentimiento (acudiente)",
     dependencies=[Depends(_rate_limit_consent)],
 )
-def public_sign(token: str, request: Request, db: DBSession = Depends(get_db)):
+def public_sign(
+    token: str,
+    request: Request,
+    body: Optional[SignBody] = None,
+    db: DBSession = Depends(get_db),
+):
     try:
-        return parental_consent_service.sign(db, token, request=request)
+        return parental_consent_service.sign(
+            db,
+            token,
+            request=request,
+            acepta_datos_sensibles=bool(body and body.acepta_datos_sensibles),
+        )
     except ParentalConsentError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

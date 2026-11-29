@@ -60,6 +60,12 @@ CONSENT_EVENTS = frozenset(
         # información y no querer que le escribamos.
         "communications.granted",
         "communications.revoked",
+        # SB-02 · datos sensibles. `declined` existe aparte de `revoked`: decir
+        # "no" sin haber dicho nunca "sí" también es una respuesta que se
+        # documenta (y la que evita volver a preguntar en cada pantalla).
+        "sensitive_data.granted",
+        "sensitive_data.revoked",
+        "sensitive_data.declined",
         "data_export",
         "data_deletion",
     }
@@ -199,6 +205,8 @@ def consent_state(user: User) -> Dict[str, Any]:
                 else None
             ),
         },
+        # SB-02 · la autorización de datos sensibles, con su propio estado.
+        "sensitive_data": sensitive_consent_state(user),
         "policy_version_current": settings.privacy_policy_version,
         "needs_re_acceptance": (
             user.consent_data_processing_version is not None
@@ -220,6 +228,7 @@ def _audit(
     *,
     request: Optional[Request] = None,
     policy_version: Optional[str] = None,
+    granted_by: Optional[str] = None,
 ) -> ConsentAuditLog:
     if event not in CONSENT_EVENTS:
         raise ValueError(f"unknown consent event: {event!r}")
@@ -229,6 +238,7 @@ def _audit(
         ip=_client_ip(request),
         user_agent=_client_ua(request),
         policy_version=policy_version,
+        granted_by=granted_by,
     )
     db.add(row)
     db.flush()
@@ -303,6 +313,141 @@ def revoke_consent(
         event=f"{kind}.revoked",
         request=request,
         policy_version=user.consent_data_processing_version,
+    )
+
+
+# -----------------------------------------------------------------------------
+# SB-02 · datos sensibles
+# -----------------------------------------------------------------------------
+#
+# Va con funciones propias y NO como un `kind` más de grant_consent/revoke_consent
+# por dos razones: (1) aquí importa QUIÉN la dio —para un menor de 16 sólo vale
+# la del acudiente— y (2) no debe poder otorgarse desde el POST /me/consents
+# genérico, que no sabe de edades.
+
+SENSITIVE_BY_TITULAR = "titular"
+SENSITIVE_BY_REPRESENTANTE = "representante"
+
+
+def _sensitive_needs_representative(user: User) -> bool:
+    """¿La autorización la tiene que dar el acudiente?
+
+    Mismo umbral que el resto de la plataforma (menor de 16 con edad CONOCIDA,
+    `parental_consent_service.is_minor_under_threshold`). Import local porque
+    parental_consent_service importa este módulo.
+    """
+    from app.services.parental_consent_service import is_minor_under_threshold
+
+    return is_minor_under_threshold(user)
+
+
+def has_sensitive_data_consent(user: User) -> Tuple[bool, Optional[str]]:
+    """Candado de la ficha clínica: ¿se pueden escribir o procesar sus datos sensibles?
+
+    Deny-by-default, como los otros candados de este módulo. Un menor de 16 que
+    marcó la casilla él mismo no cuenta: el Decreto 1377 art. 12 pide la del
+    representante. Si la persona cumple 16 después, su propia autorización vale
+    desde ese día sin que tenga que repetirla.
+    """
+    if user is None:
+        return False, "no_user"
+    # getattr: este candado se consulta también desde flujos (el reenvío al
+    # acudiente) que en los tests usan objetos falsos sin estas columnas; si falta
+    # el dato, se niega, que es el lado seguro.
+    if getattr(user, "consent_sensitive_data_at", None) is None:
+        return False, "no_sensitive_data_consent"
+    if (
+        _sensitive_needs_representative(user)
+        and getattr(user, "consent_sensitive_data_by", None) != SENSITIVE_BY_REPRESENTANTE
+    ):
+        return False, "needs_representative"
+    return True, None
+
+
+def sensitive_consent_state(user: User) -> Dict[str, Any]:
+    from app.data.sensitive_data_consent import SENSITIVE_CONSENT_VERSION
+
+    vigente, motivo = has_sensitive_data_consent(user)
+    version = getattr(user, "consent_sensitive_data_version", None)
+    otorgada = getattr(user, "consent_sensitive_data_at", None)
+    rechazada = getattr(user, "consent_sensitive_data_declined_at", None)
+    return {
+        "granted": vigente,
+        "granted_at": otorgada.isoformat() if otorgada else None,
+        "granted_by": getattr(user, "consent_sensitive_data_by", None),
+        "version_accepted": version,
+        "version_current": SENSITIVE_CONSENT_VERSION,
+        "declined_at": rechazada.isoformat() if rechazada else None,
+        # La pantalla del estudiante decide con esto si muestra la casilla o el
+        # botón de "pídele a tu acudiente".
+        "needs_representative": _sensitive_needs_representative(user)
+        and not vigente,
+        "reason": motivo,
+        # Aceptó un texto anterior: sigue autorizado (la autorización no caduca
+        # sola), pero conviene mostrarle el texto nuevo.
+        "needs_re_acceptance": vigente
+        and version is not None
+        and version != SENSITIVE_CONSENT_VERSION,
+    }
+
+
+def grant_sensitive_consent(
+    db: DBSession,
+    user: User,
+    *,
+    by: str,
+    request: Optional[Request] = None,
+) -> ConsentAuditLog:
+    """Otorga la autorización de datos sensibles y deja la fila de auditoría.
+
+    La versión NO la manda el cliente: se sella la vigente en el servidor, que
+    es el texto que el servidor le sirvió. Así no se puede registrar como
+    aceptado un texto que nadie mostró.
+    """
+    from app.data.sensitive_data_consent import SENSITIVE_CONSENT_VERSION
+
+    if by not in (SENSITIVE_BY_TITULAR, SENSITIVE_BY_REPRESENTANTE):
+        raise ValueError(f"unknown sensitive consent actor: {by!r}")
+    user.consent_sensitive_data_at = datetime.utcnow()
+    user.consent_sensitive_data_version = SENSITIVE_CONSENT_VERSION
+    user.consent_sensitive_data_by = by
+    user.consent_sensitive_data_declined_at = None
+    return _audit(
+        db,
+        user,
+        event="sensitive_data.granted",
+        request=request,
+        policy_version=SENSITIVE_CONSENT_VERSION,
+        granted_by=by,
+    )
+
+
+def refuse_sensitive_consent(
+    db: DBSession,
+    user: User,
+    *,
+    by: str = SENSITIVE_BY_TITULAR,
+    request: Optional[Request] = None,
+) -> ConsentAuditLog:
+    """La persona dice que no: revoca si había autorización; si no, la rechaza.
+
+    Retirar es un derecho (Ley 1581 art. 8.e): se hace con un clic y sin
+    motivo. La versión que había aceptado se conserva, como en data_processing,
+    para que la auditoría muestre qué texto fue el último aceptado.
+    """
+    from app.data.sensitive_data_consent import SENSITIVE_CONSENT_VERSION
+
+    habia = user.consent_sensitive_data_at is not None
+    user.consent_sensitive_data_at = None
+    user.consent_sensitive_data_by = None
+    user.consent_sensitive_data_declined_at = datetime.utcnow()
+    return _audit(
+        db,
+        user,
+        event="sensitive_data.revoked" if habia else "sensitive_data.declined",
+        request=request,
+        policy_version=user.consent_sensitive_data_version or SENSITIVE_CONSENT_VERSION,
+        granted_by=by,
     )
 
 

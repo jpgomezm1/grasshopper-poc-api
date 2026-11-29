@@ -334,6 +334,17 @@ class User(Base):
     # aceptar que tratemos su información y no querer que le escribamos.
     # NULL = no otorgado → no se le manda nada (ver consent_service.can_send_communications).
     consent_communications_at = Column(DateTime, nullable=True)
+    # SB-02 · autorización EXPRESA para datos sensibles (ficha clínica, bienestar,
+    # lectura clínica de la psicometría) · migración 087. Separada de la general
+    # porque la Ley 1581 art. 6 la pide explícita y facultativa. NULL = no
+    # otorgada → la ficha no se llena ni se procesa con IA
+    # (consent_service.has_sensitive_data_consent). `_by` dice si la dio la
+    # persona ('titular') o su acudiente ('representante'), que es lo que vale
+    # para un menor de 16. `_declined_at` sólo sirve para no insistirle.
+    consent_sensitive_data_at = Column(DateTime, nullable=True)
+    consent_sensitive_data_version = Column(String(20), nullable=True)
+    consent_sensitive_data_by = Column(String(20), nullable=True)
+    consent_sensitive_data_declined_at = Column(DateTime, nullable=True)
 
     # CRM pipeline · GH-CRM-001 · 2026-05-03 (migration 016)
     # Tracks the lead's position in the commercial funnel, separate from
@@ -1366,6 +1377,8 @@ class ConsentAuditLog(Base):
     ip = Column(String(50), nullable=True)
     user_agent = Column(String(500), nullable=True)
     policy_version = Column(String(20), nullable=True)
+    # SB-02 · migración 087 · 'titular' | 'representante' · NULL en filas previas.
+    granted_by = Column(String(20), nullable=True)
     created_at = Column(
         DateTime,
         default=datetime.utcnow,

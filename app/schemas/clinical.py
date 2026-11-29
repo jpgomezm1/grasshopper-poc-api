@@ -108,6 +108,11 @@ class DossierResponse(BaseModel):
     # el advisor/psy necesita ver los logros del estudiante en el dossier, no
     # sólo en el CV. Lee `ExtracurricularActivity` (F-001), no crea nada nuevo.
     activities: List[DossierActivity] = []
+    # SB-02 · estado de la autorización de datos sensibles del estudiante
+    # (`consent_service.sensitive_consent_state`). La pantalla de la ficha lo
+    # usa para avisar ANTES de que la psicóloga escriba una nota que el
+    # servidor va a rechazar.
+    sensitive_consent: Optional[Dict[str, Any]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -220,6 +225,8 @@ class ClinicalAnalysisResponse(BaseModel):
     stale: bool = False
     has_inputs: bool = True
     insufficient_inputs_reason: Optional[str] = None
+    # SB-02 · ver DossierResponse.sensitive_consent.
+    sensitive_consent: Optional[Dict[str, Any]] = None
 
 
 # ---------------------------------------------------------------------------

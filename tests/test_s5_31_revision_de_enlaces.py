@@ -112,9 +112,23 @@ def test_la_tanda_toma_primero_lo_nunca_revisado(db_session):
     from scripts.revisar_enlaces_catalogo import tanda
     hoy = datetime.utcnow()
     _pi(db_session, "reciente", revisado=hoy)
-    _pi(db_session, "vieja", revisado=hoy - timedelta(days=90))
+    _pi(db_session, "vieja", revisado=hoy - timedelta(days=200))
     _pi(db_session, "nunca")
     assert [f.nombre for f in tanda(db_session, 2)] == ["nunca", "vieja"]
+
+
+def test_cada_seis_meses_y_la_caida_se_confirma_a_la_semana(db_session):
+    """JP, 30-11: cada programa cada 6 meses; uno caído se re-revisa a la semana."""
+    from scripts.revisar_enlaces_catalogo import tanda
+    hoy = datetime.utcnow()
+    _pi(db_session, "bien_hace_3_meses", revisado=hoy - timedelta(days=90), caidas=0)
+    _pi(db_session, "bien_hace_7_meses", revisado=hoy - timedelta(days=210), caidas=0)
+    _pi(db_session, "caido_hace_2_dias", revisado=hoy - timedelta(days=2), caidas=1)
+    _pi(db_session, "caido_hace_8_dias", revisado=hoy - timedelta(days=8), caidas=1)
+    _pi(db_session, "nunca")
+    assert [f.nombre for f in tanda(db_session, 10)] == [
+        "caido_hace_8_dias", "nunca", "bien_hace_7_meses",
+    ]
 
 
 def test_correr_aplica_y_cuenta(db_session):

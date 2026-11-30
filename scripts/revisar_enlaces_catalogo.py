@@ -1,11 +1,23 @@
-"""Revisa cada día una tanda de enlaces oficiales del catálogo · S5-31.
+"""Revisa los enlaces oficiales del catálogo · cada programa, cada 6 meses · S5-31.
 
 Uso (Heroku Scheduler, una vez al día):
     python scripts/revisar_enlaces_catalogo.py --aplicar
     python scripts/revisar_enlaces_catalogo.py --cuantos 20     # prueba: no escribe
 
-Toma primero lo nunca revisado y después lo más viejo, así la ronda completa
-avanza sola (~33.500 programas activos a 400 por día ≈ 3 meses). La regla de qué
+**Cada 6 meses** (JP, 30-11: *"no es como que de un día para otro vayan a bajar
+un programa"*). Heroku Scheduler no programa nada más espaciado que "cada día",
+así que la regla vive aquí: la tarea corre a diario pero solo toma lo que toca.
+Un programa entra a la tanda si:
+
+  1. falló en su última revisión y ya pasó una semana · el aviso de "posible
+     cerrado" pide dos caídas seguidas, y sin esta re-revisión tardaría un año
+     en salir (dos rondas de 6 meses);
+  2. nunca se ha revisado;
+  3. su última revisión tiene más de 6 meses.
+
+Con ~33.500 programas activos, 200 por día dan la vuelta en ~170 días: la carga
+queda repartida (unos minutos al día) en vez de un golpe cada semestre, y si un
+día no corre, el siguiente lo recoge. La regla de qué
 cuenta como caída vive en `app/services/revision_de_enlaces.py`.
 
 Cortesía con los sitios: una petición a la vez y una pausa entre las del mismo
@@ -17,6 +29,7 @@ import argparse
 import sys
 import time
 from collections import Counter
+from datetime import datetime, timedelta
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -24,19 +37,40 @@ sys.path.insert(0, str(RAIZ))
 
 from app.services import revision_de_enlaces as rev  # noqa: E402
 
-POR_DIA = 400
+POR_DIA = 200
 PAUSA_MISMO_DOMINIO_S = 1.0
+#: Cada cuánto se vuelve a revisar un enlace que estaba bien.
+CADA_DIAS = 182
+#: Cuándo se re-revisa uno que falló (para confirmar o descartar la caída).
+REVISAR_CAIDA_A_LOS_DIAS = 7
 
 
-def tanda(db, cuantos: int):
+def tanda(db, cuantos: int, ahora: datetime | None = None):
+    from sqlalchemy import and_, case, or_
+
     from app.db.models import ProgramaInvestigado as PI
 
+    ahora = ahora or datetime.utcnow()
+    caida_pendiente = and_(
+        PI.enlace_caidas_seguidas >= 1,
+        PI.enlace_revisado_en <= ahora - timedelta(days=REVISAR_CAIDA_A_LOS_DIAS),
+    )
     return (
         db.query(PI)
-        .filter(PI.activo.is_(True), PI.url_fuente.isnot(None))
-        # Postgres pone los NULL al final en ASC; se fuerzan primero: lo nunca
-        # revisado va antes que lo revisado hace mucho.
-        .order_by(PI.enlace_revisado_en.is_(None).desc(), PI.enlace_revisado_en.asc())
+        .filter(
+            PI.activo.is_(True),
+            PI.url_fuente.isnot(None),
+            or_(
+                caida_pendiente,
+                PI.enlace_revisado_en.is_(None),
+                PI.enlace_revisado_en <= ahora - timedelta(days=CADA_DIAS),
+            ),
+        )
+        # Primero confirmar caídas, luego lo nunca revisado, luego lo más viejo.
+        .order_by(
+            case((caida_pendiente, 0), (PI.enlace_revisado_en.is_(None), 1), else_=2),
+            PI.enlace_revisado_en.asc(),
+        )
         .limit(cuantos)
         .all()
     )

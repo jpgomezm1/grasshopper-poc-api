@@ -3,7 +3,7 @@
   "GeoNames cities1000 + admin1CodesASCII · https://www.geonames.org · CC BY 4.0",
   "Centroides de país: Google DSPL countries.csv · https://developers.google.com/public-data/docs/canonical/countries_csv · CC BY 4.0"
  ],
- "_generado": "2026-11-29",
+ "_generado": "2026-11-30",
  "_como": "scripts/generar_coordenadas_ciudades.py · no editar a mano: regenerar",
  "ciudades": {
   "ae:dubai": {
@@ -14,15 +14,6 @@
    "nombre_geonames": "Dubai",
    "admin1": "03",
    "como": "exacto"
-  },
-  "ae:malaysia, dubai, edinburgh": {
-   "lat": 25.07725,
-   "lng": 55.30927,
-   "precision": "ciudad",
-   "geonameid": 292223,
-   "nombre_geonames": "Dubai",
-   "admin1": "03",
-   "como": "recortado"
   },
   "ae:sharjah": {
    "lat": 25.3342,
@@ -4646,15 +4637,6 @@
    "admin1": "ENG",
    "como": "exacto"
   },
-  "gb:malaysia, dubai, edinburgh": {
-   "lat": 55.95206,
-   "lng": -3.19648,
-   "precision": "ciudad",
-   "geonameid": 2650225,
-   "nombre_geonames": "Edinburgh",
-   "admin1": "SCT",
-   "como": "recortado"
-  },
   "gb:manchester": {
    "lat": 53.48095,
    "lng": -2.23743,
@@ -4952,6 +4934,15 @@
    "admin1": "ENG",
    "como": "exacto"
   },
+  "gd:st. george's": {
+   "lat": 12.05288,
+   "lng": -61.75226,
+   "precision": "ciudad",
+   "geonameid": 3579925,
+   "nombre_geonames": "Saint George's",
+   "admin1": "03",
+   "como": "exacto"
+  },
   "ie:cork": {
    "lat": 51.89797,
    "lng": -8.47061,
@@ -5096,6 +5087,15 @@
    "admin1": "04",
    "como": "exacto"
   },
+  "lk:colombo": {
+   "lat": 6.93548,
+   "lng": 79.84868,
+   "precision": "ciudad",
+   "geonameid": 1248991,
+   "nombre_geonames": "Colombo",
+   "admin1": "36",
+   "como": "exacto"
+  },
   "mt:floriana": {
    "lat": 35.89583,
    "lng": 14.50833,
@@ -5121,6 +5121,15 @@
    "geonameid": 2562541,
    "nombre_geonames": "San Pawl il-Baħar",
    "admin1": "52",
+   "como": "exacto"
+  },
+  "my:putrajaya": {
+   "lat": 2.93527,
+   "lng": 101.69112,
+   "precision": "ciudad",
+   "geonameid": 6697380,
+   "nombre_geonames": "Putrajaya",
+   "admin1": "17",
    "como": "exacto"
   },
   "nl:amsterdam": {
@@ -8080,6 +8089,10 @@
    "lat": 55.3781,
    "lng": -3.436
   },
+  "GD": {
+   "lat": 12.2628,
+   "lng": -61.6042
+  },
   "IE": {
    "lat": 53.4129,
    "lng": -8.2439
@@ -8091,6 +8104,10 @@
   "IT": {
    "lat": 41.8719,
    "lng": 12.5674
+  },
+  "LK": {
+   "lat": 7.8731,
+   "lng": 80.7718
   },
   "MT": {
    "lat": 35.9375,
@@ -8155,11 +8172,6 @@
   {
    "clave": "fr:touraine",
    "ciudad": "Touraine",
-   "opciones": 6
-  },
-  {
-   "clave": "my:malaysia, dubai, edinburgh",
-   "ciudad": "Malaysia, Dubai, Edinburgh",
    "opciones": 6
   },
   {

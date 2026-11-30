@@ -66,6 +66,11 @@ CANONICO = {
     # propósito: venderlo como "Chipre" es lo que revienta en el consulado.
     "republica turca del norte de chipre": "República Turca del Norte de Chipre",
     "northern cyprus": "República Turca del Norte de Chipre",
+    # 30-11 · St. George's University (Granada, el país del Caribe) y ACBT
+    # (Sri Lanka) estaban registradas en Estados Unidos.
+    "granada": "Granada",
+    "grenada": "Granada",
+    "sri lanka": "Sri Lanka",
     "belgica": "Bélgica",
     "belgium": "Bélgica",
     "international": VARIOS,

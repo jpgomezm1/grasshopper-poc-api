@@ -181,25 +181,46 @@ CORRECCIONES: List[Correccion] = [
                "errata de Burdeos (Bordeaux), como dice su ficha"),
     Correccion(INVESTIGADOS, "Newdeal Institut (KLF Bordeaux)", "Budeos", "Francia",
                "Burdeos", "Francia", "errata de Burdeos (Bordeaux)"),
+
+    # ── Los cuatro que quedaron sin confirmar el 29-11 (JP, 30-11: "ajústalo tú")
+    # St. George's University · sgu.edu: el campus está en Grenada, West Indies
+    # (True Blue, St. George's); en Nueva York (Great River, NY) sólo está la
+    # oficina de admisiones. Granada entró a la tabla de países (lugares.py).
+    Correccion(INVESTIGADOS, "Saint George´s University", "Nueva York", "Estados Unidos",
+               "St. George's", "Granada",
+               "el campus está en Granada; en Nueva York sólo hay oficina de admisiones"),
+    # ACBT · acbt.net: "442, Galle Road, Colombo 3, Sri Lanka"; sedes Colombo 3,
+    # Colombo 5 y Kandy. Ningún programa dice en cuál: van a Colombo, la sede
+    # principal. Sri Lanka entró a la tabla de países.
+    Correccion(INVESTIGADOS, "Australian College of Technology and Business-ACBT", None,
+               "Estados Unidos", "Colombo", "Sri Lanka",
+               "ACBT está en Sri Lanka (Colombo y Kandy), no en EE. UU."),
+    Correccion(FICHAS, "Australian College of Technology and Business-ACBT", None, "USA",
+               "Colombo", "Sri Lanka",
+               "ACBT está en Sri Lanka (Colombo y Kandy), no en EE. UU."),
+    # Heriot-Watt · el país de cada programa ya salió de su URL
+    # (normalizar_paises_investigados.py: hw.ac.uk/dubai/, /malaysia/); sólo la
+    # ciudad traía los tres campus juntos. Cada uno recibe la ciudad de su país:
+    # Edimburgo (sede principal en el Reino Unido), Dubái y Putrajaya.
+    Correccion(INVESTIGADOS, "Heriot-Watt University", "Malaysia, Dubai, Edinburgh",
+               "Reino Unido", "Edimburgo", "Reino Unido",
+               "campus del Reino Unido: Edimburgo (sede principal)"),
+    Correccion(INVESTIGADOS, "Heriot-Watt University", "Malaysia, Dubai, Edinburgh",
+               "Emiratos Árabes Unidos", "Dubai", "Emiratos Árabes Unidos",
+               "campus de Emiratos: Dubái"),
+    Correccion(INVESTIGADOS, "Heriot-Watt University", "Malaysia, Dubai, Edinburgh",
+               "Malasia", "Putrajaya", "Malasia", "campus de Malasia: Putrajaya"),
+    # Whitecliffe · la ficha decía Belfast/UK. La página del socio que ella misma
+    # cita (oxfordinternational.com/partner/whitecliffe-...) dice "a
+    # state-recognized German university located in the center of Berlin ·
+    # Salzufer 6, 10587 Berlin". No hay campus en el Reino Unido.
+    Correccion(FICHAS, "Whitecliffe University of Applied Sciences", "Belfast", "UK",
+               "Berlin", "Germany",
+               "Whitecliffe está en Berlín (Salzufer 6); no tiene campus en el Reino Unido"),
 ]
 
 #: Lo que se miró y NO se corrige porque no se pudo confirmar. Para JP.
 SIN_CONFIRMAR: Dict[str, str] = {
-    "Whitecliffe University of Applied Sciences (ficha · Belfast, UK)": (
-        "la ficha dice Belfast/UK; sus programas son del campus de Berlín "
-        "(whitecliffe.de). No hay evidencia de un campus en Belfast: ¿la ficha "
-        "es de otra sede o está mal?"
-    ),
-    "Saint George´s University (44 · Nueva York, Estados Unidos)": (
-        "SGU está en Granada (el país del Caribe); Nueva York es su oficina. "
-        "Granada no está en la tabla de países: decidir antes de moverla"
-    ),
-    "Australian College of Technology and Business-ACBT (23 · Estados Unidos, sin ciudad)": (
-        "acbt.net no es estadounidense; parece Sri Lanka. Sin confirmar"
-    ),
-    "Heriot-Watt University (131 · 'Malaysia, Dubai, Edinburgh')": (
-        "un campo con tres campus en tres países; hace falta el campus por programa"
-    ),
     "Kings College (35 · 'varias', Reino Unido)": "red con varias sedes",
 }
 

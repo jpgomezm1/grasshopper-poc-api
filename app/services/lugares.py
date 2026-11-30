@@ -102,6 +102,12 @@ _registrar("PT", "Portugal")
 # eso es la ruta de la URL (`hw.ac.uk/malaysia/...`). Sin registrarla, esos 6
 # se quedarían sin país o —peor— se les asignaría el del campus principal.
 _registrar("MY", "Malasia", "Malaysia")
+# Entraron el 30-11 al corregir dos instituciones registradas en Estados Unidos
+# que no están allá: St. George's University (campus en Granada; en Nueva York
+# sólo tiene la oficina de admisiones, sgu.edu) y ACBT (Colombo y Kandy,
+# acbt.net). Granada es el país del Caribe, no la ciudad española.
+_registrar("GD", "Granada", "Grenada")
+_registrar("LK", "Sri Lanka")
 
 # Chipre del Norte no tiene código ISO-3166: sólo lo reconoce Turquía. Se le da
 # un código propio con prefijo `X` (el rango que ISO reserva para uso privado)
@@ -155,7 +161,8 @@ NOMBRE_CONTINENTE = {
 _CONTINENTE_POR_ISO = {
     "US": NORTEAMERICA, "CA": NORTEAMERICA,
     "AU": OCEANIA, "NZ": OCEANIA,
-    "CN": ASIA, "IN": ASIA, "MY": ASIA, "AE": ASIA,
+    "CN": ASIA, "IN": ASIA, "MY": ASIA, "AE": ASIA, "LK": ASIA,
+    "GD": LATINOAMERICA,
     **{iso: EUROPA for iso in (
         "AT", "BE", "BG", "CH", "CZ", "DE", "ES", "FR", "GB", "IE", "IT",
         "MT", "NL", "PL", "PT", "XNC",

@@ -2,7 +2,8 @@
 
 Lo que protegen estos tests:
  1. La matriz aprobada por JP (2026-10-29): qué es gratis, qué es pago, qué es VIP.
- 2. Cada grado ve sus tests, y solo los suyos (D1).
+ 2. Cada grado tiene SUS tests recomendados, pero puede hacer cualquiera que su
+    plan incluya (2026-12-07). Solo el instrumento hecho para un grado se cierra.
  3. Las excepciones: sin grado conocido se ofrece todo (D9), quien no es
     estudiante no se filtra, lo que no existe aparece como `no_disponible`.
  4. Que la matriz sea coherente con lo que existe (no nombra tests inventados).
@@ -97,22 +98,46 @@ def test_la_practica_de_examenes_si_es_de_10_por_el_saber_11(db):
 # ---------------------------------------------------------------------------
 
 
+# Los instrumentos hechos para UN grado (`gradeRoutes`) · lo único que se cierra.
+SOLO_DE_UN_GRADO = {"recheck": "grado_12", "habilidades-blandas": "grado_10"}
+
+
 @pytest.mark.parametrize("tramo", list(GRADOS))
-def test_cada_grado_ve_exactamente_sus_tests(db, tramo):
+def test_cada_grado_tiene_sus_recomendados_y_puede_hacer_los_demas(db, tramo):
+    """AH, 2026-12-07: en 9° quiso llenar un test que no era "suyo" y le salió
+    "Esto llega más adelante en tu camino". La matriz recomienda, no encierra."""
     p = svc.permisos(db, _estudiante(db, f"t-{tramo}@d2.dev", "pago", GRADOS[tramo]))
     assert p.tramo == tramo
-    abiertos = {t for t, a in p.tests.items() if a.permitido}
-    assert abiertos == set(matriz.TESTS_POR_TRAMO[tramo])
+    assert p.tests_recomendados == matriz.TESTS_POR_TRAMO[tramo]
     for t, a in p.tests.items():
-        if not a.permitido:
-            assert a.motivo == "no_es_de_su_grado"
+        if t in SOLO_DE_UN_GRADO and SOLO_DE_UN_GRADO[t] != tramo:
+            assert a.motivo == "no_es_de_su_grado", (tramo, t)
+        else:
+            assert a.permitido, (tramo, t, a)
 
 
-def test_el_ingles_no_es_de_noveno(db):
+def test_noveno_puede_hacer_mbti_pero_no_el_rechequeo(db):
+    p = svc.permisos(db, _estudiante(db, "n9@d2.dev", "pago", GRADOS["grado_9"]))
+    assert p.tests["mbti"].permitido
+    assert p.tests["bigfive"].permitido
+    assert p.tests["recheck"].motivo == "no_es_de_su_grado"
+
+
+def test_el_gratis_de_noveno_sigue_con_solo_su_test_gratis(db):
+    """Abrir por grado no abre por plan."""
+    p = svc.permisos(db, _estudiante(db, "g9@d2.dev", "gratis", GRADOS["grado_9"]))
+    abiertos = {t for t, a in p.tests.items() if a.permitido}
+    assert abiertos == {"vark"}
+    assert p.tests["mbti"].motivo == "plan"
+
+
+def test_el_ingles_se_puede_en_noveno_pero_no_es_de_su_ruta(db):
     p9 = svc.permisos(db, _estudiante(db, "i9@d2.dev", "pago", GRADOS["grado_9"]))
     p11 = svc.permisos(db, _estudiante(db, "i11@d2.dev", "pago", GRADOS["grado_11"]))
-    assert p9.ingles.motivo == "no_es_de_su_grado"
+    assert p9.ingles.permitido
+    assert not svc.ingles_en_su_ruta(p9)
     assert p11.ingles.permitido
+    assert svc.ingles_en_su_ruta(p11)
 
 
 # ---------------------------------------------------------------------------
@@ -182,5 +207,7 @@ def test_get_me_permisos(app_db):
     assert cuerpo["plan"] == "pago"
     assert cuerpo["tramo"] == "grado_9"
     assert cuerpo["tests"]["vark"] == {"permitido": True, "motivo": None, "plan_requerido": None}
-    assert cuerpo["tests"]["mbti"]["motivo"] == "no_es_de_su_grado"
+    assert cuerpo["tests"]["mbti"]["permitido"] is True
+    assert cuerpo["tests"]["recheck"]["motivo"] == "no_es_de_su_grado"
+    assert cuerpo["tests_recomendados"] == ["vark", "motivadores", "holland"]
     assert cuerpo["funciones"]["sesion_1a1"]["plan_requerido"] == "vip"

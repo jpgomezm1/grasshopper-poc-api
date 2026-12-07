@@ -9,6 +9,19 @@ Cada función y cada test dice si se puede usar y, si no, por qué:
 - `plan`               · su plan no lo incluye (`plan_requerido` dice cuál sí).
 - `no_es_de_su_grado`  · existe, pero no es de su etapa (D1: cada grado ve lo suyo).
 - `no_disponible`      · el demo lo pide y todavía no existe en la plataforma.
+
+## Tests: recomendados, no encerrados (2026-12-07)
+
+Probando el flujo de 9°, AH quiso llenar un test que no era de su grado y se
+encontró con "Esto llega más adelante en tu camino". La lista de cada grado
+(`TESTS_POR_TRAMO`) pasa a ser la de los RECOMENDADOS, la que arma su ruta, y
+deja de ser una llave: cualquier estudiante puede hacer cualquier test que su
+plan incluya. El plan sigue mandando (un gratis solo tiene su test gratis).
+
+Solo quedan cerrados por grado los instrumentos hechos para UN grado
+(`gradeRoutes`: el re-chequeo de 12°, que pregunta por una decisión que en 9°
+no existe, y las habilidades blandas de 10°). Eso no es la matriz: es el
+instrumento, y ya lo hace cumplir el submit con `disponible_para_grado`.
 """
 from __future__ import annotations
 
@@ -37,6 +50,9 @@ class Permisos:
     # 2026-11-27 · el test que su plan gratis sí incluye (con su lectura) · None
     # si no es gratis o no se sabe su grado. Ver `TEST_GRATIS_POR_TRAMO`.
     test_gratis: Optional[str] = None
+    # Los tests de su grado, en el orden de la matriz · los que arman su ruta.
+    # Los demás se pueden hacer igual; el front los muestra aparte.
+    tests_recomendados: tuple = ()
 
 
 def tramo_de(user: Any) -> Optional[str]:
@@ -61,6 +77,24 @@ def _todos_los_tests() -> tuple:
             if t not in vistos:
                 vistos.append(t)
     return tuple(vistos)
+
+
+def _instrumento_sirve_en(test_id: str, tramo: Optional[str]) -> bool:
+    """¿El instrumento sirve en este tramo? Solo mira `gradeRoutes` del test.
+
+    Es la misma regla que aplica el submit (`disponible_para_grado`); aquí se
+    repite la pregunta para que el candado del front y la respuesta del back
+    digan lo mismo, no para decidir distinto.
+    """
+    from app.data.vocational_tests import disponible_para_grado, get_test_by_id
+
+    test = get_test_by_id(test_id)
+    if not test:
+        return True
+    grado = None
+    if tramo and tramo.startswith("grado_"):
+        grado = tramo.split("_", 1)[1]
+    return disponible_para_grado(test, grado)
 
 
 def permisos(db: Any, user: Any) -> Permisos:
@@ -93,21 +127,34 @@ def permisos(db: Any, user: Any) -> Permisos:
     if not puede_tests and tramo:
         gratis = matriz.TEST_GRATIS_POR_TRAMO.get(tramo)
         resultado.test_gratis = gratis if gratis in de_su_grado else None
+    resultado.tests_recomendados = tuple(de_su_grado)
     for test_id in _todos_los_tests():
-        if not sin_filtro_de_grado and test_id not in de_su_grado:
+        # Ver "Tests: recomendados, no encerrados" arriba · la matriz ya no
+        # cierra; solo el instrumento hecho para un grado.
+        if not sin_filtro_de_grado and not _instrumento_sirve_en(test_id, tramo):
             resultado.tests[test_id] = Acceso(False, "no_es_de_su_grado", "pago")
         elif not puede_tests and test_id != resultado.test_gratis:
             resultado.tests[test_id] = Acceso(False, "plan", "pago")
         else:
             resultado.tests[test_id] = Acceso(True)
 
-    if not sin_filtro_de_grado and tramo not in matriz.INGLES_EN_TRAMOS:
-        resultado.ingles = Acceso(False, "no_es_de_su_grado", "pago")
-    elif not puede_tests:
+    # El inglés tampoco se cierra por grado: en 9° no es parte de su ruta
+    # (`INGLES_EN_TRAMOS` lo sigue diciendo, y la guía lo lee de ahí), pero si
+    # quiere medirse, puede.
+    if not puede_tests:
         resultado.ingles = Acceso(False, "plan", "pago")
     else:
         resultado.ingles = Acceso(True)
     return resultado
+
+
+def ingles_en_su_ruta(p: Permisos) -> bool:
+    """¿El inglés es parte de SU ruta? Distinto de poder hacerlo (`p.ingles`).
+
+    Desde el 2026-12-07 cualquiera puede medirse, pero a 9° no se le pone como
+    paso ni se le escribe para recordárselo: no es de su momento.
+    """
+    return p.tramo is None or p.tramo in matriz.INGLES_EN_TRAMOS
 
 
 def puede(db: Any, user: Any, funcion: str) -> Acceso:

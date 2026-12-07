@@ -613,7 +613,7 @@ def _guia_de_su_etapa(db: DBSession, student: User) -> dict:
             ))
     return {
         "tests_de_su_etapa": pasos,
-        "ingles_aplica": p.ingles.motivo != "no_es_de_su_grado",
+        "ingles_aplica": permisos_service.ingles_en_su_ruta(p),
         # S5-20 · el inglés no está en `funciones` (va aparte), así que el paso
         # "Mide tu nivel de inglés" nunca salía con candado: el gratis lo tocaba y
         # la página le decía "Error al cargar el test". Va en la misma lista.

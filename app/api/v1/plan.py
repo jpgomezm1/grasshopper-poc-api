@@ -7,7 +7,7 @@ Solo informa: hoy no bloquea nada. El front lo va a leer para el muro de pago
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -61,6 +61,9 @@ class PermisosResponse(BaseModel):
     # 2026-11-27 · el test que su plan gratis incluye, con su lectura · None si
     # no aplica. El front lo usa para decirle cuál es su test gratis.
     test_gratis: Optional[str] = None
+    # 2026-12-07 · los tests de su grado, en orden. Ya no son los únicos que
+    # puede hacer: el front los pone primero como "Recomendados para ti".
+    tests_recomendados: List[str] = []
 
 
 def _a(acceso) -> AccesoOut:
@@ -84,4 +87,5 @@ def mis_permisos(
         tests={k: _a(v) for k, v in p.tests.items()},
         ingles=_a(p.ingles),
         test_gratis=p.test_gratis,
+        tests_recomendados=list(p.tests_recomendados),
     )

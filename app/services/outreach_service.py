@@ -215,7 +215,7 @@ def detectar_motivo(
 
     # 4 · El inglés · la pregunta que ella puso de ejemplo, literal.
     nivel = (user.english_cefr_level or "").upper().strip()
-    if p.ingles.permitido and (not user.english_test_completed or nivel in CEFR_BAJO):
+    if p.ingles.permitido and permisos_service.ingles_en_su_ruta(p) and (not user.english_test_completed or nivel in CEFR_BAJO):
         return Motivo(
             clave="ingles_pendiente",
             asunto="¿Cómo vas con el inglés?",

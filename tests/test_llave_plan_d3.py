@@ -93,27 +93,32 @@ def test_pago_pasa_la_llave(app_db, metodo, ruta, cuerpo):
     assert r.status_code != 402, (ruta, r.text)
 
 
-def test_un_test_de_otro_grado_se_niega_por_grado(app_db):
+def test_un_test_de_otro_grado_se_abre_y_el_instrumento_de_otro_grado_no(app_db):
+    """2026-12-07 · la matriz recomienda, no encierra. El re-chequeo de 12° sí
+    sigue cerrado en 9°: pregunta por una decisión que en 9° no existe."""
     app, Sesion = app_db
     _estudiante(Sesion, "noveno@d3.dev", "pago", NOVENO)
     with TestClient(app) as c:
         h = _h(c, "noveno@d3.dev")
         propio = c.get(f"{API}/vocational-tests/vark", headers=h)
-        ajeno = c.get(f"{API}/vocational-tests/mbti", headers=h)
-        enviar_ajeno = c.post(f"{API}/vocational-tests/mbti/submit", json={"answers": {}}, headers=h)
+        de_otro_grado = c.get(f"{API}/vocational-tests/mbti", headers=h)
+        ajeno = c.get(f"{API}/vocational-tests/recheck", headers=h)
+        enviar_ajeno = c.post(f"{API}/vocational-tests/recheck/submit", json={"answers": {}}, headers=h)
     assert propio.status_code == 200, propio.text
+    assert de_otro_grado.status_code == 200, de_otro_grado.text
     for r in (ajeno, enviar_ajeno):
         assert r.status_code == 402
         assert r.json()["detail"]["motivo"] == "no_es_de_su_grado"
         assert r.json()["detail"]["message"] == "Esto no hace parte de tu etapa."
 
 
-def test_el_ingles_se_niega_en_noveno_y_se_abre_en_once(app_db):
+def test_el_ingles_se_abre_en_noveno_y_en_once(app_db):
     app, Sesion = app_db
     _estudiante(Sesion, "ing9@d3.dev", "pago", NOVENO)
     _estudiante(Sesion, "ing11@d3.dev", "pago", ONCE)
     with TestClient(app) as c:
-        assert c.get(f"{API}/english-test/questions", headers=_h(c, "ing9@d3.dev")).status_code == 402
+        # 2026-12-07 · ya no es de su ruta, pero si quiere medirse, puede.
+        assert c.get(f"{API}/english-test/questions", headers=_h(c, "ing9@d3.dev")).status_code == 200
         assert c.get(f"{API}/english-test/questions", headers=_h(c, "ing11@d3.dev")).status_code == 200
 
 

@@ -211,3 +211,32 @@ def test_un_programa_que_sale_en_dos_conceptos_no_se_duplica():
 def test_sin_conceptos_no_revienta():
     assert bp.mezclar_por_concepto([], limite=5) == []
     assert bp.mezclar_por_concepto([[], []], limite=5) == []
+
+
+def test_el_modelo_se_cambia_por_configuracion(monkeypatch):
+    """2026-12-07 · el modelo retirado tumbó el intérprete en silencio.
+
+    Con `INTERPRETE_MODELO` el próximo retiro se arregla sin desplegar; sin la
+    variable se usa `MODELO`.
+    """
+    usados = []
+
+    class _Completions:
+        async def create(self, **k):
+            usados.append(k["model"])
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
+                content='{"conceptos": ["diseño"], "filtros": {}, "entendi": "Buscas diseño"}'))])
+
+    class _Cli:
+        def __init__(self, **k):
+            self.chat = SimpleNamespace(completions=_Completions())
+
+    monkeypatch.setattr("openai.AsyncOpenAI", _Cli)
+    monkeypatch.setattr(ib, "get_settings", lambda: SimpleNamespace(openai_api_key="sk-prueba"))
+    asyncio.run(ib.interpretar("diseño"))
+    monkeypatch.setattr(ib, "get_settings", lambda: SimpleNamespace(
+        openai_api_key="sk-prueba", interprete_modelo="otro-modelo"))
+    asyncio.run(ib.interpretar("diseño"))
+
+    assert usados == [ib.MODELO, "otro-modelo"]
+    assert ib.MODELO != "gpt-4.1-nano"  # retirado por OpenAI

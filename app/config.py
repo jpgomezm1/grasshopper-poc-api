@@ -120,6 +120,10 @@ class Settings(BaseSettings):
     sentry_traces_sample_rate: float = 0.05
     sentry_release: str = ""
 
+    # Intérprete de la búsqueda (`interprete_busqueda.py`) · vacío = su `MODELO`.
+    # Existe para que el próximo retiro de un modelo de OpenAI se arregle sin desplegar.
+    interprete_modelo: str = ""
+
     # MCP de las asesoras (`/v1/asesoria`) · token compartido con Vercel.
     # Vacío = el router responde 503: apagado por defecto (2026-12-07).
     mcp_service_token: str = ""

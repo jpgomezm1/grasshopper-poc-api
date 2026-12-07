@@ -47,10 +47,31 @@ from app.services import areas as areas_mod, lugares
 
 logger = logging.getLogger(__name__)
 
-#: El mismo modelo que escribe las glosas. Se probó contra `gpt-4o-mini` para
-#: esa tarea y ganó; aquí la tarea es más de razonamiento que de redacción, así
-#: que se verifica con el set de casos de `tests/test_interprete_busqueda.py`.
-MODELO = "gpt-4.1-nano"
+#: El modelo por defecto · se puede cambiar sin desplegar con `INTERPRETE_MODELO`.
+#:
+#: Hasta el 2026-12-07 era `gpt-4.1-nano`, el mismo de las glosas. OpenAI lo
+#: retiró y **cada búsqueda escrita fallaba en silencio**: el `except` de
+#: `interpretar` caía al texto crudo, la búsqueda seguía respondiendo y nadie lo
+#: notó, ni en la app de los estudiantes ni en el conector de las asesoras. Por
+#: eso el modelo es ahora una variable: el próximo retiro es un cambio de
+#: configuración, no un despliegue.
+#:
+#: Se eligió midiendo 15 consultas reales contra `gpt-4.1-mini` y `gpt-5.4-nano`:
+#:
+#:   gpt-5.4-nano .. perdió "Londres" en "maestría en Londres" y con "no quiere
+#:                   ser veterinaria" igual buscó veterinaria. Descartado.
+#:   gpt-4.1-mini .. mete la negación DENTRO del concepto ("computación sin
+#:                   programación", "trabajo con animales pero no veterinaria").
+#:                   Es el caso 1 de arriba: un embedding no ve el "no".
+#:   gpt-4o-mini ... traduce bien las negaciones ("cuidado y manejo de
+#:                   animales", "soporte técnico"). Su falla es más leve: cuando
+#:                   un filtro ya cubre el tema ("inglés en Irlanda") a veces
+#:                   suelta el concepto; la búsqueda trae lo correcto, sólo
+#:                   ordenado con menos finura.
+#:
+#: Lo que vino a resolver este módulo son las negaciones, así que ganó 4o-mini.
+#: Si se cambia, se vuelve a medir con esas mismas consultas, no a ojo.
+MODELO = "gpt-4o-mini"
 
 #: Etiquetas de lo que este catálogo no tiene. Cerradas a propósito: el frontend
 #: escribe un mensaje distinto para cada una y una etiqueta inventada no tendría
@@ -176,8 +197,10 @@ async def interpretar(consulta: str) -> Interpretacion:
         from openai import AsyncOpenAI
 
         cli = AsyncOpenAI(api_key=s.openai_api_key, timeout=6.0, max_retries=1)
+        # `getattr`: los tests sustituyen la configuración por un objeto mínimo.
+        modelo = getattr(s, "interprete_modelo", "") or MODELO
         r = await cli.chat.completions.create(
-            model=MODELO, temperature=0.0, max_tokens=400,
+            model=modelo, temperature=0.0, max_tokens=400,
             messages=[{
                 "role": "user",
                 "content": _prompt().format(consulta=texto, **_vocabularios()),

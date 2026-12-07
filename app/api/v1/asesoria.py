@@ -1,0 +1,552 @@
+"""Catálogo para las asesoras comerciales (`/v1/asesoria`) · lo consume el MCP.
+
+Las asesoras de la agencia atienden familias desde Claude, con un conector
+personalizado (el MCP `mentoring-mcp`, desplegado en Vercel). Ese MCP no toca la
+base: le pregunta a esta API. Decidido el 2026-12-07.
+
+## Por qué un router aparte y no reusar `/busqueda`
+
+`/busqueda` arma todo desde el **estudiante autenticado** —su etapa de vida, sus
+tests, lo que escribió—, y lo hace a propósito: un endpoint que aceptara el
+perfil por parámetro permitiría pedir recomendaciones "como si fuera otra
+persona" (ver el docstring de `busqueda.py`). Una asesora necesita justo lo
+contrario: buscar *por* una familia que no tiene cuenta, diciendo ella la etapa,
+el país y lo que la persona quiere.
+
+Lo que **no** se duplica es el motor. Todo pasa por `busqueda_programas`: el
+filtro duro en SQL (activo, enlace no caído, nivel viable para la etapa, lo que
+la agencia puede vender), el intérprete de texto y el orden semántico. Si el
+MCP reescribiera esas reglas en otro repo, en dos meses habría dos catálogos que
+no coinciden — el error nº1 del `CLAUDE.md`.
+
+## Lo que no expone, y es deliberado
+
+- **Nada de estudiantes, leads ni Bitrix.** Fase 1 es sólo catálogo: no hay
+  datos personales, y muchos de nuestros usuarios son menores.
+- **Ni comisiones ni contactos de las instituciones.** `institutions_catalog`
+  los tiene, pero lo que devuelve Claude termina copiado en un WhatsApp a una
+  familia. Si la agencia los quiere en el conector, se decide aparte.
+- **Ni precios, ni becas, ni visas.** No es que falten aquí: no existen en la
+  base (50 de 2.508 fichas tienen costo; becas y visa, cero). Inventarlos o
+  mostrarlos vacíos invitaría a estimarlos, y una familia decide miles de
+  dólares sobre eso. Cada programa trae en cambio su fuente oficial y su
+  `confianza`, para que la asesora confirme antes de prometer.
+
+## Autenticación
+
+Un token de servicio compartido entre Heroku (`MCP_SERVICE_TOKEN`) y Vercel, en
+el header `X-Service-Token`. No hay usuario de Mentoring detrás: quién es cada
+asesora lo resuelve el login del MCP. Sin la variable, el router responde 503 —
+apagado por defecto, que es lo seguro para algo que se abre a internet.
+"""
+from __future__ import annotations
+
+import hmac
+import logging
+import uuid
+from dataclasses import replace
+from typing import Dict, List, Optional
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.orm import Session as DBSession
+
+from app.api.v1.busqueda import (
+    Facetas,
+    FiltroSugerido,
+    Interpretacion,
+    ProgramaEncontrado,
+    _correr,
+    _lista,
+)
+from app.config import get_settings
+from app.core.rate_limiter import rate_limit
+from app.db.database import get_db
+from app.services import busqueda_programas as bp
+
+logger = logging.getLogger(__name__)
+
+
+def _token_de_servicio(x_service_token: Optional[str] = Header(None)) -> None:
+    esperado = get_settings().mcp_service_token
+    if not esperado:
+        raise HTTPException(status_code=503, detail="El catálogo para asesoras está apagado.")
+    # `compare_digest` y no `==`: la comparación normal corta en el primer byte
+    # distinto, y el tiempo de respuesta delata cuánto del token se adivinó.
+    if not x_service_token or not hmac.compare_digest(x_service_token, esperado):
+        raise HTTPException(status_code=401, detail="Token de servicio inválido.")
+
+
+# El límite cubre lo que cuesta de verdad: cada búsqueda con texto llama al
+# intérprete y a los embeddings con la clave de OpenAI de PRODUCCIÓN, la misma
+# del dictado y la búsqueda de los estudiantes. Una conversación larga de una
+# asesora hace decenas de llamadas; 600 por hora es holgado para eso y
+# imposible de alcanzar salvo que algo esté en bucle.
+router = APIRouter(
+    prefix="/asesoria",
+    tags=["Asesoría (MCP)"],
+    dependencies=[
+        Depends(_token_de_servicio),
+        Depends(rate_limit("60/minute", scope="asesoria-min")),
+        Depends(rate_limit("600/hour", scope="asesoria-hora")),
+    ],
+)
+
+#: Las etapas que entiende `academic_level` · la asesora la elige y de ahí sale
+#: qué niveles se esconden (a alguien de 10° no se le ofrece una maestría).
+ETAPAS = ("en_colegio", "terminando_colegio", "en_universidad", "egresado", "trabajando")
+
+
+# ── Esquemas ────────────────────────────────────────────────────────────────
+
+
+class Convenio(BaseModel):
+    """Lo que la agencia tiene firmado con la institución · sin plata ni contactos."""
+
+    institucion_id: str
+    nombre: str
+    categoria: Optional[str] = None
+    pais: Optional[str] = None
+    ciudad: Optional[str] = None
+    #: El agregador por el que se tramita (Shorelight, Navitas…) · null = directo.
+    grupo: Optional[str] = None
+    #: `Al Día` · `Por Vencer` · `Vencido` · null cuando el Excel no lo dice.
+    estado_convenio: Optional[str] = None
+    convenio_desde: Optional[str] = None
+    convenio_hasta: Optional[str] = None
+    #: Lo que la agencia puede vender ahí (`pregrado`, `idiomas`, `todos`…).
+    #: Vacío **no autoriza nada**: es un dato que falta, no un permiso.
+    niveles_autorizados: List[str] = []
+    #: Si se investigó y no hay nada colocable, el porqué.
+    sin_oferta_vendible: Optional[str] = None
+    programas_ofrecidos: List[str] = []
+    territorios: Optional[str] = None
+    sitio_web: Optional[str] = None
+    prioridad: Optional[int] = None
+
+
+class ProgramaParaAsesora(ProgramaEncontrado):
+    #: Si la agencia puede vender ESTE programa: convenio activo con la
+    #: institución y el nivel del programa dentro de lo autorizado. Es la misma
+    #: regla de `Filtros.solo_vendible`, no una copia.
+    vendible: bool = False
+    estado_convenio: Optional[str] = None
+    grupo: Optional[str] = None
+
+
+class PaginaAsesora(BaseModel):
+    programas: List[ProgramaParaAsesora]
+    pagina: int
+    por_pagina: int
+    #: El total REAL del filtro duro · no cuántos se alcanzan a ordenar.
+    total: int
+    total_paginas: int
+    ranking_hasta: Optional[int] = None
+    orden_semantico: bool = False
+    #: `False` = el sistema no está seguro de haber entendido · conviene
+    #: preguntarle a la familia en vez de presentar la lista como respuesta.
+    entendi_la_consulta: Optional[bool] = None
+    mejor_similitud: Optional[float] = None
+    facetas: Facetas = Facetas()
+    interpretacion: Optional[Interpretacion] = None
+
+
+class DetalleParaAsesora(BaseModel):
+    id: str
+    nombre: str
+    institucion: str
+    pais: Optional[str] = None
+    ciudad: Optional[str] = None
+    nivel: str
+    area: Optional[str] = None
+    duracion: Optional[str] = None
+    codigo_oficial: Optional[str] = None
+    url_fuente: Optional[str] = None
+    confianza: Optional[str] = None
+    glosa: Optional[str] = None
+    enlace_revisado_en: Optional[str] = None
+    enlace_estado: Optional[str] = None
+    vendible: bool = False
+    convenio: Optional[Convenio] = None
+    otros_de_la_institucion: List[ProgramaParaAsesora] = []
+    donde_mas: List[ProgramaParaAsesora] = []
+
+
+class InstitucionResumen(Convenio):
+    #: Cuántos programas activos tiene en el catálogo investigado.
+    programas_en_catalogo: int = 0
+
+
+class InstitucionDetalle(InstitucionResumen):
+    #: `{nivel: cuántos}` · para ver de un vistazo qué ofrece.
+    programas_por_nivel: Dict[str, int] = {}
+    programas_por_area: Dict[str, int] = {}
+    programas: List[ProgramaParaAsesora] = []
+
+
+class Resumen(BaseModel):
+    programas_activos: int
+    instituciones: int
+    instituciones_con_convenio_al_dia: int
+    por_confianza: Dict[str, int]
+    facetas: Facetas
+    etapas: List[str]
+    nota: str
+
+
+# ── Utilidades ──────────────────────────────────────────────────────────────
+
+
+def _como_lista(v) -> List[str]:
+    if isinstance(v, list):
+        return [str(x) for x in v if x is not None and str(x).strip()]
+    if isinstance(v, str) and v.strip():
+        return [v.strip()]
+    return []
+
+
+def _uuid(v: str) -> uuid.UUID:
+    """El id de la URL como UUID · uno mal formado es un 404, no un 500."""
+    try:
+        return uuid.UUID(str(v))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=404, detail="No existe.")
+
+
+def _fecha(v) -> Optional[str]:
+    return v.isoformat() if v is not None and hasattr(v, "isoformat") else None
+
+
+def _convenio(ic) -> Convenio:
+    return Convenio(
+        institucion_id=str(ic.id), nombre=ic.name, categoria=ic.category,
+        pais=ic.country, ciudad=ic.city, grupo=ic.partner_group,
+        estado_convenio=ic.agreement_status,
+        convenio_desde=_fecha(ic.starting_date), convenio_hasta=_fecha(ic.end_date),
+        niveles_autorizados=_como_lista(ic.niveles_autorizados),
+        sin_oferta_vendible=ic.sin_oferta_vendible,
+        programas_ofrecidos=_como_lista(ic.programs_offered),
+        territorios=ic.territories, sitio_web=ic.website, prioridad=ic.prioridad,
+    )
+
+
+def _convenios_por_nombre(db: DBSession, nombres) -> Dict[str, object]:
+    """`{nombre en minúsculas: InstitutionCatalog}` · el cruce es por nombre.
+
+    Por nombre y no por id por la misma razón que en `Filtros.solo_vendible`:
+    `programas_investigados` no cuelga de `institutions_catalog`, y es el nombre
+    lo que usan los scripts del catálogo para unirlos.
+    """
+    from sqlalchemy import func
+
+    from app.db.models import InstitutionCatalog
+
+    claves = sorted({(n or "").lower() for n in nombres if n})
+    if not claves:
+        return {}
+    filas = (
+        db.query(InstitutionCatalog)
+        .filter(InstitutionCatalog.active.is_(True), func.lower(InstitutionCatalog.name).in_(claves))
+        .all()
+    )
+    return {f.name.lower(): f for f in filas}
+
+
+def _vendibles(db: DBSession, ids: List[str]) -> set:
+    """Cuáles de estos programas puede vender la agencia.
+
+    Se pregunta con el MISMO `WHERE` de `solo_vendible`, restringido a estos
+    ids: así la regla vive en un solo sitio y el indicador de cada fila no
+    puede discrepar del filtro.
+    """
+    if not ids:
+        return set()
+    try:
+        where, params = bp._where(bp.Filtros(solo_vendible=True))
+        filas = db.execute(
+            text(f"SELECT CAST(pi.id AS text) AS id FROM programas_investigados pi "
+                 f"WHERE {where} AND CAST(pi.id AS text) = ANY(:ids_asesoria)"),
+            {**params, "ids_asesoria": list(ids)},
+        ).all()
+        return {r[0] for r in filas}
+    except Exception:
+        # Sin Postgres (los tests en SQLite no tienen `?|` de jsonb) se sigue
+        # sin el indicador: mejor "no sé si se puede vender" que un 500.
+        logger.warning("no se pudo calcular qué es vendible", exc_info=True)
+        db.rollback()
+        return set()
+
+
+def _enriquecer(db: DBSession, resultados) -> List[ProgramaParaAsesora]:
+    resultados = list(resultados)
+    vendibles = _vendibles(db, [str(r.id) for r in resultados])
+    convenios = _convenios_por_nombre(db, [r.institucion for r in resultados])
+    salida = []
+    for r in resultados:
+        ic = convenios.get((r.institucion or "").lower())
+        salida.append(ProgramaParaAsesora(
+            **vars(r),
+            vendible=str(r.id) in vendibles,
+            estado_convenio=getattr(ic, "agreement_status", None),
+            grupo=getattr(ic, "partner_group", None),
+        ))
+    return salida
+
+
+def _filtros(pais, area, nivel, ciudad, institucion, etapa, solo_vendible, confianza) -> bp.Filtros:
+    if etapa and etapa not in ETAPAS:
+        raise HTTPException(status_code=422, detail=f"etapa debe ser una de: {', '.join(ETAPAS)}")
+    return bp.Filtros(
+        paises=_lista(pais), areas=_lista(area), niveles=_lista(nivel),
+        ciudades=_lista(ciudad), instituciones=_lista(institucion),
+        etapa_de_vida=etapa or None,
+        solo_vendible=solo_vendible,
+        confianzas=_lista(confianza),
+    )
+
+
+# ── Endpoints ───────────────────────────────────────────────────────────────
+
+
+@router.get("/resumen", response_model=Resumen)
+def resumen(db: DBSession = Depends(get_db)):
+    """Qué hay en el catálogo · para que el MCP sepa qué valores existen."""
+    from sqlalchemy import func
+
+    from app.db.models import InstitutionCatalog
+
+    f = bp.Filtros()
+    where, params = bp._where(f)
+    por_confianza = {
+        (r[0] or "sin dato"): int(r[1])
+        for r in db.execute(text(
+            f"SELECT pi.confianza, count(*) FROM programas_investigados pi "
+            f"WHERE {where} GROUP BY pi.confianza"), params).all()
+    }
+    activas = db.query(InstitutionCatalog).filter(InstitutionCatalog.active.is_(True))
+    return Resumen(
+        programas_activos=bp.contar(db, f),
+        instituciones=activas.count(),
+        instituciones_con_convenio_al_dia=activas.filter(
+            func.lower(InstitutionCatalog.agreement_status) == "al día").count(),
+        por_confianza=por_confianza,
+        facetas=Facetas(**bp.facetas(db, f)),
+        etapas=list(ETAPAS),
+        nota=("El catálogo NO tiene precios, becas ni visas verificados. Cada programa trae "
+              "su fuente oficial y su confianza (verificable > publicado > indicativo)."),
+    )
+
+
+@router.get("/programas", response_model=PaginaAsesora)
+def buscar_programas(
+    q: Optional[str] = Query(None, max_length=300,
+                             description="Lo que busca la familia, con sus palabras"),
+    pais: Optional[str] = None,
+    area: Optional[str] = None,
+    nivel: Optional[str] = None,
+    ciudad: Optional[str] = None,
+    institucion: Optional[str] = None,
+    etapa: Optional[str] = Query(None, description="en_colegio · terminando_colegio · en_universidad · egresado · trabajando"),
+    solo_vendible: bool = False,
+    confianza: Optional[str] = None,
+    pagina: int = Query(1, ge=1, le=50),
+    por_pagina: int = Query(15, ge=1, le=50),
+    db: DBSession = Depends(get_db),
+):
+    """Búsqueda en lenguaje natural sobre los 33.000 programas.
+
+    Con `q` pasa por el intérprete (negaciones, varios intereses, "maestría en
+    Londres") y ordena por parecido. Sin `q`, lista alfabética bajo los filtros.
+    Lo que el intérprete deduce viaja en `interpretacion.filtros_sugeridos` para
+    que Claude se lo diga a la asesora en vez de esconderlo.
+    """
+    f = _filtros(pais, area, nivel, ciudad, institucion, etapa, solo_vendible, confianza)
+    if (q or "").strip():
+        datos = _correr(bp.buscar_con_texto(db, q, filtros=f, pagina=pagina, por_pagina=por_pagina))
+    else:
+        datos = bp.buscar_pagina(db, filtros=f, pagina=pagina, por_pagina=por_pagina, orden="nombre")
+
+    # Las facetas cuentan con los filtros que de verdad se aplicaron, incluidos
+    # los que dedujo el intérprete · si no, no corresponderían con la lista.
+    interp = datos.get("interpretacion")
+    f_facetas = f
+    if interp:
+        sugeridos = [x for x in (interp.get("filtros_sugeridos") or []) if isinstance(x, dict)]
+        def _de(tipo, actual):
+            return tuple(actual) or tuple(x["valor"] for x in sugeridos if x.get("tipo") == tipo)
+        f_facetas = replace(f, paises=_de("pais", f.paises), areas=_de("area", f.areas),
+                            niveles=_de("nivel", f.niveles), ciudades=_de("ciudad", f.ciudades))
+
+    return PaginaAsesora(
+        programas=_enriquecer(db, datos["programas"]),
+        pagina=datos["pagina"], por_pagina=datos["por_pagina"],
+        total=datos["total"], total_paginas=datos["total_paginas"],
+        ranking_hasta=datos.get("ranking_hasta"),
+        orden_semantico=datos.get("orden_semantico", False),
+        entendi_la_consulta=datos.get("entendi_la_consulta"),
+        mejor_similitud=datos.get("mejor_similitud"),
+        facetas=Facetas(**bp.facetas(db, f_facetas, tope_por_faceta=15)),
+        interpretacion=Interpretacion(
+            entendi=interp.get("entendi") or "",
+            conceptos=[str(c) for c in (interp.get("conceptos") or [])],
+            filtros_sugeridos=[
+                FiltroSugerido(**x) for x in (interp.get("filtros_sugeridos") or [])
+                if isinstance(x, dict) and x.get("tipo") and x.get("valor")
+            ],
+            fuera_de_alcance=[str(x) for x in (interp.get("fuera_de_alcance") or [])],
+            interpretada=bool(interp.get("interpretada")),
+        ) if interp else None,
+    )
+
+
+@router.get("/programas/{programa_id}", response_model=DetalleParaAsesora)
+def detalle_de_programa(programa_id: str, db: DBSession = Depends(get_db)):
+    """Un programa de cerca · con el convenio y qué más hay, aquí y en otras partes."""
+    from app.db.models import ProgramaInvestigado
+
+    pid = _uuid(programa_id)
+    try:
+        fila = db.query(ProgramaInvestigado).filter(ProgramaInvestigado.id == pid).first()
+    except Exception:
+        db.rollback()
+        fila = None
+    if fila is None or not fila.activo:
+        raise HTTPException(status_code=404, detail="Ese programa no está disponible.")
+
+    ic = _convenios_por_nombre(db, [fila.institucion]).get((fila.institucion or "").lower())
+
+    # Cada bloque cae solo si falla: un detalle sin vecinos sigue siendo útil.
+    try:
+        otros = bp.otros_de_la_institucion(db, str(fila.id), fila.institucion)
+    except Exception:
+        logger.warning("no se pudo listar el resto de la institución", exc_info=True)
+        db.rollback()
+        otros = []
+    try:
+        donde_mas = bp.donde_mas_esta(db, str(fila.id), fila.institucion)
+    except Exception:
+        logger.warning("no se pudo buscar dónde más está este programa", exc_info=True)
+        db.rollback()
+        donde_mas = []
+
+    return DetalleParaAsesora(
+        id=str(fila.id), nombre=fila.nombre, institucion=fila.institucion,
+        pais=fila.pais, ciudad=fila.ciudad, nivel=fila.nivel, area=fila.area,
+        duracion=fila.duracion, codigo_oficial=fila.codigo_oficial,
+        url_fuente=fila.url_fuente, confianza=fila.confianza,
+        glosa=(fila.glosa if (fila.glosa or "") != "(sin glosa)" else None),
+        enlace_revisado_en=_fecha(fila.enlace_revisado_en),
+        enlace_estado=fila.enlace_estado,
+        vendible=str(fila.id) in _vendibles(db, [str(fila.id)]),
+        convenio=_convenio(ic) if ic is not None else None,
+        otros_de_la_institucion=_enriquecer(db, otros),
+        donde_mas=_enriquecer(db, donde_mas),
+    )
+
+
+def _conteo_programas(db: DBSession, nombres: List[str]) -> Dict[str, int]:
+    claves = sorted({(n or "").lower() for n in nombres if n})
+    if not claves:
+        return {}
+    from sqlalchemy import bindparam
+
+    where, params = bp._where(bp.Filtros())
+    consulta = text(
+        f"SELECT lower(pi.institucion) AS k, count(*) AS n FROM programas_investigados pi "
+        f"WHERE {where} AND lower(pi.institucion) IN :nombres_asesoria GROUP BY lower(pi.institucion)"
+    ).bindparams(bindparam("nombres_asesoria", expanding=True))
+    return {r[0]: int(r[1]) for r in db.execute(consulta, {**params, "nombres_asesoria": claves}).all()}
+
+
+@router.get("/instituciones", response_model=List[InstitucionResumen])
+def buscar_instituciones(
+    q: Optional[str] = Query(None, max_length=120, description="Parte del nombre"),
+    pais: Optional[str] = None,
+    categoria: Optional[str] = None,
+    grupo: Optional[str] = None,
+    estado_convenio: Optional[str] = Query(None, description="al día · por vencer · vencido"),
+    solo_con_oferta_vendible: bool = False,
+    limite: int = Query(25, ge=1, le=100),
+    db: DBSession = Depends(get_db),
+):
+    """Las instituciones con las que trabaja la agencia, con su convenio."""
+    from sqlalchemy import String, cast, func
+
+    from app.db.models import InstitutionCatalog
+
+    consulta = db.query(InstitutionCatalog).filter(InstitutionCatalog.active.is_(True))
+    if q:
+        consulta = consulta.filter(InstitutionCatalog.name.ilike(f"%{q.strip()}%"))
+    if pais:
+        consulta = consulta.filter(func.lower(InstitutionCatalog.country).in_([p.lower() for p in _lista(pais)]))
+    if categoria:
+        consulta = consulta.filter(InstitutionCatalog.category.ilike(f"%{categoria.strip()}%"))
+    if grupo:
+        consulta = consulta.filter(InstitutionCatalog.partner_group.ilike(f"%{grupo.strip()}%"))
+    if estado_convenio:
+        # El Excel trae "Al Día" y "Al día": se compara sin mayúsculas.
+        consulta = consulta.filter(func.lower(InstitutionCatalog.agreement_status) == estado_convenio.strip().lower())
+    if solo_con_oferta_vendible:
+        # Ni el NULL de SQL, ni el `null` de JSON (así guarda SQLAlchemy un None
+        # en una columna JSON), ni la lista vacía autorizan nada.
+        como_texto = cast(InstitutionCatalog.niveles_autorizados, String)
+        consulta = consulta.filter(InstitutionCatalog.niveles_autorizados.isnot(None),
+                                   como_texto.notin_(["null", "[]"]),
+                                   InstitutionCatalog.sin_oferta_vendible.is_(None))
+    # Prioridad primero (la agencia la usa para decir qué empujar), luego nombre.
+    filas = consulta.order_by(InstitutionCatalog.prioridad.is_(None), InstitutionCatalog.prioridad,
+                              InstitutionCatalog.name).limit(limite).all()
+    try:
+        conteos = _conteo_programas(db, [f.name for f in filas])
+    except Exception:
+        logger.warning("no se pudo contar los programas por institución", exc_info=True)
+        db.rollback()
+        conteos = {}
+    return [InstitucionResumen(**_convenio(f).model_dump(),
+                               programas_en_catalogo=conteos.get(f.name.lower(), 0)) for f in filas]
+
+
+@router.get("/instituciones/{institucion_id}", response_model=InstitucionDetalle)
+def detalle_de_institucion(
+    institucion_id: str,
+    limite_programas: int = Query(40, ge=0, le=200),
+    db: DBSession = Depends(get_db),
+):
+    """Una institución: el convenio, qué ofrece por nivel y área, y sus programas."""
+    from app.db.models import InstitutionCatalog
+
+    iid = _uuid(institucion_id)
+    try:
+        ic = db.query(InstitutionCatalog).filter(InstitutionCatalog.id == iid).first()
+    except Exception:
+        db.rollback()
+        ic = None
+    if ic is None or not ic.active:
+        raise HTTPException(status_code=404, detail="Esa institución no está en el catálogo.")
+
+    where, params = bp._where(bp.Filtros())
+    params = {**params, "inst_asesoria": ic.name.lower()}
+    base = f"FROM programas_investigados pi WHERE {where} AND lower(pi.institucion) = :inst_asesoria"
+    por_nivel, por_area, programas = {}, {}, []
+    try:
+        por_nivel = {r[0]: int(r[1]) for r in db.execute(
+            text(f"SELECT pi.nivel, count(*) {base} GROUP BY pi.nivel ORDER BY 2 DESC"), params).all()}
+        por_area = {(r[0] or "sin área"): int(r[1]) for r in db.execute(
+            text(f"SELECT pi.area, count(*) {base} GROUP BY pi.area ORDER BY 2 DESC"), params).all()}
+        if limite_programas:
+            filas = db.execute(text(
+                f"SELECT {bp._COLUMNAS}, 0.0 AS sim FROM {bp._DESDE} "
+                f"WHERE {where} AND lower(pi.institucion) = :inst_asesoria "
+                f"ORDER BY pi.nivel, pi.nombre LIMIT :n_asesoria"),
+                {**params, "n_asesoria": limite_programas}).mappings().all()
+            programas = _enriquecer(db, [bp._a_resultado(r, (), peso_afinidad=0.0) for r in filas])
+    except Exception:
+        logger.warning("no se pudo leer la oferta de la institución", exc_info=True)
+        db.rollback()
+
+    return InstitucionDetalle(
+        **_convenio(ic).model_dump(),
+        programas_en_catalogo=sum(por_nivel.values()),
+        programas_por_nivel=por_nivel, programas_por_area=por_area, programas=programas,
+    )

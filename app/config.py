@@ -120,6 +120,10 @@ class Settings(BaseSettings):
     sentry_traces_sample_rate: float = 0.05
     sentry_release: str = ""
 
+    # MCP de las asesoras (`/v1/asesoria`) · token compartido con Vercel.
+    # Vacío = el router responde 503: apagado por defecto (2026-12-07).
+    mcp_service_token: str = ""
+
     # Rate limiting (GH-S11-INFRA-04 · slowapi · per-IP defaults)
     rate_limit_enabled: bool = True
     rate_limit_login: str = "5/minute"

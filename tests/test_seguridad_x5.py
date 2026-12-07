@@ -124,7 +124,10 @@ _IA = re.compile(
 
 # Rutas del equipo o del sistema: la llave del plan es del estudiante.
 _DEL_EQUIPO = ("/api/v1/gh/", "/api/v1/admin/", "/api/v1/advisor-leads", "/api/v1/school/",
-               "/api/v1/webhooks/", "/api/v1/reports/generate/{user_id}")
+               "/api/v1/webhooks/", "/api/v1/reports/generate/{user_id}",
+               # El MCP de las asesoras (2026-12-07): sin estudiante detrás, lo protege
+               # el token de servicio y un límite de uso propio (ver `asesoria.py`).
+               "/api/v1/asesoria/")
 
 # Rutas del estudiante que llaman a la IA y son GRATIS a propósito.
 GRATIS_A_PROPOSITO = {

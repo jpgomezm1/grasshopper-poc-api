@@ -10,14 +10,14 @@
        `pdf_service.render_report_pdf`. Vienen del paquete del manual
        (`docs/Marca/Fonts`). */
     @font-face {
-      font-family: "Satoshi";
-      src: url("static/fonts/Satoshi-Medium.otf") format("opentype");
+      font-family: "Outfit";
+      src: url("static/fonts/Outfit-500.ttf") format("truetype");
       font-weight: 500;
       font-style: normal;
     }
     @font-face {
-      font-family: "Satoshi";
-      src: url("static/fonts/Satoshi-Bold.otf") format("opentype");
+      font-family: "Outfit";
+      src: url("static/fonts/Outfit-700.ttf") format("truetype");
       font-weight: 700;
       font-style: normal;
     }
@@ -41,7 +41,7 @@
       @bottom-center {
         content: "Generado por Mentoring · Confidencial · v1.0 · página " counter(page) " de " counter(pages);
         font-size: 8pt;
-        color: #6B675E;
+        color: #545167;
         font-family: "Lato", "Helvetica", sans-serif;
       }
     }
@@ -58,14 +58,14 @@
       margin: 0;
       padding: 0;
       font-family: "Lato", "Helvetica Neue", Arial, sans-serif;
-      color: #1D1D1B;
+      color: #1D1736;
       font-size: 10.5pt;
       line-height: 1.5;
     }
 
     h1, h2, h3 {
-      font-family: "Satoshi", "Lato", sans-serif;
-      color: #1D1D1B;
+      font-family: "Outfit", "Lato", sans-serif;
+      color: #1D1736;
       margin: 0 0 6pt 0;
       font-weight: 700;
       letter-spacing: -0.01em;
@@ -79,15 +79,15 @@
 
     /* ---------- Tokens (marca Mentoring · docs/Marca) ---------- */
     :root {
-      --primary: #EE7238;        /* naranja */
-      --primary-dark: #B24310;   /* naranja legible sobre claro */
-      --primary-bg: #FAE8E0;
-      --secondary: #47368C;      /* morado */
-      --tertiary: #BB388B;       /* magenta */
-      --border: #E2DDD0;
-      --surface-alt: #FBFAF6;
-      --muted: #6B675E;
-      --foreground: #1D1D1B;
+      --primary: #BB388B;        /* magenta */
+      --primary-dark: #47368C;   /* índigo · texto de acento */
+      --primary-bg: #FBEFF6;
+      --secondary: #47368C;      /* índigo */
+      --tertiary: #6D55C3;       /* índigo claro · 3a serie */
+      --border: #D7DFEA;
+      --surface-alt: #F8FAFC;
+      --muted: #545167;
+      --foreground: #1D1736;
     }
 
     .muted { color: var(--muted); }
@@ -135,15 +135,15 @@
     }
 
     .cover-band .name {
-      font-family: "Satoshi", "Lato", sans-serif;
+      font-family: "Outfit", "Lato", sans-serif;
       font-size: 12pt;
       font-weight: 600;
       color: var(--foreground);
     }
 
     .cover-band img {
-      max-height: 12mm;
-      max-width: 40mm;
+      max-height: 14mm;
+      max-width: 62mm;
     }
 
     .cover-band .left, .cover-band .right {
@@ -159,7 +159,7 @@
     }
 
     .cover-body .title {
-      font-family: "Satoshi", "Lato", sans-serif;
+      font-family: "Outfit", "Lato", sans-serif;
       font-size: 26pt;
       font-weight: 600;
       margin-bottom: 8mm;
@@ -190,7 +190,7 @@
     }
 
     .cover-card .student {
-      font-family: "Satoshi", "Lato", sans-serif;
+      font-family: "Outfit", "Lato", sans-serif;
       font-size: 18pt;
       font-weight: 600;
       margin-top: 1mm;
@@ -309,7 +309,7 @@
       font-family: "JetBrains Mono", monospace;
     }
     .test-card .test-highlight {
-      font-family: "Satoshi", "Lato", sans-serif;
+      font-family: "Outfit", "Lato", sans-serif;
       font-size: 16pt;
       font-weight: 600;
       margin: 2mm 0 1mm 0;
@@ -337,7 +337,7 @@
     }
 
     .program-card .program-title {
-      font-family: "Satoshi", "Lato", sans-serif;
+      font-family: "Outfit", "Lato", sans-serif;
       font-size: 12pt;
       font-weight: 600;
     }
@@ -415,12 +415,12 @@
     .contact-grid strong {
       color: var(--foreground);
       display: block;
-      font-family: "Satoshi", "Lato", sans-serif;
+      font-family: "Outfit", "Lato", sans-serif;
       font-size: 10pt;
     }
 
     .info-box {
-      border: 1px solid #F2C9B4;
+      border: 1px solid #F4C3E0;
       background: var(--primary-bg);
       border-radius: 8pt;
       padding: 5mm 6mm;
@@ -450,7 +450,6 @@
         <img src="{{ mentoring_logo_path }}" alt="Mentoring" />
       {% endif %}
       <div>
-        <p class="label">Mentoring</p>
         <p class="name">Tu Bitácora</p>
       </div>
     </div>

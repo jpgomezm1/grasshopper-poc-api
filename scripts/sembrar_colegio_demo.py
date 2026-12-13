@@ -194,7 +194,7 @@ INTERES = {
 
 # Lo compartido · se identifica por estas claves exactas para no tocar lo ajeno.
 CURSOS = {g: (f"{g}A-{ANIO}", f"{g}° A") for g in (9, 10, 11, 12)}
-COLOR_CURSO = {9: "#EE7238", 10: "#47368C", 11: "#BB388B", 12: "#2E8B57"}
+COLOR_CURSO = {9: "#8E7CD6", 10: "#47368C", 11: "#BB388B", 12: "#2E8B57"}
 EVENTO_TITULO = "Feria universitaria Mentoring"
 EVENTO_DESCRIPCION = (
     "Universidades de Colombia y del exterior presentan sus programas. Trae tus "

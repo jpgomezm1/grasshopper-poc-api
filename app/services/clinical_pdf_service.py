@@ -51,18 +51,18 @@ CSS = (
 @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
 body {
   font-family: 'Lato', 'Helvetica Neue', Arial, sans-serif;
-  color: #1D1D1B;
+  color: #1D1736;
   font-size: 10.5pt;
   line-height: 1.5;
 }
 h1, h2, h3, h4 {
   color: #47368C;
-  font-family: 'Satoshi', 'Lato', sans-serif;
+  font-family: 'Outfit', 'Lato', sans-serif;
   margin: 0 0 6mm 0;
 }
 h1 { font-size: 22pt; }
-h2 { font-size: 15pt; border-bottom: 2px solid #E2DDD0; padding-bottom: 3mm; margin-top: 8mm; }
-h3 { font-size: 12pt; color: #B24310; margin-top: 5mm; }
+h2 { font-size: 15pt; border-bottom: 2px solid #D7DFEA; padding-bottom: 3mm; margin-top: 8mm; }
+h3 { font-size: 12pt; color: #47368C; margin-top: 5mm; }
 .cover { text-align: center; padding-top: 40mm; }
 .cover h1 { color: #47368C; font-size: 28pt; }
 .cover .subtitle { color: #6b7280; font-size: 12pt; margin-top: 4mm; }
@@ -94,7 +94,7 @@ li { margin: 1mm 0; }
   gap: 3mm;
 }
 .score-card {
-  border: 1px solid #E2DDD0;
+  border: 1px solid #D7DFEA;
   padding: 3mm;
   border-radius: 4px;
   background: #fafafa;
@@ -115,7 +115,7 @@ li { margin: 1mm 0; }
   border-radius: 4px;
 }
 table { border-collapse: collapse; width: 100%; font-size: 9.5pt; }
-th { background: #FAE8E0; color: #B24310; text-align: left; padding: 2mm 3mm; }
+th { background: #FBEFF6; color: #47368C; text-align: left; padding: 2mm 3mm; }
 td { padding: 2mm 3mm; vertical-align: top; border-bottom: 1px solid #f0f0f0; }
 .confidential {
   background: #fef2f2;

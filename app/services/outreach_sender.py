@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.config import get_settings
 from app.db.models import OutreachLog, User
+from app.services import brand
 from app.services.consent_service import can_send_communications
 from app.services.outreach_service import Motivo
 from app.services.outreach_writer import Mensaje, redactar
@@ -64,18 +65,18 @@ def _html(nombre: Optional[str], mensaje: Mensaje, destino: str) -> str:
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head><meta charset="utf-8"/></head>
-<body style="font-family:Lato,Segoe UI,Helvetica,Arial,sans-serif;background:#F9F5E9;padding:32px;color:#1D1D1B;">
-  <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #E2DDD0;border-radius:12px;padding:32px;">
-    <p style="margin:0 0 20px 0;font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#EE7238;">Mentoring</p>
+<body style="font-family:Lato,Segoe UI,Helvetica,Arial,sans-serif;background:#F8FAFC;padding:32px;color:#1D1736;">
+  <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #D7DFEA;border-radius:12px;padding:32px;">
+    {brand.MARCA_CORREO}
     <p style="margin:0 0 16px 0;font-size:16px;">{saludo},</p>
     <p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;">{mensaje.cuerpo}</p>
     <p style="margin:0 0 28px 0;">
-      <a href="{url}" style="background:#EE7238;color:#1D1D1B;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;font-size:14px;display:inline-block;">{mensaje.cta}</a>
+      <a href="{url}" style="background:#BB388B;color:#FFFFFF;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;font-size:14px;display:inline-block;">{mensaje.cta}</a>
     </p>
-    <p style="margin:0;color:#6B675E;font-size:12px;line-height:1.5;">
+    <p style="margin:0;color:#545167;font-size:12px;line-height:1.5;">
       Recibes este mensaje porque aceptaste que te acompañemos en tu proceso.
       Puedes dejar de recibirlos cuando quieras desde
-      <a href="{settings.frontend_base_url.rstrip('/')}/preferencias" style="color:#B24310;">tus preferencias</a>.
+      <a href="{settings.frontend_base_url.rstrip('/')}/preferencias" style="color:#47368C;">tus preferencias</a>.
     </p>
   </div>
 </body>

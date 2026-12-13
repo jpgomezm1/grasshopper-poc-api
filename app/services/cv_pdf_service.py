@@ -216,7 +216,7 @@ def build_cv_data(
 
 
 # ---------------------------------------------------------------------------
-# HTML rendering · brand lima/navy · editorial-minimal
+# HTML rendering · marca Mentoring · editorial-minimal
 # ---------------------------------------------------------------------------
 
 
@@ -224,66 +224,67 @@ CSS = (
     FONT_FACE_CSS
     + """
 /* A-5 · Sprint 4 · los grises eran fríos (#1f2430, #5b6470…), de antes del rebrand,
-   y peleaban con el naranja y el morado. Ahora la tinta y el gris de `brand.py`. */
+   y peleaban con los colores de marca. Ahora la tinta y el gris de `brand.py`. */
 @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
 body {
-  font-family: 'Satoshi', 'Lato', Arial, sans-serif;
-  color: #1D1D1B; font-size: 10.5pt; line-height: 1.5;
+  font-family: 'Lato', Arial, sans-serif;
+  color: #1D1736; font-size: 10.5pt; line-height: 1.5;
 }
-.header { border-bottom: 3px solid #EE7238; padding-bottom: 5mm; margin-bottom: 7mm; }
+.name, h2, h3 { font-family: 'Outfit', 'Lato', Arial, sans-serif; }
+.header { border-bottom: 3px solid #BB388B; padding-bottom: 5mm; margin-bottom: 7mm; }
 /* La fila existe siempre, con foto o sin ella: así el encabezado no cambia de
    caja de un estándar a otro y los estilos no tienen que compensarlo. */
 .h-row { display: flex; gap: 5mm; align-items: flex-start; }
 .h-main { flex: 1; }
 .photo { width: 26mm; height: 32mm; object-fit: cover;
-         border-radius: 4px; border: 2px solid #EE7238; }
+         border-radius: 4px; border: 2px solid #BB388B; }
 .name { font-size: 26pt; font-weight: 800; color: #47368C; letter-spacing: -0.02em; margin: 0; }
-.headline { font-size: 12pt; color: #6B675E; margin-top: 1mm; font-weight: 600; }
-.contact { margin-top: 3mm; font-size: 9.5pt; color: #6B675E; }
+.headline { font-size: 12pt; color: #545167; margin-top: 1mm; font-weight: 600; }
+.contact { margin-top: 3mm; font-size: 9.5pt; color: #545167; }
 .contact span { margin-right: 5mm; }
-.contact b { color: #1D1D1B; font-weight: 700; }
+.contact b { color: #1D1736; font-weight: 700; }
 h2 {
   font-size: 12.5pt; color: #47368C; text-transform: uppercase;
   letter-spacing: 0.06em; margin: 7mm 0 3mm 0; padding-bottom: 1.5mm;
-  border-bottom: 1px solid #E2DDD0;
+  border-bottom: 1px solid #D7DFEA;
 }
-.summary { color: #3a4150; margin: 0; }
+.summary { color: #3A3650; margin: 0; }
 .chips { margin: 1mm 0; }
 .chip {
-  display: inline-block; background: #FAE8E0; color: #B24310;
-  border: 1px solid #F2C9B4; border-radius: 20px;
+  display: inline-block; background: #FBEFF6; color: #47368C;
+  border: 1px solid #F4C3E0; border-radius: 20px;
   padding: 1mm 3mm; margin: 0 2mm 2mm 0; font-size: 9pt; font-weight: 600;
 }
-.chip.navy { background: #ECE9F6; color: #47368C; border-color: #CFC7E6; }
+.chip.indigo { background: #EEECF8; color: #47368C; border-color: #CFC7E6; }
 .test-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm; }
 .test-card {
-  border: 1px solid #E2DDD0; border-left: 3px solid #EE7238;
-  border-radius: 4px; padding: 2.5mm 3.5mm; background: #FDF8F5;
+  border: 1px solid #D7DFEA; border-left: 3px solid #BB388B;
+  border-radius: 4px; padding: 2.5mm 3.5mm; background: #FDF8FB;
 }
 .test-card .t-name { font-weight: 800; color: #47368C; font-size: 10pt; }
-.test-card .t-hl { font-weight: 800; color: #B24310; font-size: 13pt; margin: 0.5mm 0; }
-.test-card .t-desc { color: #6B675E; font-size: 8.5pt; }
-.activity { margin: 0 0 4mm 0; padding-left: 4mm; border-left: 2px solid #E2DDD0; }
+.test-card .t-hl { font-weight: 800; color: #47368C; font-size: 13pt; margin: 0.5mm 0; }
+.test-card .t-desc { color: #545167; font-size: 8.5pt; }
+.activity { margin: 0 0 4mm 0; padding-left: 4mm; border-left: 2px solid #D7DFEA; }
 .activity .a-top { display: flex; justify-content: space-between; }
-.activity .a-name { font-weight: 800; color: #1D1D1B; font-size: 10.5pt; }
-.activity .a-meta { color: #6B675E; font-size: 9pt; white-space: nowrap; }
+.activity .a-name { font-weight: 800; color: #1D1736; font-size: 10.5pt; }
+.activity .a-meta { color: #545167; font-size: 9pt; white-space: nowrap; }
 .activity .a-cat { color: #47368C; font-weight: 700; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.04em; }
-.activity .a-role { color: #6B675E; font-size: 9.5pt; }
-.activity .a-desc { color: #3a4150; font-size: 9.5pt; margin-top: 0.5mm; }
+.activity .a-role { color: #545167; font-size: 9.5pt; }
+.activity .a-desc { color: #3A3650; font-size: 9.5pt; margin-top: 0.5mm; }
 .activity ul { margin: 1mm 0 0 0; padding-left: 5mm; }
 .activity li { font-size: 9.5pt; margin: 0.5mm 0; }
-.muted { color: #6B675E; font-style: italic; }
+.muted { color: #545167; font-style: italic; }
 /* Cláusula legal del destino (RGPD en España) · más pequeña que el cuerpo pero
    legible: es un texto con efecto jurídico, no una marca de agua. */
-.aviso-legal { margin-top: 7mm; padding-top: 2.5mm; border-top: 1px solid #E2DDD0;
-               color: #6B675E; font-size: 8.5pt; line-height: 1.4; }
-.footer { margin-top: 9mm; padding-top: 3mm; border-top: 1px solid #E2DDD0; color: #6B675E; font-size: 8pt; }
+.aviso-legal { margin-top: 7mm; padding-top: 2.5mm; border-top: 1px solid #D7DFEA;
+               color: #545167; font-size: 8.5pt; line-height: 1.4; }
+.footer { margin-top: 9mm; padding-top: 3mm; border-top: 1px solid #D7DFEA; color: #545167; font-size: 8pt; }
 """
 )
 
 
-def _chips(items: List[str], navy: bool = False) -> str:
-    cls = "chip navy" if navy else "chip"
+def _chips(items: List[str], indigo: bool = False) -> str:
+    cls = "chip indigo" if indigo else "chip"
     return "".join(f'<span class="{cls}">{escape(str(i))}</span>' for i in items if i)
 
 
@@ -335,13 +336,13 @@ def _html_profile(cv: CVData) -> str:
     if cv.summary:
         parts.append(f'<p class="summary">{escape(cv.summary)}</p>')
     if cv.strengths:
-        parts.append("<h3 style='font-size:10pt;color:#B24310;margin:4mm 0 1mm;'>Fortalezas</h3>")
+        parts.append("<h3 style='font-size:10pt;color:#47368C;margin:4mm 0 1mm;'>Fortalezas</h3>")
         parts.append(f'<div class="chips">{_chips(cv.strengths)}</div>')
     if cv.interests:
         parts.append("<h3 style='font-size:10pt;color:#47368C;margin:3mm 0 1mm;'>Áreas de interés</h3>")
-        parts.append(f'<div class="chips">{_chips(cv.interests, navy=True)}</div>')
+        parts.append(f'<div class="chips">{_chips(cv.interests, indigo=True)}</div>')
     if cv.values:
-        parts.append("<h3 style='font-size:10pt;color:#B24310;margin:3mm 0 1mm;'>Valores</h3>")
+        parts.append("<h3 style='font-size:10pt;color:#47368C;margin:3mm 0 1mm;'>Valores</h3>")
         parts.append(f'<div class="chips">{_chips(cv.values)}</div>')
     return "".join(parts)
 

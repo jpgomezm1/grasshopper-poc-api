@@ -32,18 +32,18 @@ def construir_html(user: User, enlace: str) -> str:
     nombre = _primer_nombre(user)
     saludo = f"Hola, {nombre}." if nombre else "Hola."
     return f"""\
-<div style="margin:0;padding:32px 16px;background:{brand.CREMA};
+<div style="margin:0;padding:32px 16px;background:{brand.FONDO};
             font-family:Lato,Helvetica,Arial,sans-serif;color:{brand.TINTA};">
   <div style="max-width:520px;margin:0 auto;background:{brand.BLANCO};
               border:1px solid {brand.BORDE};border-radius:12px;padding:32px;">
-    <p style="margin:0 0 20px;font-size:20px;font-weight:700;color:{brand.NARANJA_HONDO};">Mentoring</p>
+    {brand.MARCA_CORREO}
     <p style="margin:0 0 12px;font-size:16px;">{saludo}</p>
     <p style="margin:0 0 20px;font-size:15px;line-height:1.6;">
       Pediste recuperar tu contraseña. Para crear una nueva, abre este enlace
       (sirve durante {HORAS_VALIDEZ} hora):
     </p>
     <p style="margin:0 0 24px;">
-      <a href="{enlace}" style="display:inline-block;background:{brand.NARANJA};color:{brand.TINTA};
+      <a href="{enlace}" style="display:inline-block;background:{brand.MAGENTA};color:{brand.BLANCO};
          text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px;">
         Crear una contraseña nueva
       </a>

@@ -20,6 +20,8 @@ import logging
 from dataclasses import dataclass
 from typing import Optional, Protocol
 
+from app.services import brand
+
 logger = logging.getLogger(__name__)
 
 
@@ -315,19 +317,19 @@ def _build_html_body(student_name: str, school_name: Optional[str]) -> str:
     co_brand = ""
     if school_name:
         co_brand = (
-            f'<p style="color:#6B675E;font-size:12px;margin:0 0 8px 0;">'
+            f'<p style="color:#545167;font-size:12px;margin:0 0 8px 0;">'
             f"Reporte preparado para {school_name}</p>"
         )
     return f"""
 <!DOCTYPE html>
 <html lang="es">
 <head><meta charset="utf-8"/></head>
-<body style="font-family:Lato,Segoe UI,Helvetica,Arial,sans-serif;background:#F9F5E9;padding:32px;color:#1D1D1B;">
-  <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #E2DDD0;border-radius:12px;padding:32px;">
-    <p style="margin:0 0 4px 0;font-size:22px;font-weight:700;letter-spacing:-0.02em;color:#EE7238;">Mentoring</p>
-    <p style="margin:0 0 24px 0;font-size:12px;color:#6B675E;">Conecta con tu propósito, trasciende con tu talento</p>
+<body style="font-family:Lato,Segoe UI,Helvetica,Arial,sans-serif;background:#F8FAFC;padding:32px;color:#1D1736;">
+  <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #D7DFEA;border-radius:12px;padding:32px;">
+    {brand.MARCA_CORREO}
+    <p style="margin:0 0 24px 0;font-size:12px;color:#545167;">Conecta con tu propósito, trasciende con tu talento</p>
     {co_brand}
-    <h1 style="font-size:22px;margin:0 0 12px 0;color:#1D1D1B;font-weight:700;letter-spacing:-0.01em;">
+    <h1 style="font-size:22px;margin:0 0 12px 0;color:#1D1736;font-weight:700;letter-spacing:-0.01em;">
       Tu reporte de orientación profesional
     </h1>
     <p style="font-size:15px;line-height:1.6;margin:0 0 16px 0;">
@@ -343,11 +345,11 @@ def _build_html_body(student_name: str, school_name: Optional[str]) -> str:
       Cuando tengas dudas o nueva información, vuelve a la plataforma y
       regenera tu análisis · siempre tendremos una versión actualizada para ti.
     </p>
-    <p style="font-size:13px;color:#6B675E;margin:24px 0 0 0;">
+    <p style="font-size:13px;color:#545167;margin:24px 0 0 0;">
       — El equipo de Mentoring
     </p>
   </div>
-  <p style="text-align:center;font-size:11px;color:#6B675E;margin:16px 0 0 0;">
+  <p style="text-align:center;font-size:11px;color:#545167;margin:16px 0 0 0;">
     Documento confidencial · uso personal y familiar
   </p>
 </body>

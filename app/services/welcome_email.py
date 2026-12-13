@@ -51,14 +51,12 @@ def construir_html(user: User) -> str:
     saludo = f"Hola, {nombre}." if nombre else "Hola."
 
     return f"""\
-<div style="margin:0;padding:32px 16px;background:{brand.CREMA};
+<div style="margin:0;padding:32px 16px;background:{brand.FONDO};
             font-family:Lato,Helvetica,Arial,sans-serif;color:{brand.TINTA};">
   <div style="max-width:520px;margin:0 auto;background:{brand.BLANCO};
               border:1px solid {brand.BORDE};border-radius:12px;padding:32px;">
 
-    <p style="margin:0 0 4px;font-size:12px;letter-spacing:1.6px;
-              text-transform:uppercase;color:{brand.NARANJA_HONDO};
-              font-weight:700;">Mentoring</p>
+    {brand.MARCA_CORREO}
 
     <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;
                color:{brand.TINTA};font-weight:700;">{saludo}</h1>
@@ -79,8 +77,8 @@ def construir_html(user: User) -> str:
     </p>
 
     <a href="https://grasshopper-app.netlify.app/home"
-       style="display:inline-block;background:{brand.NARANJA};
-              color:{brand.SOBRE_NARANJA};text-decoration:none;font-weight:700;
+       style="display:inline-block;background:{brand.MAGENTA};
+              color:{brand.BLANCO};text-decoration:none;font-weight:700;
               font-size:16px;padding:14px 26px;border-radius:999px;">
       Continuar donde quedaste
     </a>

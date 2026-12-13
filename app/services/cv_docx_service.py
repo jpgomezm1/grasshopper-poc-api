@@ -39,9 +39,9 @@ from app.services.cv_variants import (
 logger = logging.getLogger(__name__)
 
 # Los mismos de la marca que usa el CSS del PDF.
-_NAVY = (0x16, 0x41, 0x94)
-_LIMA_OSCURO = (0x5B, 0x6B, 0x00)
-_GRIS = (0x5B, 0x64, 0x70)
+_INDIGO = (0x47, 0x36, 0x8C)
+_MAGENTA = (0xBB, 0x38, 0x8B)
+_GRIS = (0x54, 0x51, 0x67)
 
 
 def _rgb(color):
@@ -69,7 +69,7 @@ def _titulo(doc, texto: str) -> None:
     p = doc.add_paragraph()
     run = p.add_run(texto.upper())
     run.bold = True
-    run.font.color.rgb = _rgb(_NAVY)
+    run.font.color.rgb = _rgb(_INDIGO)
     run.font.size = _pt(12)
     p.paragraph_format.space_before = _pt(10)
     p.paragraph_format.space_after = _pt(3)
@@ -100,9 +100,9 @@ def _seccion_perfil(doc, cv: CVData) -> None:
     if cv.summary:
         p = doc.add_paragraph(cv.summary)
         p.runs[0].font.size = _pt(10)
-    _linea_lista(doc, "Fortalezas", cv.strengths, _LIMA_OSCURO)
-    _linea_lista(doc, "Áreas de interés", cv.interests, _NAVY)
-    _linea_lista(doc, "Valores", cv.values, _LIMA_OSCURO)
+    _linea_lista(doc, "Fortalezas", cv.strengths, _MAGENTA)
+    _linea_lista(doc, "Áreas de interés", cv.interests, _INDIGO)
+    _linea_lista(doc, "Valores", cv.values, _MAGENTA)
 
 
 def _seccion_idiomas(doc, cv: CVData) -> None:
@@ -132,7 +132,7 @@ def _seccion_tests(doc, cv: CVData) -> None:
         etiqueta.font.size = _pt(10)
         valor = p.add_run(str(fila[1]))
         valor.bold = True
-        valor.font.color.rgb = _rgb(_LIMA_OSCURO)
+        valor.font.color.rgb = _rgb(_MAGENTA)
         valor.font.size = _pt(10)
         if len(fila) > 2 and fila[2]:
             desc = p.add_run(f" — {fila[2]}")
@@ -157,7 +157,7 @@ def _seccion_actividades(doc, cv: CVData) -> None:
         run_cat = cat.add_run(a.category_label.upper())
         run_cat.bold = True
         run_cat.font.size = _pt(8.5)
-        run_cat.font.color.rgb = _rgb(_NAVY)
+        run_cat.font.color.rgb = _rgb(_INDIGO)
         cat.paragraph_format.space_before = _pt(6)
         cat.paragraph_format.space_after = _pt(0)
 
@@ -226,7 +226,7 @@ def _encabezado(doc, cv: CVData, *, con_foto: bool, omitir_idioma: bool = False)
     run = p.add_run(cv.student_name)
     run.bold = True
     run.font.size = _pt(24)
-    run.font.color.rgb = _rgb(_NAVY)
+    run.font.color.rgb = _rgb(_INDIGO)
     p.paragraph_format.space_after = _pt(0)
 
     if cv.headline:

@@ -211,14 +211,14 @@ _CSS_MODERNO = """
 .header { border-bottom: none; padding: 5mm 6mm; margin-bottom: 6mm;
           background: #47368C; border-radius: 6px; }
 .name { color: #ffffff; }
-.headline { color: #F2C9B4; }
+.headline { color: #F4C3E0; }
 .contact, .contact b { color: #EAE7F4; }
 h2 { border-bottom: none; color: #47368C; font-weight: 800;
      letter-spacing: 0.10em; }
 h2::after { content: ""; display: block; width: 14mm; height: 2px;
-            background: #EE7238; margin-top: 1.5mm; }
+            background: #BB388B; margin-top: 1.5mm; }
 .test-card { background: #ffffff; border-left-width: 4px; }
-.activity { border-left-color: #EE7238; }
+.activity { border-left-color: #BB388B; }
 """
 
 _CSS_COMPACTO = """

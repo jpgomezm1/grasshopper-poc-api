@@ -98,7 +98,22 @@ AREAS_VALIDAS = tuple(
     x["nombre"] if isinstance(x, dict) else str(x) for x in areas_mod.AREAS
 )
 
-MAX_BUSQUEDAS_POR_INSTITUCION = 8
+# 4 y no 8 (13-12-2026, JP): cada busqueda mete ~30k tokens de paginas al contexto, y a finales de
+# noviembre una corrida de este tipo costo US$25 en una semana. Con 4 se cubre menos catalogo por
+# institucion, pero el lote se puede repetir; la plata no vuelve.
+MAX_BUSQUEDAS_POR_INSTITUCION = 4
+# Modelo por defecto de la investigacion (13-12-2026): Haiku 4.5, ~3 veces mas barato que Sonnet y con
+# busqueda web. Para un lote que lo necesite: --modelo claude-sonnet-4-6.
+MODELO_POR_DEFECTO = "claude-haiku-4-5"
+# Precio por millon de tokens (entrada, salida), para el tope y el estimado.
+PRECIOS = {"claude-haiku-4-5": (1.0, 5.0), "claude-haiku-5-5": (0.1, 0.5), "claude-sonnet-4-6": (3.0, 15.0), "claude-sonnet-4-5": (3.0, 15.0), "claude-sonnet-5-5": (2.0, 10.0)}
+# Tope de gasto por corrida, en dolares: al pasarlo, la corrida se detiene.
+TOPE_USD_POR_DEFECTO = 5.0
+
+
+def _costo(modelo: str, tin: int, tout: int, busquedas: int) -> float:
+    pin, pout = PRECIOS.get(modelo, (3.0, 15.0))
+    return tin / 1e6 * pin + tout / 1e6 * pout + busquedas * 0.01
 MAX_PROGRAMAS_POR_INSTITUCION = 60
 
 
@@ -415,6 +430,8 @@ def main() -> int:
         default=MAX_BUSQUEDAS_POR_INSTITUCION,
         help=f"Busquedas web por institucion (defecto {MAX_BUSQUEDAS_POR_INSTITUCION})",
     )
+    ap.add_argument("--modelo", default=MODELO_POR_DEFECTO, help=f"Modelo de la investigacion (defecto {MODELO_POR_DEFECTO})")
+    ap.add_argument("--tope-usd", type=float, default=TOPE_USD_POR_DEFECTO, help=f"Se detiene al pasar este gasto estimado (defecto US${TOPE_USD_POR_DEFECTO})")
     args = ap.parse_args()
 
     if args.piloto:
@@ -471,7 +488,7 @@ def main() -> int:
 
     settings = get_settings()
     cliente = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-    modelo = settings.ai_model
+    modelo = args.modelo
     etiqueta = args.etiqueta or f"auto{int(time.time()) % 100000}"
 
     resumen = Counter()
@@ -494,6 +511,22 @@ def main() -> int:
         tokens_in += meta["tokens_input"] or 0
         tokens_out += meta["tokens_output"] or 0
         busquedas += meta["busquedas"]
+        # Toda corrida queda en el registro de uso, tambien las de prueba (antes solo con --commit, y una
+        # corrida de prueba podia gastar sin dejar rastro).
+        record_ai_usage(
+            db,
+            provider="anthropic",
+            model=modelo,
+            feature="investigar_programas" if args.commit else "investigar_programas_prueba",
+            tokens_input=meta["tokens_input"],
+            tokens_output=meta["tokens_output"],
+            latency_ms=meta["latency_ms"],
+        )
+        gastado = _costo(modelo, tokens_in, tokens_out, busquedas)
+        if gastado > args.tope_usd:
+            print(f"      TOPE · la corrida va en ~USD {gastado:.2f} (tope {args.tope_usd}): se detiene aqui")
+            resumen["detenida por el tope de gasto"] += 1
+            break
 
         # La regla que el piloto obligo a poner: en la primera corrida el modelo
         # devolvio 38 programas de tres instituciones SIN hacer una sola busqueda
@@ -528,15 +561,6 @@ def main() -> int:
             for f in filas:
                 db.add(ProgramaInvestigado(lote=etiqueta[:8], **f))
             db.commit()
-            record_ai_usage(
-                db,
-                provider="anthropic",
-                model=modelo,
-                feature="investigar_programas",
-                tokens_input=meta["tokens_input"],
-                tokens_output=meta["tokens_output"],
-                latency_ms=meta["latency_ms"],
-            )
 
     print()
     print("=" * 72)
@@ -548,9 +572,8 @@ def main() -> int:
             print(f"    {c:5}  {m}")
     print()
     print(f"  tokens entrada {tokens_in} · salida {tokens_out} · busquedas web {busquedas}")
-    # Precio de referencia de Sonnet + la busqueda como server tool. Es una
-    # estimacion para dimensionar la corrida completa, no una factura.
-    costo = tokens_in / 1e6 * 3.0 + tokens_out / 1e6 * 15.0 + busquedas * 0.01
+    # Precio del modelo usado + la busqueda como server tool. Es una estimacion, no una factura.
+    costo = _costo(modelo, tokens_in, tokens_out, busquedas)
     hechas = resumen["instituciones con programas"] + resumen["sin programas"]
     print(f"  costo estimado de esta corrida: USD {costo:.2f}")
     if hechas:

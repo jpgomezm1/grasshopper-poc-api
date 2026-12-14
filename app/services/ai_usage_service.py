@@ -32,6 +32,8 @@ _COSTS_PER_1K = {
     # H-3 (2026-10-31) · modelo de extracción del parser de reportes externos
     # (settings.ai_model_extraccion): $0.10/$0.50 por millón de tokens.
     "claude-haiku-5-5": (0.0001, 0.0005),
+    # 13-12-2026 · modelo por defecto de scripts/investigar_programas.py: $1/$5 por millón.
+    "claude-haiku-4-5": (0.001, 0.005),
     # OpenAI
     "gpt-4o-mini": (0.00015, 0.0006),
     "gpt-4o": (0.005, 0.015),

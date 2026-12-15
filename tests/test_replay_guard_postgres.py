@@ -155,16 +155,17 @@ def test_same_nonce_different_sources_are_independent(guard, db_session):
 # ---------------------------------------------------------------------------
 
 
-def test_concurrent_insert_only_one_wins(guard):
+def test_concurrent_insert_only_one_wins(guard, tmp_path):
     """Simula 2 dynos procesando el mismo nonce simultáneamente.
 
     Ambos usan sesiones independientes. Solo uno de los dos INSERT
     debe "ganar" (RETURNING devuelve fila). El otro ve DO NOTHING.
     """
+    # En archivo y no en memoria: `:memory:` con StaticPool le da a los dos hilos la MISMA
+    # conexión, y eso ni simula dos dynos ni aguanta un commit mientras el otro lee.
     engine = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        f"sqlite:///{tmp_path / 'nonces.db'}",
+        connect_args={"check_same_thread": False, "timeout": 30},
     )
     _TestBase.metadata.create_all(bind=engine)
     Session = sessionmaker(bind=engine)

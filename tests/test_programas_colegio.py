@@ -224,7 +224,8 @@ def test_lista_y_ficha_sin_nada_comercial_ni_ia(app_with_db, frontera_envenenada
     ficha = d.json()
     assert not (_PROHIBIDOS & set(_claves(ficha)))
     # Ninguno de los valores comerciales viaja, ni siquiera dentro de otro campo.
-    texto = d.text
+    # Sin los UUID: son al azar y de vez en cuando uno trae "950" adentro, y la prueba fallaba sola.
+    texto = re.sub(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "", d.text)
     for secreto in ("premium_secreto", "u-toronto-secreto", "950", "alto"):
         assert secreto not in texto
     # Lo público sí: enlace oficial, idioma, requisitos y costo estimado.

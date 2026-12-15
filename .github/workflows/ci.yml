@@ -1,0 +1,57 @@
+name: CI
+
+# Filtro de cada PR antes de llegar a producción. `main` es despliegue: Heroku publica solo
+# cuando algo entra ahí, y corre `alembic upgrade head`. Por eso este check es obligatorio
+# para mergear (regla de la rama `main` en GitHub).
+#
+# No usa ningún secreto: los tests corren con SQLite en memoria y la IA simulada.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pruebas:
+    name: pruebas
+    runs-on: ubuntu-24.04 # la misma base del stack heroku-24 de producción
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11.7" # la misma de runtime.txt
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            constraints.txt
+
+      # Las mismas librerías del Aptfile: sin ellas WeasyPrint no importa.
+      - name: Librerías del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libgdk-pixbuf2.0-0 libffi-dev shared-mime-info
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt pytest==9.2.0 pytest-xdist==3.8.0
+
+      # Dos PR con migraciones en paralelo dejan dos heads, y eso tumba el release en Heroku.
+      - name: Una sola cabeza de migraciones
+        run: |
+          alembic heads | tee heads.txt
+          test "$(grep -c '(head)' heads.txt)" -eq 1
+
+      - name: Tests
+        env:
+          # `scripts/seed_test_data.py` la exige al importarse. No apunta a ninguna base.
+          DATABASE_URL: postgresql://localhost/ci
+        run: python -m pytest -q -n auto # en paralelo: en serie tarda 12 minutos

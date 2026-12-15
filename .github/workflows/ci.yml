@@ -22,7 +22,7 @@ concurrency:
 jobs:
   pruebas:
     name: pruebas
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04 # la misma base del stack heroku-24 de producción
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
           sudo apt-get install -y libcairo2 libpango-1.0-0 libpangoft2-1.0-0 libgdk-pixbuf2.0-0 libffi-dev shared-mime-info
 
       - name: Instalar dependencias
-        run: pip install -r requirements.txt pytest==9.2.0
+        run: pip install -r requirements.txt pytest==9.2.0 pytest-xdist==3.8.0
 
       # Dos PR con migraciones en paralelo dejan dos heads, y eso tumba el release en Heroku.
       - name: Una sola cabeza de migraciones
@@ -51,4 +51,7 @@ jobs:
           test "$(grep -c '(head)' heads.txt)" -eq 1
 
       - name: Tests
-        run: python -m pytest -q
+        env:
+          # `scripts/seed_test_data.py` la exige al importarse. No apunta a ninguna base.
+          DATABASE_URL: postgresql://localhost/ci
+        run: python -m pytest -q -n auto # en paralelo: en serie tarda 12 minutos

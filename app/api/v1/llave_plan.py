@@ -102,7 +102,7 @@ def requiere_lectura_nueva(
     (`?only_cached=true`, lo que usan el perfil y el PDF) no se bloquea.
 
     `test_id` llega del path (`/{test_id}/interpretation`): la lectura del test
-    gratis de su grado no se bloquea (2026-11-27, `TEST_GRATIS_POR_TRAMO`)."""
+    gratis de su grado no se bloquea (2026-11-27, `TESTS_GRATIS_POR_TRAMO`)."""
     if only_cached:
         return
     acceso = permisos_service.puede_lectura(db, current_user, test_id or None)

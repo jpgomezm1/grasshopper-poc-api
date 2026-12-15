@@ -42,7 +42,12 @@ from app.api.v1.auth import get_current_user
 from app.config import get_settings
 from app.db.database import get_db
 from app.db.models import BotConversation, User
-from app.services import aviso_prospectos, bot_gratuito_scoring, bot_gratuito_traspaso
+from app.services import (
+    aviso_prospectos,
+    bot_gratuito_scoring,
+    bot_gratuito_traspaso,
+    invitacion_familia,
+)
 
 router = APIRouter(prefix="/bot-gratuito", tags=["Bot gratuito"])
 
@@ -59,6 +64,25 @@ TEXTO_CONSENTIMIENTO_MENOR = (
 
 # Las claves que manda la pantalla (`src/lib/botGratuito.ts`). Lo demás se rechaza.
 CLAVES_CERRADAS = ("who", "stage", "spark", "motor", "dest", "budget", "extra")
+# Entrada por público (2026-12-15) · qué vino a resolver (`meta`) y qué espera de
+# eso (`busca`). Las manda la pantalla nueva; la anterior, abierta en una
+# pestaña, sigue mandando las siete de siempre y también se acepta.
+CLAVES_DE_META = ("meta", "busca")
+METAS = {
+    "colegio": ("carrera", "intercambio", "ambos"),
+    "uni": ("posgrado", "semestre", "claridad"),
+}
+# Qué cerradas pide cada meta además de who, stage, spark y motor. El
+# presupuesto solo se le pregunta a quien paga: papá o mamá (que sigue con las
+# siete) y universitarios o graduados. A un estudiante de colegio, nunca.
+_PIDE_LA_META = {
+    "carrera": ("dest", "extra"),
+    "intercambio": ("busca", "extra"),
+    "ambos": ("busca", "extra"),
+    "posgrado": ("busca", "dest", "budget"),
+    "semestre": ("busca", "extra", "budget"),
+    "claridad": ("busca", "dest", "budget"),
+}
 CLAVES_ABIERTAS = ("materias", "flow")
 MAX_CODIGO = 20
 MAX_ABIERTA = 300
@@ -157,6 +181,18 @@ class LeadResponse(BaseModel):
     # neutro a propósito: la pantalla NUNCA recibe el puntaje ni la banda
     # (caliente/tibio/frío), que son para el equipo.
     siguiente_paso: str
+    # Solo para papá o mamá · la llave del enlace con el que invita a su hijo
+    # (`app/services/invitacion_familia.py`).
+    invitacion: Optional[str] = None
+
+
+def _respuesta(lead: BotConversation, ruta: str) -> "LeadResponse":
+    es_familia = ((lead.hechos or {}).get("respuestas") or {}).get("who") == "padre"
+    return LeadResponse(
+        lead_id=lead.id,
+        siguiente_paso=SIGUIENTE_PASO[ruta],
+        invitacion=invitacion_familia.crear(lead.id) if es_familia else None,
+    )
 
 
 # Ruta del equipo → siguiente paso que se le ofrece a la persona.
@@ -187,14 +223,24 @@ def _invalido(detalle: str) -> HTTPException:
 
 
 def _limpiar_respuestas(respuestas: Dict[str, str]) -> Dict[str, str]:
-    desconocidas = set(respuestas) - set(CLAVES_CERRADAS) - set(CLAVES_ABIERTAS)
+    desconocidas = set(respuestas) - set(CLAVES_CERRADAS) - set(CLAVES_DE_META) - set(CLAVES_ABIERTAS)
     if desconocidas:
         raise _invalido(f"Respuestas desconocidas: {sorted(desconocidas)}")
+    who = (respuestas.get("who") or "").strip()
+    meta = (respuestas.get("meta") or "").strip()
+    if meta:
+        if meta not in METAS.get(who, ()):
+            raise _invalido("Respuesta 'meta' inválida.")
+        obligatorias = {"who", "stage", "spark", "motor", "meta", *_PIDE_LA_META[meta]}
+    else:
+        obligatorias = set(CLAVES_CERRADAS)
     limpias: Dict[str, str] = {}
-    for clave in CLAVES_CERRADAS:
+    for clave in CLAVES_CERRADAS + CLAVES_DE_META:
         valor = (respuestas.get(clave) or "").strip()
         if not valor:
-            raise _invalido(f"Falta la respuesta '{clave}'.")
+            if clave in obligatorias:
+                raise _invalido(f"Falta la respuesta '{clave}'.")
+            continue
         if len(valor) > MAX_CODIGO:
             raise _invalido(f"Respuesta '{clave}' inválida.")
         limpias[clave] = valor
@@ -241,7 +287,7 @@ def guardar_lead(
     respuestas = _limpiar_respuestas(request.respuestas)
     ya = _reenvio_reciente(db, email, whatsapp, respuestas)
     if ya is not None:
-        return LeadResponse(lead_id=ya.id, siguiente_paso=SIGUIENTE_PASO[ya.route])
+        return _respuesta(ya, ya.route)
 
     # B-5 · puntaje y ruta con las reglas del demo. Es para el equipo: no
     # viaja en la respuesta, la pantalla nunca lo ve.
@@ -281,7 +327,29 @@ def guardar_lead(
     # persona no espera a que salga un correo para ver su señal.
     if lead.band == "hot":
         background_tasks.add_task(aviso_prospectos.avisar_caliente_en_segundo_plano, lead.id)
-    return LeadResponse(lead_id=lead.id, siguiente_paso=SIGUIENTE_PASO[veredicto.ruta])
+    return _respuesta(lead, veredicto.ruta)
+
+
+class InvitacionResponse(BaseModel):
+    # El primer nombre de quien invita, para que el hijo reconozca el enlace.
+    # Nada más: ni el contacto, ni el presupuesto, ni lo que le preocupa.
+    invita: str
+
+
+@router.get(
+    "/invitacion/{token}",
+    response_model=InvitacionResponse,
+    dependencies=[Depends(_rate_limit)],
+)
+def ver_invitacion(token: str, db: DBSession = Depends(get_db)) -> InvitacionResponse:
+    """Lo que ve el hijo al abrir el enlace de su papá o mamá, antes de registrarse."""
+    lead = invitacion_familia.prospecto_de(db, token)
+    if lead is None or lead.converted_user_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Este enlace ya se usó o venció.",
+        )
+    return InvitacionResponse(invita=((lead.name or "").split() or ["Tu familia"])[0])
 
 
 @router.post(
@@ -331,6 +399,8 @@ class ImportarRequest(BaseModel):
     # El id que quedó en la pestaña · opcional: sin él se busca por el correo
     # de la cuenta (quien se registró en otro dispositivo).
     lead_id: Optional[UUID] = None
+    # El enlace que le mandó su papá o mamá · manda sobre lo demás.
+    invitacion: Optional[str] = Field(default=None, max_length=80)
 
 
 class ImportarResponse(BaseModel):
@@ -349,5 +419,7 @@ def importar(
 
     Detalle y equivalencias en `app/services/bot_gratuito_traspaso.py`.
     """
-    resultado = bot_gratuito_traspaso.traspasar(db, current_user, request.lead_id)
+    resultado = bot_gratuito_traspaso.traspasar(
+        db, current_user, request.lead_id, invitacion=request.invitacion,
+    )
     return ImportarResponse(**resultado)

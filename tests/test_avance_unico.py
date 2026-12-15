@@ -188,7 +188,7 @@ def _sin_privadas(d: dict) -> dict:
     "kwargs, esperado",
     [
         # 11°: onboarding + iStrong/MBTI/Big Five + inglés + rutas = 6 pasos.
-        (dict(tests=(), ingles=False, rutas=0), 17),          # solo onboarding · 1/6
+        (dict(tests=(), ingles=False, rutas=0), 14),          # solo onboarding · 1/7 (Motivadores se pide al empezar)
         (dict(tests=("mbti",), ingles=False, rutas=0), 33),    # 2/6
         (dict(tests=("mbti", "istrong"), ingles=True, rutas=1), 83),  # 5/6
         (dict(tests=("mbti", "istrong", "bigfive"), ingles=True, rutas=2), 100),

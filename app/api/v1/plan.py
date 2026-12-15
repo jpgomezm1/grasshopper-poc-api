@@ -60,7 +60,9 @@ class PermisosResponse(BaseModel):
     ingles: AccesoOut
     # 2026-11-27 · el test que su plan gratis incluye, con su lectura · None si
     # no aplica. El front lo usa para decirle cuál es su test gratis.
+    # Es el primero de `tests_gratis` (2026-12-15: ahora pueden ser dos).
     test_gratis: Optional[str] = None
+    tests_gratis: List[str] = []
     # 2026-12-07 · los tests de su grado, en orden. Ya no son los únicos que
     # puede hacer: el front los pone primero como "Recomendados para ti".
     tests_recomendados: List[str] = []
@@ -86,6 +88,7 @@ def mis_permisos(
         funciones={k: _a(v) for k, v in p.funciones.items()},
         tests={k: _a(v) for k, v in p.tests.items()},
         ingles=_a(p.ingles),
-        test_gratis=p.test_gratis,
+        test_gratis=p.tests_gratis[0] if p.tests_gratis else None,
+        tests_gratis=list(p.tests_gratis),
         tests_recomendados=list(p.tests_recomendados),
     )

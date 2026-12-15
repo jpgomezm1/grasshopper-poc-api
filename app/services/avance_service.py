@@ -160,7 +160,7 @@ def calcular(
         Paso("onboarding", "Terminó su presentación inicial", onboarding_completo)
     ]
 
-    de_su_grado = matriz.TESTS_POR_TRAMO.get(tramo, ()) if tramo else ()
+    de_su_grado = matriz.tests_de_su_ruta(tramo, tests_hechos)
     if de_su_grado:
         nombres = _nombres_de_tests()
         for test_id in de_su_grado:

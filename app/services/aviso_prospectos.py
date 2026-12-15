@@ -83,6 +83,7 @@ def _correo_caliente(p) -> tuple[str, str, str]:
     filas = [
         ("Contacto", " · ".join(x for x in (p.email, p.telefono) if x) or "sin datos"),
         ("Quién", quien or None),
+        ("Qué busca", p.resumen),
         ("Destino", p.destino),
         ("Presupuesto", p.presupuesto),
         ("Cuándo empieza", p.cuando),

@@ -688,9 +688,9 @@ def test_classification_logic_unit():
     last = datetime.utcnow() - timedelta(days=40)
     assert classify_journey(completion_pct=p, last_active_at=last) == "perdido"
 
-    # en_progreso: solo el onboarding ya cuenta (1 de 6 → 17 %)
+    # en_progreso: solo el onboarding ya cuenta (1 de 7 → 14 %, con Motivadores)
     p = pct(onboarding_completo=True)
-    assert p == 17
+    assert p == 14
     assert classify_journey(completion_pct=p, last_active_at=datetime.utcnow()) == "en_progreso"
 
 

@@ -180,7 +180,7 @@ def test_devuelve_el_siguiente_paso_pero_no_el_puntaje(app_db):
     assert caliente["siguiente_paso"] == "contacto"
     assert frio["siguiente_paso"] == "contenido"
     for cuerpo in (caliente, frio):
-        assert set(cuerpo) == {"lead_id", "siguiente_paso"}
+        assert set(cuerpo) == {"lead_id", "siguiente_paso", "invitacion"}
 
 
 def test_la_accion_queda_en_el_prospecto_y_no_se_duplica(app_db):

@@ -21,13 +21,23 @@ equivalencia exacta NO se pasa: el onboarding lo pregunta normal.
 
 - **Presupuesto:** los tramos del bot (10k / 25k) no coinciden con los del
   onboarding (5k / 15k / 30k). Pasarlo sería inventar un tramo.
-- **Papá o mamá:** quien llenó el bot no es el estudiante. Se enlaza el
-  prospecto (la bandeja sabe que se convirtió) pero no se le asigna una etapa.
+- **Papá o mamá:** quien llenó el bot no es el estudiante. Al hijo le pasa solo
+  el GRADO, que su familia sí sabe. Lo demás es una opinión sobre él, y queda
+  aparte en `CLAVE_PERFIL` como lo que es. **Ni el presupuesto ni lo que le
+  preocupa a la familia salen de su prospecto**: se lo contaron a la agencia, no
+  al hijo, y se les promete en pantalla.
 - **"Ya me gradué" del colegio:** no dice si está en la universidad, trabajando
   o en pausa.
 - **Colegio alemán o francés:** el onboarding no tiene esa opción.
 
 Nunca pisa lo que la cuenta ya tenía: solo llena huecos.
+
+## El perfil gratis llega al chat (2026-12-15)
+
+Lo que no es un hecho del onboarding (qué le llama la atención, qué lo mueve, a
+qué vino) también se guarda, en `onboarding_answers[CLAVE_PERFIL]`. Con eso el
+chat abre sobre el resultado que la persona acaba de ver ("esto es lo que ya sé
+de ti") en vez de empezar de cero, y el primer test puede decir qué cambió.
 
 ## La bienvenida no se pierde
 
@@ -46,6 +56,7 @@ from app.db.models import BotConversation, User
 
 FUENTE = "bot_gratuito"
 CLAVE_IMPORTADOS = "_desde_bot_gratuito"
+CLAVE_PERFIL = "_perfil_gratis"
 
 _ETAPA_COLEGIO = {"9": "high_school_early", "10": "high_school_early", "11": "high_school", "12": "high_school"}
 _ETAPA_UNIVERSIDAD = {"u1": "university", "u2": "university", "u3": "university", "u4": "recent_grad"}
@@ -59,6 +70,58 @@ _FINANCIACION = {"beca": "beca", "nose": "no_hablado"}
 MATERIAS_DEL_BOT = "materias_favoritas"
 
 
+# Las mismas palabras que ve la persona en la pantalla (`src/lib/botGratuito.ts`).
+NOMBRE_ZONA = {
+    "R": "hacer y construir", "I": "investigar", "A": "crear", "S": "ayudar a otros",
+    "E": "liderar y emprender", "C": "organizar",
+}
+NOMBRE_MOTOR = {
+    "LOG": "dominar algo difícil", "IMP": "ayudar a muchas personas",
+    "AUT": "tener libertad sobre tu tiempo", "EST": "lograr prestigio y liderazgo",
+    "SEG": "tener estabilidad y tranquilidad",
+}
+NOMBRE_META = {
+    "carrera": "elegir qué carrera estudiar",
+    "intercambio": "hacer un intercambio",
+    "ambos": "elegir carrera y hacer un intercambio",
+    "posgrado": "hacer un posgrado",
+    "semestre": "pasar un semestre en el exterior",
+    "claridad": "tener claro en qué enfocarte",
+}
+NOMBRE_BUSCA = {
+    "idioma": "busca mejorar un idioma", "cultura": "busca vivir otra cultura",
+    "independencia": "busca ganar independencia", "explorar": "quiere probar una carrera antes de elegirla",
+    "profundizar": "quiere profundizar en lo que ya hace", "cambiar": "quiere cambiar de área",
+    "ascender": "quiere crecer a un cargo de liderazgo", "academia": "quiere investigar o enseñar",
+    "materias": "busca materias que su universidad no tiene", "red": "busca conocer gente de otros países",
+    "muchas": "le interesan muchas cosas a la vez", "ninguna": "nada le convence todavía",
+    "nogusta": "lo que estudió no le gusta", "empezar": "sabe qué quiere, pero no por dónde empezar",
+}
+_META_A_OBJETIVO = {
+    "carrera": ["discover"], "ambos": ["discover", "explore"], "intercambio": ["explore"],
+    "posgrado": ["study"], "semestre": ["explore"], "claridad": ["discover"],
+}
+# Lo que se guarda del perfil gratis. El presupuesto NO está en ninguna de las
+# dos, y lo que le preocupa a la familia (`extra`) tampoco.
+_DEL_PERFIL_PROPIO = ("who", "stage", "meta", "busca", "spark", "motor", "dest", "extra", "materias", "flow")
+_DEL_PERFIL_DE_FAMILIA = ("stage", "spark", "motor", "materias")
+
+
+def perfil_de(respuestas: Dict[str, str]) -> Dict[str, str]:
+    """El perfil gratis que queda en la cuenta · `de`: propio o familia."""
+    familia = respuestas.get("who") == "padre"
+    claves = _DEL_PERFIL_DE_FAMILIA if familia else _DEL_PERFIL_PROPIO
+    return {
+        "de": "familia" if familia else "propio",
+        **{k: respuestas[k] for k in claves if respuestas.get(k)},
+    }
+
+
+def perfil_gratis(user: User) -> Optional[Dict[str, str]]:
+    guardado = (user.onboarding_answers or {}).get(CLAVE_PERFIL)
+    return guardado if isinstance(guardado, dict) and guardado.get("spark") else None
+
+
 def hechos_desde_respuestas(respuestas: Dict[str, str]) -> Dict[str, Any]:
     """Las respuestas del bot como hechos del onboarding · solo los exactos."""
     who = respuestas.get("who")
@@ -66,6 +129,12 @@ def hechos_desde_respuestas(respuestas: Dict[str, str]) -> Dict[str, Any]:
     hechos: Dict[str, Any] = {}
 
     if who == "padre":
+        # Solo en qué grado está: es un dato, no una opinión sobre él.
+        if stage in _ETAPA_COLEGIO:
+            hechos["life_stage"] = _ETAPA_COLEGIO[stage]
+            hechos["grade"] = stage
+        elif stage == "grad":
+            hechos["life_stage"] = "school_grad"
         return hechos
 
     # E-6 · "Ya me gradué" (del colegio) ahora tiene su etapa exacta en el
@@ -81,11 +150,19 @@ def hechos_desde_respuestas(respuestas: Dict[str, str]) -> Dict[str, Any]:
             hechos["g9_materias_favoritas"] = respuestas["materias"]
     elif who == "uni" and stage in _ETAPA_UNIVERSIDAD:
         hechos["life_stage"] = _ETAPA_UNIVERSIDAD[stage]
-    elif who == "pro":
+    elif who == "pro" or (who == "uni" and stage == "pw"):
         hechos["life_stage"] = "working"
 
     if respuestas.get("dest") in _INTERES_INTERNACIONAL:
         hechos["international_interest"] = _INTERES_INTERNACIONAL[respuestas["dest"]]
+    elif respuestas.get("meta") in ("intercambio", "semestre"):
+        # "ambos" no: quiere un intercambio, pero la carrera puede ser en su país.
+        hechos["international_interest"] = "intl_yes"
+    if respuestas.get("meta") in _META_A_OBJETIVO:
+        objetivo = list(_META_A_OBJETIVO[respuestas["meta"]])
+        if respuestas.get("busca") == "idioma":
+            objetivo = [o for o in objetivo if o != "explore"] + ["learn_language"]
+        hechos["main_goal"] = objetivo
     if respuestas.get("flow"):
         hechos["voice_passion"] = respuestas["flow"]
     return hechos
@@ -157,7 +234,16 @@ def _buscar_prospecto(db: Any, user: User, lead_id: Optional[UUID]) -> Optional[
     return next((c for c in candidatos if (c.hechos or {}).get("_fuente") == FUENTE), None)
 
 
-def traspasar(db: Any, user: User, lead_id: Optional[UUID] = None) -> Dict[str, Any]:
+def _por_invitacion(db: Any, user: User, token: Optional[str]) -> Optional[BotConversation]:
+    from app.services import invitacion_familia
+
+    lead = invitacion_familia.prospecto_de(db, token) if token else None
+    return lead if lead is not None and lead.converted_user_id in (None, user.id) else None
+
+
+def traspasar(
+    db: Any, user: User, lead_id: Optional[UUID] = None, *, invitacion: Optional[str] = None,
+) -> Dict[str, Any]:
     """Enlaza el prospecto con la cuenta y pasa lo que tiene equivalencia.
 
     Devuelve qué hechos se pasaron. Idempotente: si ya estaba enlazado a esta
@@ -165,7 +251,7 @@ def traspasar(db: Any, user: User, lead_id: Optional[UUID] = None) -> Dict[str, 
     """
     from app.api.v1.onboarding_chat import _hechos_del_usuario, _persistir
 
-    lead = _buscar_prospecto(db, user, lead_id)
+    lead = _por_invitacion(db, user, invitacion) or _buscar_prospecto(db, user, lead_id)
     if lead is None:
         return {"importado": False, "hechos": []}
 
@@ -182,13 +268,17 @@ def traspasar(db: Any, user: User, lead_id: Optional[UUID] = None) -> Dict[str, 
         k: v for k, v in respuestas_directas(respuestas_bot).items()
         if actuales.get(k) in (None, "", [])  # nunca pisa lo que ya tenía
     }
-    if nuevos or directas:
+    # El perfil gratis tampoco se pisa: si ya había uno, se queda el primero.
+    perfil = {} if actuales.get(CLAVE_PERFIL) or not respuestas_bot.get("spark") else {
+        CLAVE_PERFIL: perfil_de(respuestas_bot)
+    }
+    if nuevos or directas or perfil:
         # Dict nuevo: la columna JSON no rastrea mutaciones in-place. Las
         # directas también quedan listadas como venidas del bot.
         importados: List[str] = sorted(
             set(actuales.get(CLAVE_IMPORTADOS) or []) | set(nuevos) | set(directas)
         )
-        user.onboarding_answers = {**actuales, **directas, CLAVE_IMPORTADOS: importados}
+        user.onboarding_answers = {**actuales, **directas, **perfil, CLAVE_IMPORTADOS: importados}
     if nuevos:
         _persistir(db, user, nuevos)  # hace commit
     else:

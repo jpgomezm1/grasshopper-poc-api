@@ -48,7 +48,7 @@ def test_pasar_de_decimo_a_once_cambia_la_guia_y_no_el_plan(app_db):
             h = {"Authorization": f"Bearer {r.json()['access_token']}"}
             return [t["id"] for t in c.get("/api/v1/me/dashboard", headers=h).json()["tests_de_su_etapa"]]
 
-    assert guia() == ["bigfive", "habilidades-blandas", "motivadores"]
+    assert guia() == ["motivadores", "bigfive", "habilidades-blandas"]
 
     # Pasa de año: el mismo camino que usa el onboarding al guardar.
     s = Sesion()
@@ -64,7 +64,7 @@ def test_pasar_de_decimo_a_once_cambia_la_guia_y_no_el_plan(app_db):
     assert (vigente.plan, vigente.hasta) == ("pago", hasta)
     s.close()
 
-    assert guia() == ["istrong", "mbti", "bigfive"]
+    assert guia() == ["motivadores", "istrong", "mbti", "bigfive"]
 
 
 def test_cada_test_de_la_matriz_tiene_su_lectura():

@@ -568,9 +568,87 @@ SALUDO_DESDE_BOT = (
     "repetir.\n\n{pregunta}"
 )
 
+# 2026-12-15 · JP, con el cliente: el chat debe venir precargado con el
+# entregable inicial. Dice lo que ya sabe y para qué sigue la conversación;
+# antes solo avisaba que no iba a repetir.
+SALUDO_CON_PERFIL = (
+    "Esto es lo que ya sé de ti por tu perfil gratis: te llama la atención {zona} "
+    "y te importa {motor}.{meta}\n\n"
+    "Ahora vamos a afinarlo conversando. Cuando termine, te digo qué test te "
+    "conviene hacer primero.\n\n{pregunta}"
+)
+
+# A quien llegó por el enlace de su papá o mamá. Lo de la familia es una opinión
+# sobre él: se le dice de dónde salió y que lo que manda es lo que él cuente.
+SALUDO_DE_FAMILIA = (
+    "Tu familia hizo la primera parte y me contó cómo te ve: cree que te llama la "
+    "atención {zona}. Pero esto se trata de ti, así que quiero oírlo con tus "
+    "palabras. Si lo ves distinto, dímelo.\n\n{pregunta}"
+)
+
+#: Con qué se abre a quien ya trae el perfil gratis: algo suyo, no un dato de
+#: ficha. Antes lo primero que leía era "¿En qué año naciste?".
+_PRIMERO_CON_PERFIL = ("voice_passion", "voice_strengths")
+
+
+def _saludo_con_perfil(perfil: Dict[str, Any], pregunta: str) -> Optional[str]:
+    """El saludo sobre el perfil gratis · None si trae un código que no conocemos."""
+    from app.services.bot_gratuito_traspaso import NOMBRE_META, NOMBRE_MOTOR, NOMBRE_ZONA
+
+    zona, motor = NOMBRE_ZONA.get(perfil.get("spark")), NOMBRE_MOTOR.get(perfil.get("motor"))
+    if not zona or not motor:
+        return None
+    if perfil.get("de") == "familia":
+        return SALUDO_DE_FAMILIA.format(zona=zona, pregunta=pregunta)
+    meta = NOMBRE_META.get(perfil.get("meta"))
+    extra = f" Y viniste a {meta}." if meta else ""
+    # Lo que escribió, en sus palabras. Sin esto, quien acababa de escribir
+    # "biología y química" leía enseguida "¿qué te interesa? Puede ser una materia".
+    materias = " ".join(str(perfil.get("materias") or "").split())[:120]
+    if materias:
+        extra += f" También me dijiste que te gusta: {materias}."
+        # La frase del catálogo queda entera: el extractor la reconoce por ella.
+        if pregunta.startswith("¿Qué te gusta"):
+            pregunta = "Además de lo que ya me contaste, ¿q" + pregunta[2:]
+    return SALUDO_CON_PERFIL.format(zona=zona, motor=motor, meta=extra, pregunta=pregunta)
+
+
+def _bloque_perfil_gratis(perfil: Optional[Dict[str, Any]]) -> str:
+    """Lo que eligió antes de conversar · para afinarlo, no para repetirlo."""
+    from app.services.bot_gratuito_traspaso import (
+        NOMBRE_BUSCA, NOMBRE_META, NOMBRE_MOTOR, NOMBRE_ZONA,
+    )
+
+    if not perfil:
+        return ""
+    zona, motor = NOMBRE_ZONA.get(perfil.get("spark")), NOMBRE_MOTOR.get(perfil.get("motor"))
+    if perfil.get("de") == "familia":
+        datos = [f"su familia cree que le llama la atención {zona}" if zona else None,
+                 f"y que le importa {motor}" if motor else None]
+        regla = (
+            "Es la opinión de su familia, no la suya: no la des por cierta. Si lo que te "
+            "cuenta es distinto, vale lo que te cuente."
+        )
+    else:
+        datos = [
+            f"le llama la atención {zona}" if zona else None,
+            f"le importa {motor}" if motor else None,
+            f"vino a {NOMBRE_META[perfil['meta']]}" if perfil.get("meta") in NOMBRE_META else None,
+            NOMBRE_BUSCA.get(perfil.get("busca")),
+        ]
+        regla = (
+            "Ya lo vio en pantalla y tú se lo recordaste al abrir: no se lo repitas ni se lo "
+            "vuelvas a preguntar. Úsalo para que tus preguntas lo afinen."
+        )
+    lista = "; ".join(d for d in datos if d)
+    if not lista:
+        return ""
+    return f"\n\n**Antes de conversar contigo hizo un perfil corto:** {lista}. {regla}"
+
 
 def primer_mensaje(
     recolectados: Optional[Dict[str, Any]] = None, *, desde_bot: bool = False,
+    perfil: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Con qué abre la conversación · no lo genera el modelo.
 
@@ -592,8 +670,16 @@ def primer_mensaje(
     if not pendientes:
         return SALUDO_COMPLETO
 
-    h = catalogo.get_hecho(pendientes[0])
-    pregunta = h.pregunta_typeform if h else catalogo.que_averiguar(pendientes[0])
+    con_perfil = desde_bot and bool(perfil)
+    siguiente = pendientes[0]
+    if con_perfil:
+        siguiente = next((i for i in _PRIMERO_CON_PERFIL if i in pendientes), siguiente)
+    h = catalogo.get_hecho(siguiente)
+    pregunta = h.pregunta_typeform if h else catalogo.que_averiguar(siguiente)
+    if con_perfil:
+        saludo = _saludo_con_perfil(perfil, pregunta)
+        if saludo:
+            return saludo
     if desde_bot:
         return SALUDO_DESDE_BOT.format(pregunta=pregunta)
     return SALUDO_RETOMA.format(pregunta=pregunta)
@@ -767,6 +853,7 @@ def responder(
     *,
     session_id: str,
     db: Optional[DBSession] = None,
+    perfil_gratis: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, Dict[str, Any], bool]:
     """Procesa un turno.
 
@@ -851,7 +938,8 @@ def responder(
     # son idénticas en cada turno y van cacheadas; abajo va lo de este turno.
     system_fijo, plantilla = partir_prompt(load_prompt(PROMPT_NAME))
     system = (
-        plantilla.replace("{perfil}", _bloque_perfil(actualizados))
+        plantilla.replace(
+            "{perfil}", _bloque_perfil(actualizados) + _bloque_perfil_gratis(perfil_gratis))
         .replace("{momento}", _bloque_momento(actualizados))
         .replace("{recolectado}", _bloque_recolectado(actualizados, set(nuevos)))
         # S5-04 · con todo lo necesario, "Lo que sigue" se vacía. Antes convivía

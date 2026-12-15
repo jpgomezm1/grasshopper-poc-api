@@ -56,7 +56,32 @@ _ETAPA_BOT = {
     "u4": "Ya se graduó de la universidad",
     "p1": "1 a 3 años de experiencia", "p2": "4 a 10 años de experiencia",
     "p3": "Más de 10 años de experiencia",
+    "pw": "Ya se graduó y trabaja",
 }
+# Entrada por público (2026-12-15) · la región que eligió quien quiere irse, y lo
+# que le preocupa a papá o mamá. Van en "Qué busca": es con lo que el asesor abre.
+_REGION_BOT = {"na": "Norteamérica", "eu": "Europa", "oc": "Oceanía", "as": "Asia"}
+_PREOCUPA_BOT = {
+    "que": "que no sepa qué estudiar", "costo": "el costo",
+    "dist": "la distancia", "adm": "que no lo admitan donde quiere",
+}
+
+
+def _que_busca(r: Dict[str, Any]) -> Optional[str]:
+    from app.services.bot_gratuito_traspaso import NOMBRE_BUSCA, NOMBRE_META
+
+    extra = r.get("extra", "")
+    if r.get("who") == "padre":
+        return f"Le preocupa {_PREOCUPA_BOT[extra]}" if extra in _PREOCUPA_BOT else None
+    meta = NOMBRE_META.get(r.get("meta", ""))
+    if not meta:
+        return None
+    partes = [
+        meta[0].upper() + meta[1:].replace("enfocarte", "enfocarse"),
+        NOMBRE_BUSCA.get(r.get("busca", "")),
+        f"le atrae {_REGION_BOT[extra]}" if extra in _REGION_BOT else None,
+    ]
+    return " · ".join(x for x in partes if x)
 
 
 def _nombres_bot_gratuito() -> Dict[str, Dict[str, str]]:
@@ -130,6 +155,7 @@ def _desde_bot(fila: BotConversation) -> Prospecto:
             presupuesto=n["presupuesto"].get(r.get("budget", "")),
             cuando=n["cuando"].get(hechos.get("cuando", "")),
             acciones=[a.get("accion") for a in (hechos.get("acciones") or []) if a.get("accion")],
+            resumen=_que_busca(r),
         )
     else:
         n = _nombres_perfilador()

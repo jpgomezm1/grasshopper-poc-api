@@ -62,10 +62,10 @@ def test_once_gratis_ve_sus_tests_con_candado(app_db):
     app, Sesion = app_db
     _estudiante(Sesion, "o@j2.dev", {"life_stage": "high_school", "grade": "11"})
     d = _dashboard(app, "o@j2.dev")
-    assert [t["id"] for t in d["tests_de_su_etapa"]] == ["istrong", "mbti", "bigfive"]
-    # 2026-11-27 · el primero de su grado es su test gratis (TEST_GRATIS_POR_TRAMO).
+    assert [t["id"] for t in d["tests_de_su_etapa"]] == ["motivadores", "istrong", "mbti", "bigfive"]
+    # 2026-12-15 · los dos primeros de su grado son gratis (TESTS_GRATIS_POR_TRAMO).
     candados = {t["id"]: t["con_candado"] for t in d["tests_de_su_etapa"]}
-    assert candados == {"istrong": False, "mbti": True, "bigfive": True}
+    assert candados == {"motivadores": False, "istrong": False, "mbti": True, "bigfive": True}
     assert d["ingles_aplica"] is True
     assert {"tests", "hoja_de_vida", "chat_hopper"} <= set(d["funciones_con_candado"])
 

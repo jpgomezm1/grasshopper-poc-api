@@ -122,13 +122,13 @@ def armar(db: Any, user: Any) -> Dict[str, Any]:
         encabezado = None
 
     # --- Ahora ---------------------------------------------------------------
-    de_su_grado = matriz.TESTS_POR_TRAMO.get(p.tramo, ()) if p.tramo else ()
     hechos = {
         r.test_id
         for r in db.query(VocationalTestResult.test_id)
         .filter(VocationalTestResult.user_id == user.id)
         .all()
     }
+    de_su_grado = matriz.tests_de_su_ruta(p.tramo, hechos)
     ahora: List[Dict[str, Any]] = []
     if de_su_grado:
         listos = len([t for t in de_su_grado if t in hechos])

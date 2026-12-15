@@ -96,7 +96,7 @@ def test_el_endpoint_guarda_el_puntaje_y_no_lo_devuelve(app_db):  # noqa: F811
     with TestClient(app) as c:
         r = c.post(URL, json=_pedido())  # 11° · 1-3 meses · 10-25k · exterior = 8
     assert r.status_code == 200
-    assert set(r.json()) == {"lead_id", "siguiente_paso"}
+    assert set(r.json()) == {"lead_id", "siguiente_paso", "invitacion"}
 
     [lead] = _leads(Sesion)
     assert (lead.score, lead.band, lead.route) == (100, "hot", "asesor")

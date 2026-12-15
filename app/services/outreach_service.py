@@ -100,14 +100,14 @@ def _tests_de_su_grado_a_medias(db: DBSession, user: User, p) -> Optional[tuple]
     from app.data import permisos as matriz
     from app.db.models import VocationalTestResult
 
-    de_su_grado = matriz.TESTS_POR_TRAMO.get(p.tramo, ()) if p.tramo else ()
-    if not de_su_grado:
+    if not matriz.TESTS_POR_TRAMO.get(p.tramo):
         return None
     filas = (
         db.query(VocationalTestResult.test_id, VocationalTestResult.created_at)
         .filter(VocationalTestResult.user_id == user.id)
         .all()
     )
+    de_su_grado = matriz.tests_de_su_ruta(p.tramo, {t for t, _ in filas})
     hechos = {t for t, _ in filas if t in de_su_grado}
     if not hechos or len(hechos) == len(de_su_grado):
         return None

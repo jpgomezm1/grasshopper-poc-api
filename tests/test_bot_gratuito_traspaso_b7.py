@@ -54,8 +54,11 @@ def test_universidad_y_trabajo():
 
 
 def test_lo_que_no_tiene_equivalencia_exacta_no_se_pasa():
-    # Papá o mamá: quien llenó el bot no es el estudiante.
-    assert hechos_desde_respuestas({**RESPUESTAS, "who": "padre"}) == {}
+    # Papá o mamá: quien llenó el bot no es el estudiante. Desde 2026-12-15 pasa el
+    # grado, que es un dato; lo que opina de su hijo, no (test_entrada_por_publico).
+    assert hechos_desde_respuestas({**RESPUESTAS, "who": "padre"}) == {
+        "life_stage": "high_school", "grade": "11",
+    }
     # "Ya me gradué" del colegio: desde E-6 tiene su etapa exacta, y el grado no
     # se pasa (es implícito: 12).
     assert hechos_desde_respuestas({**RESPUESTAS, "stage": "grad"})["life_stage"] == "school_grad"
@@ -255,7 +258,7 @@ def test_el_onboarding_no_repregunta_y_sigue_mostrando_la_bienvenida(app_db):
         despues = c.get(INICIO, headers=h).json()
     assert despues["bienvenida"] is True
     assert despues["recolectado"]["life_stage"] == "high_school"
-    assert despues["respuesta"].startswith("Ya me contaste algunas cosas en el perfil gratis")
+    assert despues["respuesta"].startswith("Esto es lo que ya sé de ti por tu perfil gratis")
     assert "en qué etapa estás" not in despues["respuesta"]
     assert "Hola" not in despues["respuesta"]
 

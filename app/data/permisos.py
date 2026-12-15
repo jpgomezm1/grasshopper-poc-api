@@ -19,7 +19,7 @@ la lee (`GET /me/permisos`).
 """
 from __future__ import annotations
 
-from typing import Dict, Tuple
+from typing import Dict, Iterable, Optional, Tuple
 
 from app.data.onboarding_hechos import (
     RUTA_GRADO_9,
@@ -83,23 +83,52 @@ NO_DISPONIBLE = ("profiler",)
 # Tests por grado · ids de `app/data/vocational_tests.py`
 # ---------------------------------------------------------------------------
 
+# El PRIMERO de cada grado es corto (menos de 10 preguntas) · 2026-12-15, JP con
+# el cliente: un primer test corto, para que vea algo suyo rápido. iStrong (60
+# preguntas, 18 minutos) era el primero de 11° y Big Five (50) el de 10°.
+# Motivadores son 5 preguntas y 4 minutos. Los largos no desaparecen: quedan de
+# segundos, cuando ya vio para qué sirven.
 TESTS_POR_TRAMO: Dict[str, Tuple[str, ...]] = {
     # Explorador Inicial · autoconocimiento sin presión de elegir carrera.
     # Holland en 9° es la versión juvenil (`vocational_bank_selector`).
     RUTA_GRADO_9: ("vark", "motivadores", "holland"),
     # Perfil de Competencias · motivadores otra vez, para medir la evolución.
-    RUTA_GRADO_10: ("bigfive", "habilidades-blandas", "motivadores"),
+    RUTA_GRADO_10: ("motivadores", "bigfive", "habilidades-blandas"),
     # Filtro realista.
-    RUTA_GRADO_11: ("istrong", "mbti", "bigfive"),
+    RUTA_GRADO_11: ("motivadores", "istrong", "mbti", "bigfive"),
     # Plan de vuelo · decisión #4 del demo: "re-chequeo corto: motivadores +
     # confianza en la decisión". El re-chequeo va primero porque es lo que
     # dice qué le falta para decidir (E-4, Sprint 4).
     RUTA_GRADO_12: ("recheck", "motivadores"),
     # Reinvención y upskilling.
-    RUTA_PROFESIONAL: ("mbti", "istrong", "values", "career-anchors"),
+    RUTA_PROFESIONAL: ("motivadores", "mbti", "istrong", "values", "career-anchors"),
 }
 
-# El test que el plan GRATIS puede hacer, con su lectura · uno por grado.
+# Dónde Motivadores es NUEVO en la ruta (en 10° ya estaba, solo cambió de puesto).
+_MOTIVADORES_AGREGADO_EN = (RUTA_GRADO_11, RUTA_PROFESIONAL)
+
+
+def tests_de_su_ruta(tramo: Optional[str], hechos: Iterable[str]) -> Tuple[str, ...]:
+    """Los tests de SU ruta, sabiendo cuáles hizo ya · la usan el avance, la guía,
+    el plan de preparación y los recordatorios.
+
+    Motivadores entró a 11° y profesional para ser un PRIMER test corto. A quien
+    ya hizo otro de su grado ese papel no le sirve, y sumárselo le bajaba el
+    avance (de 100 % a 86 % a quien ya había terminado) y le mandaba el correo de
+    "te falta 1 test de tu grado". Si lo hizo, cuenta como cualquier otro.
+    """
+    tests = TESTS_POR_TRAMO.get(tramo, ()) if tramo else ()
+    hechos = set(hechos)
+    if (
+        tramo in _MOTIVADORES_AGREGADO_EN
+        and "motivadores" not in hechos
+        and hechos.intersection(tests)
+    ):
+        return tuple(t for t in tests if t != "motivadores")
+    return tests
+
+
+# Los tests que el plan GRATIS puede hacer, con su lectura.
 #
 # Propuesta de JP/irrelevant del 2026-11-27 para abrir la conversación con
 # Verónica (docs/Estado y planes/RECORRIDO_USUARIO_NUEVO_2026-11-27.md). Hasta
@@ -108,14 +137,16 @@ TESTS_POR_TRAMO: Dict[str, Tuple[str, ...]] = {
 # un test con su lectura) antes de toparse con el pago. Retoma lo que ella
 # misma pidió en el Sprint 2: "un pedazo gratis de plataforma".
 #
-# Es el PRIMERO de la malla de su grado (el que `nextStep` le pide primero).
-# Para cambiarlo o quitarlo (dejar el dict vacío = como antes), solo aquí.
-TEST_GRATIS_POR_TRAMO: Dict[str, str] = {
-    RUTA_GRADO_9: "vark",
-    RUTA_GRADO_10: "bigfive",
-    RUTA_GRADO_11: "istrong",
-    RUTA_GRADO_12: "recheck",
-    RUTA_PROFESIONAL: "mbti",
+# Son los PRIMEROS de la malla de su grado, en orden (los que `nextStep` le pide
+# primero). Donde entró Motivadores de primero (2026-12-15), el que ya era gratis
+# SIGUE siéndolo: nadie pierde algo que tenía.
+# Para cambiarlos o quitarlos (dejar el dict vacío = como antes), solo aquí.
+TESTS_GRATIS_POR_TRAMO: Dict[str, Tuple[str, ...]] = {
+    RUTA_GRADO_9: ("vark",),
+    RUTA_GRADO_10: ("motivadores", "bigfive"),
+    RUTA_GRADO_11: ("motivadores", "istrong"),
+    RUTA_GRADO_12: ("recheck",),
+    RUTA_PROFESIONAL: ("motivadores", "mbti"),
 }
 
 # El test de inglés (AMES) va aparte: no es un test vocacional. Opcional en 10°.

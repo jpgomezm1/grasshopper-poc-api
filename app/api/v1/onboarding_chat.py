@@ -62,6 +62,8 @@ class InicioResponse(BaseModel):
     # el front la saltaba con solo que hubiera algún dato; quien llega del bot
     # gratuito trae datos pero todavía no ha conversado con Hopper.
     bienvenida: bool = True
+    # 2026-12-15 · su perfil gratis, para abrir el chat con lo que ya se llevó.
+    perfil_gratis: Optional[Dict[str, Any]] = None
 
 
 def _hechos_del_usuario(user: User) -> Dict[str, Any]:
@@ -129,18 +131,20 @@ def inicio(
     """El primer mensaje, y lo que ya sabemos de esta persona."""
     from app.data import onboarding_hechos as cat
 
-    from app.services.bot_gratuito_traspaso import solo_trae_lo_del_bot
+    from app.services.bot_gratuito_traspaso import perfil_gratis, solo_trae_lo_del_bot
 
     hechos = _hechos_del_usuario(user)
     desde_bot = solo_trae_lo_del_bot(user, hechos)
+    perfil = perfil_gratis(user)
     return InicioResponse(
         # Los hechos VAN al saludo. Calcularlos aquí y abrir igualmente
         # preguntando la etapa —que es lo que hacía— es leer un dato y tirarlo.
-        respuesta=conv.primer_mensaje(hechos, desde_bot=desde_bot),
+        respuesta=conv.primer_mensaje(hechos, desde_bot=desde_bot, perfil=perfil),
         recolectado=hechos,
         listo=cat.listo_para_cerrar(hechos),
         # Sin datos, o con solo lo que vino del bot: todavía no ha conversado.
         bienvenida=not hechos or desde_bot,
+        perfil_gratis=perfil,
     )
 
 
@@ -153,6 +157,8 @@ def turno(
     """Un turno de la conversación · extrae, responde y guarda."""
     from app.data import onboarding_hechos as cat
 
+    from app.services.bot_gratuito_traspaso import perfil_gratis
+
     previos = _hechos_del_usuario(user)
     respuesta, actualizados, listo = conv.responder(
         req.mensaje,
@@ -160,6 +166,7 @@ def turno(
         previos,
         session_id=str(user.id),
         db=db,
+        perfil_gratis=perfil_gratis(user),
     )
 
     # Se guarda aunque la respuesta del modelo haya fallado: lo que la persona

@@ -47,9 +47,9 @@ class Permisos:
     funciones: Dict[str, Acceso] = field(default_factory=dict)
     tests: Dict[str, Acceso] = field(default_factory=dict)
     ingles: Acceso = field(default_factory=lambda: Acceso(False))
-    # 2026-11-27 · el test que su plan gratis sí incluye (con su lectura) · None
-    # si no es gratis o no se sabe su grado. Ver `TEST_GRATIS_POR_TRAMO`.
-    test_gratis: Optional[str] = None
+    # 2026-11-27 · los tests que su plan gratis sí incluye (con su lectura) ·
+    # vacío si no es gratis o no se sabe su grado. Ver `TESTS_GRATIS_POR_TRAMO`.
+    tests_gratis: tuple = ()
     # Los tests de su grado, en el orden de la matriz · los que arman su ruta.
     # Los demás se pueden hacer igual; el front los muestra aparte.
     tests_recomendados: tuple = ()
@@ -125,15 +125,16 @@ def permisos(db: Any, user: Any) -> Permisos:
     puede_tests = _alcanza(p.plan, matriz.FUNCIONES["tests"]["plan"])
     de_su_grado = matriz.TESTS_POR_TRAMO.get(tramo, ()) if tramo else ()
     if not puede_tests and tramo:
-        gratis = matriz.TEST_GRATIS_POR_TRAMO.get(tramo)
-        resultado.test_gratis = gratis if gratis in de_su_grado else None
+        resultado.tests_gratis = tuple(
+            t for t in matriz.TESTS_GRATIS_POR_TRAMO.get(tramo, ()) if t in de_su_grado
+        )
     resultado.tests_recomendados = tuple(de_su_grado)
     for test_id in _todos_los_tests():
         # Ver "Tests: recomendados, no encerrados" arriba · la matriz ya no
         # cierra; solo el instrumento hecho para un grado.
         if not sin_filtro_de_grado and not _instrumento_sirve_en(test_id, tramo):
             resultado.tests[test_id] = Acceso(False, "no_es_de_su_grado", "pago")
-        elif not puede_tests and test_id != resultado.test_gratis:
+        elif not puede_tests and test_id not in resultado.tests_gratis:
             resultado.tests[test_id] = Acceso(False, "plan", "pago")
         else:
             resultado.tests[test_id] = Acceso(True)
@@ -163,10 +164,10 @@ def puede(db: Any, user: Any, funcion: str) -> Acceso:
 
 
 def puede_lectura(db: Any, user: Any, test_id: Optional[str] = None) -> Acceso:
-    """La lectura de un test · la del plan, o la de SU test gratis (2026-11-27)."""
+    """La lectura de un test · la del plan, o la de uno de SUS tests gratis."""
     p = permisos(db, user)
     acceso = p.funciones["lectura_tests"]
-    if acceso.permitido or (test_id and test_id == p.test_gratis):
+    if acceso.permitido or (test_id and test_id in p.tests_gratis):
         return Acceso(True)
     return acceso
 

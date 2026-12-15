@@ -561,6 +561,9 @@ class StudentDashboardResponse(BaseModel):
     # que ven también su colegio (`completion_pct`) y su acudiente
     # (`progress_pct`); el front la pinta tal cual en vez de calcularla.
     avance: Optional["AvanceOut"] = None
+    # 2026-12-15 · lo que contó (o contó su familia) en el perfil gratis. La
+    # pantalla de resultados lo compara con lo que mide cada test.
+    perfil_gratis: Optional[dict] = None
 
 
 class AvancePasoOut(BaseModel):
@@ -581,6 +584,8 @@ class PasoDeTest(BaseModel):
     nombre: str
     hecho: bool
     con_candado: bool
+    # 2026-12-15 · Hopper dice cuánto toma al recomendarlo.
+    minutos: Optional[int] = None
 
 
 StudentDashboardResponse.model_rebuild()
@@ -601,15 +606,17 @@ def _guia_de_su_etapa(db: DBSession, student: User) -> dict:
         .all()
     }
     nombres = {t["id"]: t.get("shortName") or t["name"] for t in VOCATIONAL_TESTS}
+    minutos = {t["id"]: t.get("estimatedMinutes") for t in VOCATIONAL_TESTS}
     pasos = []
     if p.tramo:
-        for test_id in matriz.TESTS_POR_TRAMO.get(p.tramo, ()):
+        for test_id in matriz.tests_de_su_ruta(p.tramo, hechos):
             acceso = p.tests.get(test_id)
             pasos.append(PasoDeTest(
                 id=test_id,
                 nombre=nombres.get(test_id, test_id),
                 hecho=test_id in hechos,
                 con_candado=bool(acceso and acceso.motivo == "plan"),
+                minutos=minutos.get(test_id),
             ))
     return {
         "tests_de_su_etapa": pasos,
@@ -655,6 +662,8 @@ def get_dashboard(
     current_user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
+    from app.services.bot_gratuito_traspaso import perfil_gratis
+
     _require_student(current_user)
     criteria, tests_count, routes_count = _evaluate_journey_complete(
         db, current_user
@@ -691,6 +700,7 @@ def get_dashboard(
         **_guia_de_su_etapa(db, current_user),
         etapa=(current_user.onboarding_answers or {}).get("life_stage"),
         avance=AvanceOut(**avance_service.avance_de(db, current_user).como_dict()),
+        perfil_gratis=perfil_gratis(current_user),
     )
 
 

@@ -25,6 +25,16 @@ mismas palabras (`hot` · `warm` · `cold`).
 La ruta del tibio es nueva: `perfilamiento` (ofrecerle el perfilamiento pago),
 que el conversacional no tiene.
 
+## Sin presupuesto, se puntúa sobre lo que sí se preguntó (2026-12-15)
+
+Al estudiante de colegio ya no se le pregunta el presupuesto: no lo sabe y no le
+corresponde (decisión de JP). Contarlo como 0 enfriaría a TODOS los de colegio
+por una pregunta que no se les hizo, así que su total es sobre 6 y los cortes
+son los mismos en proporción (6 de 8 = 75 %, 3 de 8 = 37,5 %).
+
+Quien busca un intercambio o un semestre afuera no ve la pregunta del destino:
+ya contestó que es en el exterior.
+
 ## Nunca se le muestra al usuario
 
 Es para el equipo. En el demo la etiqueta "LEAD CALIENTE" y el puntaje se veían
@@ -36,6 +46,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List
 
 MAXIMO = 8
+MAXIMO_SIN_PRESUPUESTO = 6
 UMBRAL_CALIENTE = 6
 UMBRAL_TIBIO = 3
 
@@ -45,6 +56,8 @@ _ETAPA = {"9": 0, "10": 1, "11": 2, "12": 2, "grad": 2}
 _CUANDO = {"now": 2, "soon": 2, "year": 1, "later": 0}
 _PRESUPUESTO = {"b2": 2, "b3": 2, "b1": 1, "beca": 1, "nose": 0}
 _DESTINO = {"ext": 2, "both": 2, "local": 1, "nose": 0}
+
+_META_EN_EL_EXTERIOR = ("intercambio", "ambos", "semestre")
 
 _NOMBRE_ETAPA = {"9": "9°", "10": "10°", "11": "11°", "12": "12°", "grad": "ya se graduó del colegio"}
 _NOMBRE_CUANDO = {"now": "este mes", "soon": "en 1 a 3 meses", "year": "en 3 a 12 meses", "later": "más adelante"}
@@ -65,7 +78,7 @@ _NOMBRE_DESTINO = {
 
 @dataclass
 class Veredicto:
-    puntos: int                      # 0-8 · la escala del demo
+    puntos: int                      # 0-8 · la escala del demo (0-6 sin presupuesto)
     score: int                       # 0-100 · la escala de la bandeja
     banda: str                       # hot · warm · cold
     ruta: str                        # asesor · perfilamiento · telemercadeo
@@ -89,27 +102,39 @@ def puntuar(respuestas: Dict[str, str], cuando: str) -> Veredicto:
     stage = respuestas.get("stage", "")
     presupuesto = respuestas.get("budget", "")
     destino = respuestas.get("dest", "")
+    if not destino and respuestas.get("meta") in _META_EN_EL_EXTERIOR:
+        destino = "ext"
 
     factores = [
         (_puntos_etapa(stage), f"etapa: {_nombre_etapa(stage)}"),
         (_CUANDO.get(cuando, 0), f"quiere iniciar {_NOMBRE_CUANDO.get(cuando, '(sin dato)')}"),
-        (_PRESUPUESTO.get(presupuesto, 0), f"presupuesto: {_NOMBRE_PRESUPUESTO.get(presupuesto, '(sin dato)')}"),
         (_DESTINO.get(destino, 0), f"destino: {_NOMBRE_DESTINO.get(destino, '(sin dato)')}"),
     ]
+    maximo = MAXIMO
+    if presupuesto or respuestas.get("who") != "colegio":
+        factores.insert(2, (
+            _PRESUPUESTO.get(presupuesto, 0),
+            f"presupuesto: {_NOMBRE_PRESUPUESTO.get(presupuesto, '(sin dato)')}",
+        ))
+    else:
+        maximo = MAXIMO_SIN_PRESUPUESTO
     puntos = sum(p for p, _ in factores)
 
-    if puntos >= UMBRAL_CALIENTE:
+    # En enteros (`puntos/maximo >= umbral/8`) para no comparar decimales.
+    if puntos * MAXIMO >= UMBRAL_CALIENTE * maximo:
         banda, ruta = "hot", "asesor"
-    elif puntos >= UMBRAL_TIBIO:
+    elif puntos * MAXIMO >= UMBRAL_TIBIO * maximo:
         banda, ruta = "warm", "perfilamiento"
     else:
         banda, ruta = "cold", "telemercadeo"
 
     motivos = [f"+{p} {texto}" for p, texto in factores]
-    motivos.append(f"total {puntos} de {MAXIMO} (reglas del demo de Verónica)")
+    motivos.append(f"total {puntos} de {maximo} (reglas del demo de Verónica)")
+    if maximo != MAXIMO:
+        motivos.append("sin presupuesto: a estudiantes de colegio no se les pregunta")
     return Veredicto(
         puntos=puntos,
-        score=round(puntos * 100 / MAXIMO),
+        score=round(puntos * 100 / maximo),
         banda=banda,
         ruta=ruta,
         motivos=motivos,

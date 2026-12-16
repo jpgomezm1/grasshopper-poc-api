@@ -37,17 +37,6 @@ GRIS = "#545167"           # texto secundario
 BORDE = "#D7DFEA"
 BLANCO = "#FFFFFF"
 
-# --- Logo en los correos -----------------------------------------------------
-#
-# En texto y no en imagen: los correos van sin imágenes remotas a propósito (ver
-# `outreach_sender._html`). El endoso "by grasshopper" va siempre.
-MARCA_CORREO = (
-    f'<p style="margin:0 0 20px 0;font-size:22px;line-height:1.1;font-weight:700;'
-    f'letter-spacing:0.02em;color:{INDIGO};">MENT<span style="color:{MAGENTA};">O</span>RING'
-    f'<br><span style="font-size:12px;font-weight:400;letter-spacing:0;color:#606060;">'
-    f'by grasshopper</span></p>'
-)
-
 # --- Tipografía --------------------------------------------------------------
 
 TITULARES = "'Outfit', 'Lato', Arial, sans-serif"

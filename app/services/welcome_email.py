@@ -26,7 +26,7 @@ import logging
 from typing import Optional
 
 from app.db.models import User
-from app.services import brand, email_service
+from app.services import email_service, plantilla_correo
 
 logger = logging.getLogger(__name__)
 
@@ -50,46 +50,22 @@ def construir_html(user: User) -> str:
     nombre = _primer_nombre(user)
     saludo = f"Hola, {nombre}." if nombre else "Hola."
 
-    return f"""\
-<div style="margin:0;padding:32px 16px;background:{brand.FONDO};
-            font-family:Lato,Helvetica,Arial,sans-serif;color:{brand.TINTA};">
-  <div style="max-width:520px;margin:0 auto;background:{brand.BLANCO};
-              border:1px solid {brand.BORDE};border-radius:12px;padding:32px;">
-
-    {brand.MARCA_CORREO}
-
-    <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;
-               color:{brand.TINTA};font-weight:700;">{saludo}</h1>
-
-    <p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:{brand.TINTA};">
-      Soy Hopper, y voy a acompañarte en esto. Tu cuenta ya está creada.
-    </p>
-
-    <p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:{brand.TINTA};">
-      Lo que sigue es una conversación para conocerte: qué te mueve, qué se te
-      da bien y qué te preocupa. No hay respuestas correctas y no tienes que
-      hacerlo de una sola vez — puedes salir y retomar cuando quieras.
-    </p>
-
-    <p style="margin:0 0 28px;font-size:16px;line-height:1.6;color:{brand.GRIS};">
-      Con eso puedo mostrarte caminos que tengan sentido para ti, en vez de una
-      lista igual para todo el mundo.
-    </p>
-
-    <a href="https://grasshopper-app.netlify.app/home"
-       style="display:inline-block;background:{brand.MAGENTA};
-              color:{brand.BLANCO};text-decoration:none;font-weight:700;
-              font-size:16px;padding:14px 26px;border-radius:999px;">
-      Continuar donde quedaste
-    </a>
-
-    <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid {brand.BORDE};
-              font-size:13px;line-height:1.6;color:{brand.GRIS};">
-      Recibes este correo porque creaste una cuenta en Mentoring. Puedes
-      cambiar tus preferencias de comunicación desde tu perfil.
-    </p>
-  </div>
-</div>"""
+    return plantilla_correo.armar(
+        titulo=saludo,
+        resumen="Tu cuenta ya está creada.",
+        parrafos=[
+            "Soy Hopper, y voy a acompañarte en esto. Tu cuenta ya está creada.",
+            "Lo que sigue es una conversación para conocerte: qué te mueve, qué se te da bien y qué te "
+            "preocupa. No hay respuestas correctas y no tienes que hacerlo de una sola vez: puedes salir "
+            "y retomar cuando quieras.",
+            "Con eso puedo mostrarte caminos que tengan sentido para ti, en vez de una lista igual para "
+            "todo el mundo.",
+        ],
+        boton="Continuar donde quedaste",
+        enlace="https://grasshopper-app.netlify.app/home",
+        pie="Recibes este correo porque creaste una cuenta en Mentoring. Puedes cambiar tus preferencias "
+        "de comunicación desde tu perfil.",
+    )
 
 
 def construir_texto(user: User) -> str:

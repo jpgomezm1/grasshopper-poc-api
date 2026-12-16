@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.config import get_settings
 from app.db.models import BotConversation, User, UserRole
+from app.services import plantilla_correo
 
 logger = logging.getLogger(__name__)
 
@@ -92,18 +93,17 @@ def _correo_caliente(p) -> tuple[str, str, str]:
     # X-5 · sin saltos de línea en el asunto: el nombre lo escribe un anónimo.
     nombre = " ".join((p.nombre or "sin nombre").split())
     asunto = f"Prospecto caliente: {nombre}"
-    html = (
-        f"<p><strong>{escape(p.nombre or 'Sin nombre')}</strong> acaba de entrar como "
-        f"prospecto caliente (puntaje {p.puntaje}).</p><ul>"
-        + "".join(f"<li><strong>{escape(k)}:</strong> {escape(str(v))}</li>" for k, v in filas)
-        + "</ul>"
-        + (
-            "<p><strong>Por qué:</strong></p><ul>"
-            + "".join(f"<li>{escape(m)}</li>" for m in p.porque)
-            + "</ul>"
-            if p.porque else ""
-        )
-        + f'<p><a href="{_enlace()}">Verlo en Prospectos</a></p>'
+    html = plantilla_correo.armar(
+        titulo="Prospecto caliente",
+        parrafos=[
+            f"<strong>{escape(p.nombre or 'Sin nombre')}</strong> acaba de entrar como prospecto caliente "
+            f"(puntaje {p.puntaje})."
+        ],
+        datos=filas,
+        titulo_lista="Por qué:",
+        lista=p.porque,
+        boton="Verlo en Prospectos",
+        enlace=_enlace(),
     )
     texto = "\n".join(
         [f"{p.nombre or 'Sin nombre'} acaba de entrar como prospecto caliente (puntaje {p.puntaje})."]
@@ -213,10 +213,12 @@ def resumen_tibios(db: DBSession, *, ahora: Optional[datetime] = None) -> int:
         f"{' · '.join(x for x in (p.email, p.telefono) if x) or 'sin contacto'}"
         for p in tibios
     ]
-    html = (
-        f"<p>{escape(asunto)}. Ruta sugerida: ofrecerles el perfilamiento.</p><ul>"
-        + "".join(f"<li>{escape(l)}</li>" for l in lineas)
-        + f'</ul><p><a href="{_enlace()}">Verlos en Prospectos</a></p>'
+    html = plantilla_correo.armar(
+        titulo="Resumen de prospectos",
+        parrafos=[f"{escape(asunto)}. Ruta sugerida: ofrecerles el perfilamiento."],
+        lista=lineas,
+        boton="Verlos en Prospectos",
+        enlace=_enlace(),
     )
     texto = "\n".join([asunto + ".", *lineas, f"Verlos en Prospectos: {_enlace()}"])
     for correo in destinatarios(db):

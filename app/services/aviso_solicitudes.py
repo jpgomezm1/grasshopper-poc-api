@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.config import get_settings
 from app.db.models import User
+from app.services import plantilla_correo
 from app.services.aviso_prospectos import _comerciales
 
 logger = logging.getLogger(__name__)
@@ -78,12 +79,15 @@ def correo(db: DBSession, user: User) -> Tuple[str, str, str]:
     # Sin saltos de línea en el asunto: el nombre lo escribe el estudiante.
     nombre = " ".join((user.name or user.email or "Un estudiante").split())
     asunto = f"Pide un consultor: {nombre}"
-    html = (
-        f"<p><strong>{escape(nombre)}</strong> pidió que un consultor de Mentoring le "
-        f"ayude con el análisis de sus pruebas.</p><ul>"
-        + "".join(f"<li><strong>{escape(k)}:</strong> {escape(str(v))}</li>" for k, v in filas)
-        + "</ul>"
-        + f'<p><a href="{_enlace()}">Verla en Solicitudes de contacto</a></p>'
+    html = plantilla_correo.armar(
+        titulo="Pide un consultor",
+        parrafos=[
+            f"<strong>{escape(nombre)}</strong> pidió que un consultor de Mentoring le ayude con el "
+            "análisis de sus pruebas."
+        ],
+        datos=filas,
+        boton="Verla en Solicitudes de contacto",
+        enlace=_enlace(),
     )
     texto = "\n".join(
         [f"{nombre} pidió que un consultor de Mentoring le ayude con el análisis de sus pruebas."]

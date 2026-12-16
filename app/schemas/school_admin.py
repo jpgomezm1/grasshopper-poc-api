@@ -40,7 +40,16 @@ class CohortUpdate(BaseModel):
     is_active: Optional[bool] = None
 
 
+class CohortPersona(BaseModel):
+    id: UUID
+    name: Optional[str] = None
+
+
 class CohortResponse(CohortBase):
+    psychologists: List[CohortPersona] = Field(default_factory=list)
+    # None = grupo sin estudiantes · no es lo mismo que 0 % de avance.
+    avg_progress_pct: Optional[int] = None
+    by_status: Dict[str, int] = Field(default_factory=dict)
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     school_id: UUID
@@ -119,13 +128,30 @@ class BulkInviteRow(BaseModel):
 
 
 class BulkInviteRequest(BaseModel):
-    rows: List[BulkInviteRow]
+    rows: List[BulkInviteRow] = Field(..., max_length=1000)
+    expires_in_days: int = Field(14, ge=1, le=90)
+
+
+class BulkInvitePreviewRow(BaseModel):
+    """Igual que la fila real pero con el correo sin validar: la vista previa
+    existe justo para decir cuáles están mal, no para rechazar el lote entero."""
+    email: str = Field("", max_length=320)
+    name: Optional[str] = None
+    cohort_key: Optional[str] = None
+
+
+class BulkInvitePreviewRequest(BaseModel):
+    rows: List[BulkInvitePreviewRow] = Field(..., max_length=1000)
 
 
 class BulkInviteResult(BaseModel):
     created: int
     skipped: int
     errors: List[Dict[str, str]]
+    # Los correos salen en segundo plano. Sin proveedor no sale ninguno y la
+    # pantalla tiene que decirlo: queda el enlace para copiar.
+    email_available: bool = False
+    emails_queued: int = 0
 
 
 class BulkReassignCohortRequest(BaseModel):
@@ -174,13 +200,21 @@ class PsychologistPerformanceItem(BaseModel):
     sessions_count: int
     students_attended: int
     avg_response_hours: Optional[float] = None
+    # No asistieron / (realizadas + no asistieron) · None si aún no hay ninguna.
     no_show_rate: Optional[float] = None
     workload_alert: bool = False
+    completed_count: int = 0
+    no_show_count: int = 0
+    sessions_this_month: int = 0
+    upcoming_sessions: int = 0
+    students_in_cohorts: int = 0
+    cohorts: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class PsychologistPerformanceResponse(BaseModel):
     items: List[PsychologistPerformanceItem]
     school_avg_students: float
+    cohorts_without_psychologist: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 # ============================================================================
@@ -202,6 +236,11 @@ class ParentInviteResult(BaseModel):
     invited: int
     skipped: int
     errors: List[Dict[str, str]] = Field(default_factory=list)
+    emails_sent: int = 0
+    # Enlaces para copiar cuando el correo no salió · {email, accept_url, email_sent}.
+    links: List[Dict[str, Any]] = Field(default_factory=list)
+    # Correos que ya eran de un acudiente de este estudiante: no se hizo nada.
+    already_linked: List[str] = Field(default_factory=list)
 
 
 class ParentChildSummary(BaseModel):
@@ -248,6 +287,8 @@ class ParentMessageItem(BaseModel):
     body: str
     sent_at: datetime
     is_read: bool
+    # Los hijos por los que le llegó · solo si iba a un grupo o a un grado.
+    about: List[str] = Field(default_factory=list)
 
 
 class ParentMessagesResponse(BaseModel):
@@ -324,17 +365,27 @@ class MassMessageCreate(BaseModel):
     body: str = Field(..., min_length=1, max_length=20000)
     audience: Literal["students", "parents", "both"] = "both"
     cohort_id: Optional[UUID] = None
+    grade: Optional[int] = Field(None, ge=1, le=12)
 
 
 class MassMessageResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     subject: str
+    body: str = ""
     audience: str
     cohort_id: Optional[UUID] = None
+    cohort_label: Optional[str] = None
+    grade: Optional[int] = None
+    author_name: Optional[str] = None
     sent_at: datetime
     sent_count: int
+    # Se conserva por los clientes viejos · vale lo mismo que `read_count`.
     opened_count: int
+    read_count: int = 0
+    # Solo cuando iba a las familias: los estudiantes lo reciben en su campana,
+    # que no deja rastro de lectura por mensaje.
+    read_pct: Optional[int] = None
 
 
 # ============================================================================
@@ -387,6 +438,7 @@ class EventRSVPRequest(BaseModel):
 class ExecutiveReportRequest(BaseModel):
     quarter: int = Field(..., ge=1, le=4)
     year: int = Field(..., ge=2024, le=2099)
+    cohort_id: Optional[UUID] = None
 
 
 class ROIReportRequest(BaseModel):
@@ -510,11 +562,19 @@ class GHCoordinationStudent(BaseModel):
     gh_contact_requested_at: Optional[datetime] = None
     lead_pipeline_status: Optional[str] = None
     assigned_to_name: Optional[str] = None
+    # Quién confirmó el consentimiento y cuándo · None si el estudiante pidió
+    # el contacto por su cuenta (no lo pasó el colegio).
+    consent_confirmed_at: Optional[datetime] = None
+    consent_confirmed_by_name: Optional[str] = None
+    consent_from: Optional[str] = None
 
 
 class HandoffRequest(BaseModel):
     notes: Optional[str] = Field(None, max_length=4000)
-    consent_given: bool = True
+    # Sin valor por defecto a propósito: antes venía en True y el paso a
+    # Mentoring registraba un consentimiento que nadie había dado.
+    consent_given: bool
+    consent_from: Optional[Literal["familia", "estudiante"]] = None
 
 
 # ============================================================================
@@ -532,6 +592,8 @@ class ClinicalAlertResponse(BaseModel):
     summary: Optional[str] = None
     source: str
     acknowledged_at: Optional[datetime] = None
+    acknowledged_by_name: Optional[str] = None
+    ack_reason: Optional[str] = None
     case_id: Optional[UUID] = None
     created_at: datetime
 
@@ -540,6 +602,8 @@ class ClinicalAlertAck(BaseModel):
     create_case: bool = False
     case_title: Optional[str] = None
     case_type: Optional[str] = None
+    # Por qué se archiva sin abrir un caso.
+    reason: Optional[str] = Field(None, max_length=1000)
 
 
 class CaseCreate(BaseModel):

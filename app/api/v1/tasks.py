@@ -28,6 +28,7 @@ from app.schemas.tasks import (
     TaskPatch,
 )
 from app.services import commercial_service
+from app.services.alcance import TEXTO_FUERA_DE_ALCANCE, al_alcance
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
@@ -68,9 +69,19 @@ def _resolve_target_user(
     return target
 
 
+def _exigir_persona(db: DBSession, actor: User, lead_user_id: Optional[UUID]) -> None:
+    """404 si no puede ver a esa persona: la respuesta trae su nombre y correo."""
+    if lead_user_id is None:
+        return
+    persona = db.query(User).filter(User.id == lead_user_id).first()
+    if not al_alcance(db, actor, persona):
+        raise HTTPException(status_code=404, detail="No encontramos a esa persona.")
+
+
 @router.get("", response_model=TaskListResponse)
 def list_tasks(
     user_id: Optional[UUID] = Query(None),
+    lead_user_id: Optional[UUID] = Query(None, description="solo las tareas sobre esta persona"),
     status_filter: Optional[str] = Query(None, regex="^(open|done|cancelled)$", alias="status"),
     due: Optional[str] = Query(None, regex="^(today|overdue|week|all)$"),
     page: int = Query(1, ge=1),
@@ -83,6 +94,7 @@ def list_tasks(
         db,
         actor=current_user,
         user_id=user_id,
+        lead_user_id=lead_user_id,
         status=status_filter,
         due=due,
         page=page,
@@ -99,6 +111,7 @@ def create_task(
 ):
     _require_team(current_user)
     target = _resolve_target_user(db, current_user, body.assigned_to_user_id)
+    _exigir_persona(db, current_user, body.lead_user_id)
     row = commercial_service.create_task(
         db,
         actor=current_user,
@@ -109,7 +122,7 @@ def create_task(
         priority=body.priority,
         request=request,
     )
-    return _serialize(db, row)
+    return _serialize(db, row, current_user)
 
 
 @router.patch("/{task_id}", response_model=TaskItem)
@@ -132,14 +145,20 @@ def patch_task(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="forbidden · not your task",
         )
+    campos = body.model_dump(exclude_unset=True)
+    if task.lead_user_id and set(campos) - {"status", "lead_user_id"}:
+        # Sobre alguien que ya no puede ver solo queda cerrarla.
+        _exigir_persona(db, current_user, task.lead_user_id)
+    if body.lead_user_id != task.lead_user_id:
+        _exigir_persona(db, current_user, body.lead_user_id)
     row = commercial_service.patch_task(
         db,
         actor=current_user,
         task=task,
-        fields=body.model_dump(exclude_unset=True),
+        fields=campos,
         request=request,
     )
-    return _serialize(db, row)
+    return _serialize(db, row, current_user)
 
 
 @router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -162,7 +181,7 @@ def delete_task(
     commercial_service.delete_task(db, actor=current_user, task=task, request=request)
 
 
-def _serialize(db: DBSession, row: Task) -> dict:
+def _serialize(db: DBSession, row: Task, actor: User) -> dict:
     from datetime import datetime as _dt
 
     lead = (
@@ -170,6 +189,8 @@ def _serialize(db: DBSession, row: Task) -> dict:
         if row.lead_user_id
         else None
     )
+    if not al_alcance(db, actor, lead):
+        lead = None  # una tarea vieja sobre alguien que ya no puede ver
     assignee = (
         db.query(User).filter(User.id == row.assigned_to_user_id).first()
     )
@@ -181,7 +202,7 @@ def _serialize(db: DBSession, row: Task) -> dict:
         "lead_user_id": row.lead_user_id,
         "lead_name": lead.name if lead else None,
         "lead_email": lead.email if lead else None,
-        "description": row.description,
+        "description": row.description if lead or not row.lead_user_id else TEXTO_FUERA_DE_ALCANCE,
         "due_at": row.due_at,
         "priority": row.priority,
         "status": row.status,

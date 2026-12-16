@@ -14,6 +14,9 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 InvitationRole = Literal["student", "psychologist"]
+# Leer incluye a los acudientes: se invitan desde la ficha del estudiante, pero
+# salen en la misma lista. Con el tipo de arriba, una sola tumbaba el listado.
+InvitationRoleOut = Literal["student", "psychologist", "parent", "school_admin"]
 InvitationStatusLit = Literal["pending", "accepted", "expired", "revoked"]
 
 
@@ -30,19 +33,30 @@ class InvitationResponse(BaseModel):
     id: UUID
     school_id: UUID
     email: str
-    role: InvitationRole
+    role: InvitationRoleOut
     status: InvitationStatusLit
     expires_at: datetime
     accepted_at: Optional[datetime] = None
     invited_by_user_id: Optional[UUID] = None
     invited_by_email: Optional[str] = None
+    # Si quien pregunta puede reenviarla, copiarla o anularla.
+    can_manage: bool = True
     accept_url: Optional[str] = Field(
         default=None,
         description="Full URL the invitee should follow · only returned to the issuer.",
     )
     created_at: datetime
+    # Acudientes · de qué estudiante.
+    student_name: Optional[str] = None
+    relationship: Optional[str] = None
+    # Solo al crear o reenviar: si el correo salió de verdad.
+    email_sent: Optional[bool] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class InvitationResend(BaseModel):
+    expires_in_days: int = Field(14, ge=1, le=90)
 
 
 class InvitationListResponse(BaseModel):
@@ -97,6 +111,8 @@ class InvitationLookupResponse(BaseModel):
     school_name: Optional[str] = None
     expires_at: Optional[str] = None
     requires_auth: Optional[bool] = None
+    # colegio | programa | empresa · para decir estudiante, participante o colaborador.
+    school_tipo: Optional[str] = None
 
 
 class InvitationAcceptResponse(BaseModel):
@@ -104,6 +120,6 @@ class InvitationAcceptResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user_id: UUID
-    role: InvitationRole
+    role: InvitationRoleOut
     school_id: UUID
     email: str

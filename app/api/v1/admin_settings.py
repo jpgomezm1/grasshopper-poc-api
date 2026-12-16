@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.api.v1.auth import get_current_user
 from app.db.database import get_db
+from app.services.reportes_colegio import celda
 from app.db.models import (
     AIPrompt,
     AuditLog,
@@ -537,7 +538,7 @@ def _csv_for(rows, columns) -> bytes:
     writer = csv.writer(buf)
     writer.writerow(columns)
     for r in rows:
-        writer.writerow([getattr(r, c) for c in columns])
+        writer.writerow([celda(getattr(r, c)) for c in columns])
     return buf.getvalue().encode("utf-8")
 
 

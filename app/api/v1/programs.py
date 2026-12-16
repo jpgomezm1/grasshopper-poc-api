@@ -46,7 +46,11 @@ def _rate_limit_programs_import(request: Request):
     """GH-S11-INFRA-04 · per-IP/user rate limit for program import upload."""
     from app.core.rate_limiter import rate_limit
     s = get_settings()
-    return rate_limit(s.rate_limit_programs_import)(request)
+    # Revisar el archivo y guardarlo son cupos aparte: corregir y revisar tres
+    # veces dejaba al administrador sin poder importar durante una hora.
+    if request.query_params.get("commit", "").lower() in ("true", "1", "yes", "on", "t", "y"):
+        return rate_limit(s.rate_limit_programs_import, scope="programs-import")(request)
+    return rate_limit(s.rate_limit_programs_review, scope="programs-review")(request)
 from app.db.models import Program, User, UserRole
 from app.schemas.program import (
     ProgramCreate,
@@ -59,6 +63,12 @@ from app.schemas.roi import RoiCalculation
 from app.services import prioridad_comercial, revision_de_enlaces, roi_service
 from app.services.tipo_de_programa import etiqueta as etiqueta_tipo, tipo_de_ficha
 from app.services.audit_service import log_action
+from app.schemas.program import (
+    VALID_ALLIANCES,
+    VALID_BUDGET_TIERS,
+    VALID_CURRENCIES,
+    VALID_PROGRAM_TYPES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +85,27 @@ REQUIRED_FIELDS = [
     "type", "area", "subject", "duration_months", "cost_total",
     "currency", "budget_tier", "alliance_type", "active",
 ]
+# La columna tiene que venir, pero la celda puede estar vacía: en el catálogo
+# real estos datos están "a confirmar". Sin esto, el archivo que sale de
+# Exportar no pasaba su propia revisión.
+CELDA_OPCIONAL = frozenset({"city", "area", "subject", "duration_months", "cost_total", "budget_tier"})
+_NOMBRE_DE_COLUMNA = {
+    "program_id": "Código", "name": "Nombre", "slug": "Dirección web", "country": "País",
+    "city": "Ciudad", "institution": "Institución", "type": "Tipo", "area": "Área",
+    "subject": "Tema", "duration_months": "Duración en meses", "cost_total": "Costo total",
+    "currency": "Moneda", "budget_tier": "Nivel de costo", "alliance_type": "Alianza",
+    "active": "Activo",
+}
+# Los mismos límites del formulario (`FormularioDePrograma.tsx`).
+_LIMITES = {"duration_months": (1, 120), "cost_total": (0, 1_000_000_000)}
+# Un valor fuera de estas listas entraba y después el listado completo daba 500
+# al leerlo (la respuesta sí los valida).
+_VALORES_VALIDOS = {
+    "budget_tier": VALID_BUDGET_TIERS,
+    "alliance_type": VALID_ALLIANCES,
+    "currency": VALID_CURRENCIES,
+    "type": VALID_PROGRAM_TYPES,
+}
 
 
 def _ensure_super_admin(user: User) -> None:
@@ -194,6 +225,31 @@ def _revision_por_ficha(db: DBSession, ids: list) -> dict:
         }
         for pid, total, revisados, ultima, cerrados in filas
     }
+
+
+def _enlace_oficial(db: DBSession, p: Program) -> Optional[str]:
+    """La página oficial, si se sabe cuál es y no está posiblemente cerrada."""
+    from app.db.models import ProgramaInvestigado as PI
+
+    filas = [
+        (nombre, url.strip())
+        for nombre, url, caidas in db.query(PI.nombre, PI.url_fuente, PI.enlace_caidas_seguidas)
+        .filter(PI.program_id == p.id, PI.activo.is_(True), PI.url_fuente.isnot(None))
+        .all()
+        if url.strip().lower().startswith(("http://", "https://"))
+        and (caidas or 0) < revision_de_enlaces.CAIDAS_PARA_CERRADO
+    ]
+    propias = {u for nombre, u in filas if (nombre or "").strip().lower() == p.name.strip().lower()}
+    urls = propias or {u for _, u in filas}
+    return next(iter(urls)) if len(urls) == 1 else None
+
+
+def _ficha(db: DBSession, p: Program) -> ProgramResponse:
+    """Un programa con todo lo que trae su fila del listado, más el enlace."""
+    r = _con_derivados(p)
+    r.revision = _revision_por_ficha(db, [p.id]).get(p.id)
+    r.enlace_oficial = _enlace_oficial(db, p)
+    return r
 
 
 def _slugify(value: str) -> str:
@@ -600,6 +656,10 @@ def export_programs(
             p.avg_sat if p.avg_sat is not None else "",
             p.min_english_level or "",
         ])
+        # Texto, no fórmula. Sin apóstrofo: este archivo se vuelve a importar.
+        for c in ws[ws.max_row]:
+            if c.data_type == "f":
+                c.data_type = "s"
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -629,7 +689,7 @@ def get_program(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Program not found.")
     if not program.active and current_user.role != UserRole.SUPER_ADMIN:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Program not found.")
-    return ProgramResponse.model_validate(program)
+    return _ficha(db, program)
 
 
 @router.get(
@@ -711,7 +771,7 @@ def update_program(
     # S5-29 · con los derivados, como el listado: el panel reemplaza la fila con
     # esta respuesta al cambiar la prioridad o desactivar, y sin ellos la fila
     # perdía el tipo y el país hasta recargar.
-    return _con_derivados(program)
+    return _ficha(db, program)
 
 
 @router.delete(
@@ -784,27 +844,35 @@ async def import_programs(
     if file.content_type and "spreadsheetml" not in file.content_type and not (file.filename or "").lower().endswith(".xlsx"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only .xlsx files are accepted.",
+            detail="El archivo tiene que ser de Excel (.xlsx).",
         )
 
     raw = await file.read()
     if len(raw) > 10 * 1024 * 1024:  # 10 MB
-        raise HTTPException(status_code=413, detail="Excel too large (>10MB).")
+        raise HTTPException(status_code=413, detail="El archivo pesa más de 10 MB.")
 
     try:
         wb = load_workbook(io.BytesIO(raw), data_only=True)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Cannot read Excel: {exc}")
+        logger.info("programs.import · no se pudo leer el Excel · %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=400,
+            detail="No pudimos leer el archivo. Ábrelo en Excel, guárdalo como .xlsx y súbelo de nuevo.",
+        )
 
     ws = wb.active
     rows = list(ws.iter_rows(values_only=True))
     if not rows:
-        raise HTTPException(status_code=400, detail="Empty Excel.")
+        raise HTTPException(status_code=400, detail="El archivo está vacío.")
 
     headers = [str(h).strip() if h is not None else "" for h in rows[0]]
     missing = [c for c in REQUIRED_FIELDS if c not in headers]
     if missing:
-        raise HTTPException(status_code=400, detail=f"Missing columns: {missing}")
+        raise HTTPException(status_code=400, detail=(
+            "Al archivo le faltan estas columnas: "
+            + ", ".join(f"{_NOMBRE_DE_COLUMNA[c]} ({c})" for c in missing)
+            + ". Descarga el catálogo con Exportar y úsalo como plantilla."
+        ))
 
     errors: list = []
     warnings: list = []
@@ -823,20 +891,38 @@ async def import_programs(
         row_ok = True
         for fld in REQUIRED_FIELDS:
             v = record.get(fld)
-            if v is None or (isinstance(v, str) and not v.strip()):
+            if _is_blank(v):
+                if fld in CELDA_OPCIONAL:
+                    record[fld] = None
+                    continue
                 errors.append({"row": idx, "field": fld, "msg": "campo obligatorio vacío"})
                 row_ok = False
-        # numeric coercions
-        try:
-            record["duration_months"] = int(record.get("duration_months") or 0)
-        except (TypeError, ValueError):
-            errors.append({"row": idx, "field": "duration_months", "msg": "no es entero"})
-            row_ok = False
-        try:
-            record["cost_total"] = int(record.get("cost_total") or 0)
-        except (TypeError, ValueError):
-            errors.append({"row": idx, "field": "cost_total", "msg": "no es entero"})
-            row_ok = False
+        # vocabularios cerrados
+        for fld, validos in _VALORES_VALIDOS.items():
+            v = record.get(fld)
+            if _is_blank(v):
+                continue
+            v = v.upper() if fld == "currency" else v.lower()
+            if v not in validos:
+                errors.append({
+                    "row": idx, "field": fld,
+                    "msg": f"«{record[fld]}» no es válido. Usa uno de estos: {', '.join(sorted(validos))}",
+                })
+                row_ok = False
+            record[fld] = v
+        # numeric coercions · vacío sigue vacío: un 0 diría que es gratis
+        for fld in ("duration_months", "cost_total"):
+            try:
+                record[fld] = None if record.get(fld) is None else int(record[fld])
+            except (TypeError, ValueError):
+                errors.append({"row": idx, "field": fld, "msg": "tiene que ser un número entero"})
+                row_ok = False
+                continue
+            minimo, maximo = _LIMITES[fld]
+            if record[fld] is not None and not minimo <= record[fld] <= maximo:
+                tope = f"{maximo:,}".replace(",", ".")
+                errors.append({"row": idx, "field": fld, "msg": f"tiene que estar entre {minimo} y {tope}"})
+                row_ok = False
         # active boolean coercion (default True si la celda viene vacía)
         record["active"] = _coerce_excel_bool(record.get("active"), default=True)
 
@@ -869,15 +955,13 @@ async def import_programs(
                 existing.name = r["name"]
                 existing.slug = slug
                 existing.country = r["country"]
-                existing.city = r.get("city") or None
                 existing.institution = r["institution"]
                 existing.type = r["type"]
-                existing.area = r.get("area") or None
-                existing.subject = r.get("subject") or None
-                existing.duration_months = r["duration_months"]
-                existing.cost_total = r["cost_total"]
+                # Celda vacía = no tocar, como el resto de columnas opcionales.
+                for col in CELDA_OPCIONAL:
+                    if r.get(col) is not None:
+                        setattr(existing, col, r[col])
                 existing.currency = (r.get("currency") or "USD").upper()
-                existing.budget_tier = (r.get("budget_tier") or "medium").lower()
                 existing.alliance_type = (r.get("alliance_type") or "estandar").lower()
                 existing.language_requirement = r.get("language_requirement") or None
                 existing.active = bool(r.get("active", True))
@@ -888,7 +972,13 @@ async def import_programs(
                 for col in _ADMISSION_IMPORT_FIELDS:
                     if col in headers and r.get(col) is not None:
                         setattr(existing, col, r[col])
-                existing.raw = r
+                # Se suma a lo que ya había: `raw` guarda la clase de institución y
+                # los programas autorizados, que no salen en este Excel. Pisarlo
+                # cambiaba el tipo visible del programa al volver a importarlo.
+                existing.raw = {
+                    **(existing.raw if isinstance(existing.raw, dict) else {}),
+                    **{k: v for k, v in r.items() if not _is_blank(v)},
+                }
                 existing.updated_at = datetime.utcnow()
                 updated += 1
             else:
@@ -905,7 +995,7 @@ async def import_programs(
                     duration_months=r["duration_months"],
                     cost_total=r["cost_total"],
                     currency=(r.get("currency") or "USD").upper(),
-                    budget_tier=(r.get("budget_tier") or "medium").lower(),
+                    budget_tier=r.get("budget_tier"),
                     alliance_type=(r.get("alliance_type") or "estandar").lower(),
                     language_requirement=r.get("language_requirement") or None,
                     active=bool(r.get("active", True)),
@@ -926,7 +1016,11 @@ async def import_programs(
             db.commit()
         except IntegrityError as exc:
             db.rollback()
-            raise HTTPException(status_code=400, detail=f"Integrity error: {exc.orig}")
+            logger.info("programs.import · choque de datos · %s", type(exc).__name__)
+            raise HTTPException(
+                status_code=400,
+                detail="Hay dos programas con el mismo código o la misma dirección web (slug). No se guardó nada.",
+            )
 
         log_action(
             db,
@@ -1147,4 +1241,4 @@ def get_program_by_slug(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Program not found."
         )
-    return ProgramResponse.model_validate(program)
+    return _ficha(db, program)

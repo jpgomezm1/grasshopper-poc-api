@@ -612,7 +612,7 @@ def test_csv_export_only_own_school(app_with_db):
     text = r.text
     assert "alice-csv@a.com" in text
     assert "bob-csv@b.com" not in text
-    assert text.startswith("user_id,email,name,journey_status")
+    assert text.lstrip("\ufeff").startswith("Estudiante,Correo,Grado,Grupo,Estado")
 
 
 def test_logo_upload_school_admin_only(app_with_db):

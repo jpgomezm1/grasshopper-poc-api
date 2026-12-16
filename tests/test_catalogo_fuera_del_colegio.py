@@ -124,6 +124,10 @@ def test_la_agencia_sigue_leyendo(app_with_db, rol):
 PROPIOS = {
     ("psychologist", "/api/v1/admin/commercial/today"),
     ("psychologist", "/api/v1/gh/sessions"),
+    # Panel clínico, con el mismo alcance que /gh/sessions: solo sus estudiantes
+    # y sus sesiones (tests/test_equipo_roles.py).
+    ("psychologist", "/api/v1/gh/risk-flags"),
+    ("psychologist", "/api/v1/gh/sessions-stats"),
 }
 # Parámetros obligatorios para que la ruta llegue a la guardia y no se quede en 422.
 QUERY = {

@@ -134,6 +134,7 @@ class Settings(BaseSettings):
     rate_limit_register: str = "3/minute"
     rate_limit_invitations_accept: str = "10/minute"
     rate_limit_programs_import: str = "5/hour"
+    rate_limit_programs_review: str = "30/hour"
     rate_limit_external_test_upload: str = "10/hour"
     rate_limit_reports_send: str = "5/hour"
     rate_limit_parental_consent: str = "10/hour"  # M-006 · envío de email + firma

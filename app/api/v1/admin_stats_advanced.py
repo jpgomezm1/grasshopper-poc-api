@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.api.v1.auth import get_current_user
 from app.db.database import get_db
+from app.services.reportes_colegio import celda
 from app.db.models import (
     ConsolidatedProfileCache,
     Report,
@@ -337,7 +338,7 @@ def _to_csv(rows: List[List[Any]]) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf)
     for r in rows:
-        writer.writerow(r)
+        writer.writerow([celda(v) for v in r])
     return buf.getvalue().encode("utf-8")
 
 
@@ -355,7 +356,7 @@ def _to_xlsx(rows: List[List[Any]], sheet_name: str = "Stats") -> bytes:
     ws = wb.active
     ws.title = sheet_name[:31] or "Stats"
     for r in rows:
-        ws.append(r)
+        ws.append([celda(v) for v in r])
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()

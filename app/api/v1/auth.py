@@ -182,7 +182,107 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
+# Lo que se puede hacer mirando como otra persona en modo de solo lectura:
+# leer, y salir.
+_METODOS_DE_LECTURA = ("GET", "HEAD", "OPTIONS")
+_RUTA_SALIR_DE_VER_COMO = "/admin/impersonate/stop"
+
+
+def _revisar_ver_como(db: DBSession, request: Request, payload: dict) -> bool:
+    """Hace cumplir el "Ver como" · False si esa sesión ya se cerró.
+
+    La marca `imp_scope` iba en el token y nadie la leía: con "solo lectura" se
+    podía cambiar cualquier cosa a nombre de otra persona. Se revisa aquí porque
+    por aquí pasa toda petición con sesión.
+    """
+    sesion_id = payload.get("imp_session")
+    if not sesion_id:
+        return True
+    from app.db.models import ImpersonationSession
+
+    sesion = (
+        db.query(ImpersonationSession)
+        .filter(ImpersonationSession.id == UUID(sesion_id))
+        .first()
+    )
+    if sesion is None or sesion.ended_at is not None:
+        return False
+    if (
+        payload.get("imp_scope") != "read_write"
+        and request.method.upper() not in _METODOS_DE_LECTURA
+        and not request.url.path.rstrip("/").endswith(_RUTA_SALIR_DE_VER_COMO)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "solo_lectura",
+                "message": "Estás viendo como otra persona, en solo lectura. Sal para hacer cambios.",
+            },
+        )
+    return True
+
+
+def _colegio_archivado(db: DBSession, user: User) -> bool:
+    return bool(
+        user.school_id
+        and db.query(School.id)
+        .filter(School.id == user.school_id, School.archived_at.isnot(None))
+        .first()
+    )
+
+
+def motivo_de_bloqueo(user: User, colegio_archivado: bool) -> Optional[tuple]:
+    """Por qué esta cuenta no puede usar Mentoring · (acción de auditoría, datos, mensaje).
+
+    La regla es UNA para el ingreso y para las sesiones ya abiertas: antes solo
+    la miraba el ingreso, y quien ya estaba adentro seguía leyendo y escribiendo
+    hasta que venciera su token. `is_active` nulo (cuentas viejas) es activo.
+    """
+    if user.is_active is False:
+        return (
+            "auth.login_failed",
+            {"reason": "user_disabled"},
+            "Tu cuenta está desactivada. Escríbele al administrador para reactivarla.",
+        )
+    if user.suspended_at is not None:
+        return (
+            "auth.login_failed",
+            {"reason": "user_suspended", "suspended_at": user.suspended_at.isoformat()},
+            "Tu cuenta fue suspendida. Escríbele al administrador.",
+        )
+    # GH-S8 · D-017 · el equipo y los estudiantes de un colegio archivado.
+    if colegio_archivado and user.role != UserRole.SUPER_ADMIN:
+        return (
+            "auth.login_failed_archived_school",
+            {"reason": "school_archived", "school_id": str(user.school_id)},
+            "Tu colegio está archivado. Escríbele al administrador de Mentoring.",
+        )
+    return None
+
+
+def _usuario_de_la_sesion(db: DBSession, request: Request, payload: dict) -> tuple:
+    """(usuario, mensaje de bloqueo) · en una sola consulta por petición."""
+    fila = (
+        db.query(User, School.archived_at)
+        .outerjoin(School, School.id == User.school_id)
+        .filter(User.id == UUID(payload["sub"]))
+        .first()
+    )
+    if fila is None:
+        return None, None
+    user, archivado = fila
+    if payload.get("imp_session"):
+        # «Ver como» lo usa un administrador: puede mirar un colegio archivado, y
+        # siempre puede salir.
+        archivado = None
+        if request.url.path.rstrip("/").endswith(_RUTA_SALIR_DE_VER_COMO):
+            return user, None
+    bloqueo = motivo_de_bloqueo(user, archivado is not None)
+    return user, bloqueo[2] if bloqueo else None
+
+
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: DBSession = Depends(get_db)
 ) -> User:
@@ -202,19 +302,26 @@ def get_current_user(
     except JWTError:
         raise credentials_exception
 
-    user = db.query(User).filter(User.id == UUID(user_id)).first()
+    if not _revisar_ver_como(db, request, payload):
+        raise credentials_exception
+
+    user, bloqueo = _usuario_de_la_sesion(db, request, payload)
     if user is None:
         raise credentials_exception
 
-    # Auditoría R5 · un usuario desactivado (borrado Habeas Data, suspensión)
-    # no debe seguir operando con un JWT emitido antes de la desactivación.
-    if not user.is_active:
-        raise credentials_exception
+    # Auditoría R5 · un JWT emitido antes de la suspensión no sigue sirviendo.
+    if bloqueo:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=bloqueo,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     return user
 
 
 def get_optional_current_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False)),
     db: DBSession = Depends(get_db)
 ) -> Optional[User]:
@@ -228,7 +335,10 @@ def get_optional_current_user(
         user_id: str = payload.get("sub")
         if user_id is None:
             return None
-        return db.query(User).filter(User.id == UUID(user_id)).first()
+        if not _revisar_ver_como(db, request, payload):
+            return None
+        user, bloqueo = _usuario_de_la_sesion(db, request, payload)
+        return None if bloqueo else user
     except JWTError:
         return None
 
@@ -283,39 +393,11 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if not user.is_active:
-        _audit("auth.login_failed", user, {"reason": "user_disabled"})
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tu cuenta está desactivada. Escríbele al administrador para reactivarla.",
-        )
-
-    # GH-SUPERADMIN-EXPERIENCE · Bloque A · suspended_at gate
-    # Decoupled from is_active: super_admin suspends without flipping legacy flag.
-    if user.suspended_at is not None:
-        _audit(
-            "auth.login_failed",
-            user,
-            {"reason": "user_suspended", "suspended_at": user.suspended_at.isoformat()},
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tu cuenta fue suspendida. Escríbele al administrador.",
-        )
-
-    # GH-S8 · D-017 · users from archived schools cannot log in
-    if user.school_id and user.role != UserRole.SUPER_ADMIN:
-        school = db.query(School).filter(School.id == user.school_id).first()
-        if school and school.archived_at is not None:
-            _audit(
-                "auth.login_failed_archived_school",
-                user,
-                {"reason": "school_archived", "school_id": str(school.id)},
-            )
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Tu colegio está archivado. Escríbele al administrador de Mentoring.",
-            )
+    bloqueo = motivo_de_bloqueo(user, _colegio_archivado(db, user))
+    if bloqueo:
+        accion, extra, detalle = bloqueo
+        _audit(accion, user, extra)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detalle)
 
     access_token = create_access_token(data={"sub": str(user.id)})
 
@@ -644,6 +726,40 @@ def _user_response_with_consent(user: User) -> UserResponse:
 def get_me(current_user: User = Depends(get_current_user)):
     """Get current authenticated user."""
     return _user_response_with_consent(current_user)
+
+
+def _marcas_de_ver_como(credentials: HTTPAuthorizationCredentials = Depends(security)) -> dict:
+    """Las marcas `imp_*` del token · vacío en una sesión normal.
+
+    El token ya lo validó `get_current_user`, que va en la misma ruta.
+    """
+    try:
+        payload = jwt.decode(
+            credentials.credentials, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm]
+        )
+    except JWTError:
+        return {}
+    return {k: v for k, v in payload.items() if k.startswith("imp_") or k == "exp"}
+
+
+@router.get("/impersonation")
+def estado_de_ver_como(
+    current_user: User = Depends(get_current_user),
+    marcas: dict = Depends(_marcas_de_ver_como),
+    db: DBSession = Depends(get_db),
+):
+    """Para la franja "Estás viendo como…" · sobrevive a recargar la página."""
+    if not marcas.get("imp_session"):
+        return {"active": False}
+    actor = db.query(User).filter(User.id == UUID(marcas["imp_actor"])).first()
+    return {
+        "active": True,
+        "scope": marcas.get("imp_scope") or "read_only",
+        "expires_at": datetime.utcfromtimestamp(marcas["exp"]),
+        "actor_name": (actor.name or actor.email) if actor else None,
+        "target_name": current_user.name or current_user.email,
+        "target_role": current_user.role.value,
+    }
 
 
 @router.post("/me/tour-visto", status_code=status.HTTP_204_NO_CONTENT)

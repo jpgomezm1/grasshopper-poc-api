@@ -56,6 +56,9 @@ NOTIFICATION_TYPES = frozenset({
     # Student-facing notifications (1-way only · NO chat / NO message_received)
     "session.scheduled",
     "session.reminder",
+    "session.rescheduled",
+    "session.cancelled",
+    "school.reminder",
     "task.assigned",
     "school_event.created",
     "program.recommended",
@@ -65,6 +68,8 @@ NOTIFICATION_TYPES = frozenset({
     # Parent-facing notifications (1-way · read-only inbox · NO chat).
     "legal_document_pending",
     "mass_message_received",
+    # Un colegio lo invitó a seguir a un estudiante · ver `invitation_service`.
+    "parent.invitation",
     "child_milestone",
     "report_available",
     # H-3 · Sprint 4 · terminó de leer un reporte de test externo.
@@ -123,6 +128,60 @@ def create_notification(
             logger.warning("notifications · push dispatch failed · %s", exc)
 
     return row
+
+
+def empujar(db: DBSession, avisos: Sequence[Notification]) -> None:
+    """Manda al celular avisos ya guardados con `commit=False` · después del
+    commit, para no anunciar algo que al final no pasó. Nunca lanza."""
+    for a in avisos:
+        try:
+            _dispatch_push(db, user_id=a.user_id, title=a.title, body=a.body, data=a.data)
+        except Exception as exc:  # pragma: no cover · best-effort
+            logger.warning("notifications · push dispatch failed · %s", type(exc).__name__)
+
+
+def _sin_lo_ajeno(db: DBSession, user: User, rows: List[Notification]) -> List[Any]:
+    """Los avisos viejos sobre un estudiante que psicología o asesoría ya no
+    pueden ver salen sin su nombre. En la base no cambian: si vuelve, vuelven."""
+    if user.role not in (UserRole.PSYCHOLOGIST, UserRole.GH_ADVISOR):
+        return rows
+    from app.services.alcance import TEXTO_FUERA_DE_ALCANCE, visibles
+
+    def _id(valor) -> Optional[UUID]:
+        try:
+            return UUID(str(valor))
+        except ValueError:
+            return None
+
+    de_tarea = {_id((r.data or {}).get("task_id")) for r in rows} - {None}
+    tareas = (
+        {str(t): p for t, p in db.query(Task.id, Task.lead_user_id).filter(Task.id.in_(de_tarea))}
+        if de_tarea
+        else {}
+    )
+    sobre = {}
+    for r in rows:
+        d = r.data or {}
+        persona = _id(d.get("lead_user_id") or d.get("student_user_id")) or tareas.get(str(d.get("task_id")))
+        if persona:
+            sobre[r.id] = persona
+    if not sobre:
+        return rows
+    ve = visibles(db, user, db.query(User).filter(User.id.in_(set(sobre.values()))).all())
+    return [
+        {
+            "id": r.id,
+            "type": r.type,
+            "title": TEXTO_FUERA_DE_ALCANCE,
+            "body": None,
+            "data": None,
+            "read_at": r.read_at,
+            "created_at": r.created_at,
+        }
+        if r.id in sobre and sobre[r.id] not in ve
+        else r
+        for r in rows
+    ]
 
 
 def fan_out(
@@ -187,7 +246,7 @@ def list_for_user(
         .all()
     )
     return {
-        "items": rows,
+        "items": _sin_lo_ajeno(db, user, rows),
         "total": total,
         "unread": int(unread),
         "page": page,

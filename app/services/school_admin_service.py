@@ -14,11 +14,12 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, asc, desc, func, or_
+from sqlalchemy import and_, asc, desc, func, or_, select
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.models import (
@@ -62,6 +63,44 @@ logger = logging.getLogger(__name__)
 _MES_CORTO = {1: "ene", 2: "feb", 3: "mar", 4: "abr", 5: "may", 6: "jun", 7: "jul", 8: "ago", 9: "sep", 10: "oct", 11: "nov", 12: "dic"}
 
 
+def de_aqui(school_id: UUID):
+    """Ids de quienes HOY son de este colegio.
+
+    Un caso guarda el colegio donde se abrió. Al mover al estudiante el caso no
+    se borra, pero el colegio anterior deja de verlo; si vuelve, reaparece.
+    """
+    return select(User.id).where(User.school_id == school_id)
+
+
+def salir_del_colegio_anterior(
+    db: DBSession, user: User, anterior: Optional[UUID], actor: Optional[User] = None
+) -> list:
+    """Al cambiar de colegio: fuera de los grupos viejos y sin invitaciones vivas
+    del colegio anterior a su familia, y canceladas las citas pendientes con su
+    psicología. No hace commit. Devuelve los avisos por empujar al celular."""
+    from app.services import orientation_session_service, school_panel_service
+
+    # Sin colegio todos son ajenos: en SQL, `!= NULL` no es verdadero para nadie.
+    ajenos = select(Cohort.id)
+    otra_invitacion = [Invitation.student_user_id == user.id, Invitation.status == InvitationStatus.PENDING.value]
+    if user.school_id:
+        ajenos = ajenos.where(Cohort.school_id != user.school_id)
+        otra_invitacion.append(Invitation.school_id != user.school_id)
+    db.query(StudentCohortAssignment).filter(
+        StudentCohortAssignment.student_user_id == user.id,
+        StudentCohortAssignment.cohort_id.in_(ajenos),
+    ).delete(synchronize_session=False)
+    db.query(CohortPsychologistAssignment).filter(
+        CohortPsychologistAssignment.psychologist_user_id == user.id,
+        CohortPsychologistAssignment.cohort_id.in_(ajenos),
+    ).delete(synchronize_session=False)
+    db.query(Invitation).filter(*otra_invitacion).update({"status": InvitationStatus.REVOKED.value}, synchronize_session=False)
+    for colegio in (anterior, user.school_id):
+        if colegio:
+            school_panel_service.invalidate_cache(colegio)
+    return orientation_session_service.cancelar_pendientes_por_cambio_de_colegio(db, user, actor)
+
+
 def list_cohorts(
     db: DBSession, school_id: UUID, *, include_archived: bool = False
 ) -> List[Dict[str, Any]]:
@@ -76,7 +115,10 @@ def list_cohorts(
     cohort_ids = [c.id for c in cohorts]
     students_rows = (
         db.query(StudentCohortAssignment.cohort_id, func.count(StudentCohortAssignment.id))
-        .filter(StudentCohortAssignment.cohort_id.in_(cohort_ids))
+        .filter(
+            StudentCohortAssignment.cohort_id.in_(cohort_ids),
+            StudentCohortAssignment.student_user_id.in_(de_aqui(school_id)),
+        )
         .group_by(StudentCohortAssignment.cohort_id)
         .all()
     )
@@ -91,6 +133,8 @@ def list_cohorts(
         .all()
     )
     p_map = {r[0]: int(r[1]) for r in psy_rows}
+    psicologos = psicologos_por_grupo(db, cohort_ids)
+    avances = _avance_por_grupo(db, cohort_ids)
 
     result = []
     for c in cohorts:
@@ -108,9 +152,82 @@ def list_cohorts(
                 "archived_at": c.archived_at,
                 "students_count": s_map.get(c.id, 0),
                 "psychologists_count": p_map.get(c.id, 0),
+                "psychologists": psicologos.get(c.id, []),
+                **avances.get(c.id, {"avg_progress_pct": None, "by_status": {}}),
             }
         )
     return result
+
+
+def psicologos_por_grupo(db: DBSession, cohort_ids: List[UUID]) -> Dict[UUID, List[Dict[str, Any]]]:
+    salida: Dict[UUID, List[Dict[str, Any]]] = {}
+    if not cohort_ids:
+        return salida
+    for grupo, uid, nombre, correo in (
+        db.query(CohortPsychologistAssignment.cohort_id, User.id, User.name, User.email)
+        .join(User, User.id == CohortPsychologistAssignment.psychologist_user_id)
+        .filter(CohortPsychologistAssignment.cohort_id.in_(cohort_ids))
+        .order_by(User.name)
+        .all()
+    ):
+        salida.setdefault(grupo, []).append({"id": uid, "name": nombre or correo})
+    return salida
+
+
+def _avance_por_grupo(db: DBSession, cohort_ids: List[UUID]) -> Dict[UUID, Dict[str, Any]]:
+    """Avance promedio y cuántos hay en cada estado · con la misma cifra y los
+    mismos umbrales que la lista de estudiantes."""
+    from app.services import avance_service
+    from app.services.school_panel_service import classify_journey
+
+    pares = (
+        db.query(StudentCohortAssignment.cohort_id, User)
+        .join(User, User.id == StudentCohortAssignment.student_user_id)
+        .join(Cohort, Cohort.id == StudentCohortAssignment.cohort_id)
+        .filter(
+            StudentCohortAssignment.cohort_id.in_(cohort_ids),
+            User.role == UserRole.STUDENT,
+            User.school_id == Cohort.school_id,
+        )
+        .all()
+    )
+    if not pares:
+        return {}
+    avances = avance_service.avances_de(db, list({u.id: u for _, u in pares}.values()))
+    por_grupo: Dict[UUID, List[Tuple[int, str]]] = {}
+    for grupo, u in pares:
+        pct = int(avances[u.id].porcentaje) if u.id in avances else 0
+        por_grupo.setdefault(grupo, []).append(
+            (pct, classify_journey(completion_pct=pct, last_active_at=u.updated_at))
+        )
+    salida: Dict[UUID, Dict[str, Any]] = {}
+    for grupo, filas in por_grupo.items():
+        estados = {"no_iniciado": 0, "en_progreso": 0, "completado": 0, "perdido": 0}
+        for _, estado in filas:
+            estados[estado] += 1
+        salida[grupo] = {
+            "avg_progress_pct": round(sum(p for p, _ in filas) / len(filas)),
+            "by_status": estados,
+        }
+    return salida
+
+
+def quitar_psicologo_del_grupo(
+    db: DBSession, school_id: UUID, cohort_id: UUID, psychologist_user_id: UUID
+) -> int:
+    grupo = db.query(Cohort.id).filter(Cohort.id == cohort_id, Cohort.school_id == school_id).first()
+    if not grupo:
+        raise LookupError("Grupo no encontrado.")
+    n = (
+        db.query(CohortPsychologistAssignment)
+        .filter(
+            CohortPsychologistAssignment.cohort_id == cohort_id,
+            CohortPsychologistAssignment.psychologist_user_id == psychologist_user_id,
+        )
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return int(n)
 
 
 def create_cohort(
@@ -129,7 +246,10 @@ def create_cohort(
         .first()
     )
     if existing:
-        raise ValueError(f"Ya existe un cohorte con key '{key}' en este colegio.")
+        raise ValueError(
+            "Ya hay un grupo con ese nombre este año."
+            + (" Está archivado." if existing.archived_at else "")
+        )
     cohort = Cohort(
         id=uuid4(),
         school_id=school_id,
@@ -154,7 +274,7 @@ def update_cohort(
         .first()
     )
     if not cohort:
-        raise LookupError("Cohorte no encontrada.")
+        raise LookupError("Grupo no encontrado.")
     for k, v in fields.items():
         if v is not None and hasattr(cohort, k):
             setattr(cohort, k, v)
@@ -170,7 +290,7 @@ def archive_cohort(db: DBSession, school_id: UUID, cohort_id: UUID) -> Cohort:
         .first()
     )
     if not cohort:
-        raise LookupError("Cohorte no encontrada.")
+        raise LookupError("Grupo no encontrado.")
     cohort.archived_at = datetime.utcnow()
     cohort.is_active = False
     db.commit()
@@ -190,7 +310,7 @@ def assign_students_to_cohort(
         .first()
     )
     if not cohort:
-        raise LookupError("Cohorte no encontrada.")
+        raise LookupError("Grupo no encontrado.")
     # Validate students belong to this school
     valid_ids = [
         u.id
@@ -236,7 +356,7 @@ def unassign_students_from_cohort(
         .first()
     )
     if not cohort:
-        raise LookupError("Cohorte no encontrada.")
+        raise LookupError("Grupo no encontrado.")
     n = (
         db.query(StudentCohortAssignment)
         .filter(
@@ -262,7 +382,7 @@ def assign_psychologists_to_cohort(
         .first()
     )
     if not cohort:
-        raise LookupError("Cohorte no encontrada.")
+        raise LookupError("Grupo no encontrado.")
     valid_ids = [
         u.id
         for u in db.query(User)
@@ -385,6 +505,7 @@ def list_admin_notes(
         db.query(StudentAdminNote)
         .filter(
             StudentAdminNote.school_id == school_id,
+            StudentAdminNote.student_user_id.in_(de_aqui(school_id)),
             StudentAdminNote.student_user_id == student_user_id,
         )
         .order_by(desc(StudentAdminNote.created_at))
@@ -449,6 +570,7 @@ def update_admin_note(
         .filter(
             StudentAdminNote.id == note_id,
             StudentAdminNote.school_id == school_id,
+            StudentAdminNote.student_user_id.in_(de_aqui(school_id)),
         )
         .first()
     )
@@ -466,6 +588,7 @@ def delete_admin_note(db: DBSession, school_id: UUID, note_id: UUID) -> None:
         .filter(
             StudentAdminNote.id == note_id,
             StudentAdminNote.school_id == school_id,
+            StudentAdminNote.student_user_id.in_(de_aqui(school_id)),
         )
         .first()
     )
@@ -634,19 +757,73 @@ def compute_psychologist_performance(
     )
     items: List[Dict[str, Any]] = []
     students_counts: List[int] = []
+    now = datetime.utcnow()
+    # El mes es el de Colombia: a las 8 p. m. del último día ya es otro mes en UTC.
+    inicio_mes = (now - timedelta(hours=5)).replace(
+        day=1, hour=0, minute=0, second=0, microsecond=0
+    ) + timedelta(hours=5)
+    grupos = (
+        db.query(Cohort)
+        .filter(Cohort.school_id == school_id, Cohort.archived_at.is_(None))
+        .order_by(Cohort.label)
+        .all()
+    )
+    quien_acompana = psicologos_por_grupo(db, [g.id for g in grupos])
     for p in psys:
+        # Las mismas que ella ve: sin las de quien ya cambió de colegio.
+        suyas = (
+            OrientationSession.advisor_user_id == p.id,
+            OrientationSession.student_user_id.in_(de_aqui(school_id)),
+        )
+        por_estado = dict(
+            db.query(OrientationSession.status, func.count(OrientationSession.id))
+            .filter(*suyas)
+            .group_by(OrientationSession.status)
+            .all()
+        )
+        hechas = int(por_estado.get("completed", 0))
+        faltas = int(por_estado.get("no_show", 0))
+        este_mes = (
+            db.query(func.count(OrientationSession.id))
+            .filter(
+                *suyas,
+                OrientationSession.status == "completed",
+                OrientationSession.scheduled_at >= inicio_mes,
+                OrientationSession.scheduled_at <= now,
+            )
+            .scalar()
+            or 0
+        )
+        proximas = (
+            db.query(func.count(OrientationSession.id))
+            .filter(
+                *suyas,
+                OrientationSession.status == "scheduled",
+                OrientationSession.scheduled_at >= now,
+            )
+            .scalar()
+            or 0
+        )
+        suyos = [g for g in grupos if any(x["id"] == p.id for x in quien_acompana.get(g.id, []))]
+        a_cargo = (
+            db.query(func.count(func.distinct(StudentCohortAssignment.student_user_id)))
+            .filter(
+                StudentCohortAssignment.cohort_id.in_([g.id for g in suyos]),
+                StudentCohortAssignment.student_user_id.in_(de_aqui(school_id)),
+            )
+            .scalar()
+            or 0
+        ) if suyos else 0
         sessions_q = db.query(OrientationSession).filter(
-            OrientationSession.advisor_user_id == p.id
+            *suyas
         )
         sessions_count = sessions_q.count()
         students_attended = (
             db.query(func.count(func.distinct(OrientationSession.student_user_id)))
-            .filter(OrientationSession.advisor_user_id == p.id)
+            .filter(*suyas)
             .scalar()
             or 0
         )
-        # avg response = avg(now - created_at) for unfinished sessions (proxy)
-        # no_show_rate proxy via `outcome == 'no_show'` if column exists
         items.append(
             {
                 "psychologist_user_id": p.id,
@@ -655,8 +832,14 @@ def compute_psychologist_performance(
                 "sessions_count": int(sessions_count),
                 "students_attended": int(students_attended),
                 "avg_response_hours": None,
-                "no_show_rate": None,
+                "no_show_rate": round(faltas / (hechas + faltas), 3) if hechas + faltas else None,
                 "workload_alert": False,
+                "completed_count": hechas,
+                "no_show_count": faltas,
+                "sessions_this_month": int(este_mes),
+                "upcoming_sessions": int(proximas),
+                "students_in_cohorts": int(a_cargo),
+                "cohorts": [{"id": g.id, "label": g.label} for g in suyos],
             }
         )
         students_counts.append(int(students_attended))
@@ -671,7 +854,13 @@ def compute_psychologist_performance(
         if avg_students > 0 and it["students_attended"] >= 2 * avg_students:
             it["workload_alert"] = True
 
-    return {"items": items, "school_avg_students": avg_students}
+    return {
+        "items": items,
+        "school_avg_students": avg_students,
+        "cohorts_without_psychologist": [
+            {"id": g.id, "label": g.label} for g in grupos if not quien_acompana.get(g.id)
+        ],
+    }
 
 
 # ============================================================================
@@ -755,9 +944,18 @@ def parent_can_see_student(
 
 
 def list_cases(
-    db: DBSession, school_id: UUID, *, status: Optional[str] = None
+    db: DBSession,
+    school_id: UUID,
+    *,
+    status: Optional[str] = None,
+    sin_detalle_clinico: bool = False,
 ) -> List[Dict[str, Any]]:
-    q = db.query(StudentCaseFollowup).filter(StudentCaseFollowup.school_id == school_id)
+    """`sin_detalle_clinico` · para la administración del colegio: los casos que
+    nacieron de una alerta salen sin el nombre de la señal. No reescribe nada."""
+    q = db.query(StudentCaseFollowup).filter(
+        StudentCaseFollowup.school_id == school_id,
+        StudentCaseFollowup.student_user_id.in_(de_aqui(school_id)),
+    )
     if status:
         q = q.filter(StudentCaseFollowup.status == status)
     cases = q.order_by(desc(StudentCaseFollowup.created_at)).all()
@@ -776,8 +974,22 @@ def list_cases(
         .group_by(CaseIntervention.case_id)
         .all()
     )
+    senal_de = (
+        dict(
+            db.query(ClinicalAlert.case_id, ClinicalAlert.pattern_type)
+            .filter(ClinicalAlert.case_id.in_(case_ids))
+            .all()
+        )
+        if sin_detalle_clinico
+        else {}
+    )
     out = []
     for c in cases:
+        titulo, descripcion = c.title, c.description
+        if c.id in senal_de:
+            titulo = titulo_neutro(titulo, senal_de[c.id])
+        if sin_detalle_clinico and _DESCRIPCION_AUTOMATICA.match(descripcion or ""):
+            descripcion = DESCRIPCION_DESDE_ALERTA
         s = users.get(c.student_user_id)
         o = users.get(c.opened_by_user_id) if c.opened_by_user_id else None
         out.append(
@@ -790,8 +1002,8 @@ def list_cases(
                 "opened_by_name": (o.name or o.email) if o else None,
                 "case_type": c.case_type,
                 "status": c.status,
-                "title": c.title,
-                "description": c.description,
+                "title": titulo,
+                "description": descripcion,
                 "resolution_notes": c.resolution_notes,
                 "created_at": c.created_at,
                 "updated_at": c.updated_at,
@@ -843,6 +1055,7 @@ def update_case(
         .filter(
             StudentCaseFollowup.id == case_id,
             StudentCaseFollowup.school_id == school_id,
+            StudentCaseFollowup.student_user_id.in_(de_aqui(school_id)),
         )
         .first()
     )
@@ -872,6 +1085,7 @@ def add_intervention(
         .filter(
             StudentCaseFollowup.id == case_id,
             StudentCaseFollowup.school_id == school_id,
+            StudentCaseFollowup.student_user_id.in_(de_aqui(school_id)),
         )
         .first()
     )
@@ -902,6 +1116,7 @@ def list_interventions(
         .filter(
             StudentCaseFollowup.id == case_id,
             StudentCaseFollowup.school_id == school_id,
+            StudentCaseFollowup.student_user_id.in_(de_aqui(school_id)),
         )
         .first()
     )
@@ -935,9 +1150,12 @@ def list_interventions(
 
 
 def list_clinical_alerts(
-    db: DBSession, school_id: UUID, *, only_pending: bool = False
+    db: DBSession, school_id: UUID, *, only_pending: bool = False, sin_detalle_clinico: bool = False
 ) -> List[Dict[str, Any]]:
-    q = db.query(ClinicalAlert).filter(ClinicalAlert.school_id == school_id)
+    q = db.query(ClinicalAlert).filter(
+        ClinicalAlert.school_id == school_id,
+        ClinicalAlert.student_user_id.in_(de_aqui(school_id)),
+    )
     if only_pending:
         q = q.filter(ClinicalAlert.acknowledged_at.is_(None))
     rows = q.order_by(desc(ClinicalAlert.created_at)).limit(200).all()
@@ -947,16 +1165,36 @@ def list_clinical_alerts(
     students = {
         u.id: u for u in db.query(User).filter(User.id.in_(student_ids)).all()
     }
+    # El motivo con que se archivó vive en el registro de movimientos: es parte
+    # de "quién hizo qué y por qué", no un dato del estudiante.
+    vistos = {str(r.id) for r in rows if r.acknowledged_at}
+    motivos: Dict[str, str] = {}
+    if vistos:
+        for rid, payload in (
+            db.query(AuditLog.resource_id, AuditLog.payload)
+            .filter(AuditLog.action == "school_admin.alert_ack", AuditLog.resource_id.in_(vistos))
+            .all()
+        ):
+            if isinstance(payload, dict) and payload.get("reason"):
+                motivos[rid] = payload["reason"]
+    autores = {
+        uid: nombre or correo
+        for uid, nombre, correo in db.query(User.id, User.name, User.email)
+        .filter(User.id.in_({r.acknowledged_by for r in rows if r.acknowledged_by}))
+        .all()
+    }
     return [
         {
             "id": r.id,
+            "acknowledged_by_name": autores.get(r.acknowledged_by),
+            "ack_reason": motivos.get(str(r.id)),
             "student_user_id": r.student_user_id,
             "student_name": students[r.student_user_id].name
             if r.student_user_id in students
             else None,
             "severity": r.severity,
-            "pattern_type": r.pattern_type,
-            "summary": r.summary,
+            "pattern_type": SENALES_PRIORITARIAS if sin_detalle_clinico else r.pattern_type,
+            "summary": None if sin_detalle_clinico else r.summary,
             "source": r.source,
             "acknowledged_at": r.acknowledged_at,
             "case_id": r.case_id,
@@ -978,6 +1216,7 @@ def materialize_alert_from_clinical_analysis(
         .filter(
             ClinicalAlert.student_user_id == student_user_id,
             ClinicalAlert.school_id == school_id,
+            ClinicalAlert.student_user_id.in_(de_aqui(school_id)),
             ClinicalAlert.pattern_type == pattern.get("label", "unknown"),
             ClinicalAlert.severity == pattern.get("severity", "medium"),
             ClinicalAlert.acknowledged_at.is_(None),
@@ -1001,6 +1240,35 @@ def materialize_alert_from_clinical_analysis(
     return alert
 
 
+# Mismos nombres que usa la pantalla (`nombreDeSenal`, en psicologiaApi.ts).
+_NOMBRE_DE_SENAL = {
+    "riesgo_critico": "riesgo crítico",
+    "ansiedad_decision": "ansiedad al decidir",
+    "complacencia_familiar": "decide para complacer a su familia",
+    "bloqueo_exploracion": "bloqueo de exploración",
+    "desalineacion_valor_carrera": "sus valores no coinciden con la carrera",
+    "señales_clinicas": "señales clínicas",
+}
+
+
+SENALES_PRIORITARIAS = "Señales que necesitan atención prioritaria"
+DESCRIPCION_DESDE_ALERTA = "Se creó desde una alerta de la IA: señales que necesitan atención prioritaria."
+# Las dos formas en que se escribió antes, con el nombre de la señal al final.
+_DESCRIPCION_AUTOMATICA = re.compile(
+    r"^(Auto-creado desde alerta clínica · |Se creó desde una alerta de la IA: ).+$"
+)
+
+
+def titulo_neutro(titulo: Optional[str], senal: Optional[str]) -> str:
+    """El título del caso, salvo que sea el nombre de la señal clínica."""
+    limpio = (titulo or "").strip()
+    codigo = (senal or "").strip()
+    nombres = {codigo, codigo.replace("_", " "), *_NOMBRE_DE_SENAL, *_NOMBRE_DE_SENAL.values()}
+    if not limpio or limpio.rstrip(".").lower() in {n.lower() for n in nombres}:
+        return SENALES_PRIORITARIAS
+    return limpio
+
+
 def acknowledge_alert(
     db: DBSession,
     school_id: UUID,
@@ -1014,6 +1282,7 @@ def acknowledge_alert(
         .filter(
             ClinicalAlert.id == alert_id,
             ClinicalAlert.school_id == school_id,
+            ClinicalAlert.student_user_id.in_(de_aqui(school_id)),
         )
         .first()
     )
@@ -1033,10 +1302,13 @@ def acknowledge_alert(
 # ============================================================================
 
 
-def compute_risk_alerts(db: DBSession, school_id: UUID) -> List[Dict[str, Any]]:
+def compute_risk_alerts(
+    db: DBSession, school_id: UUID, *, cohort_id: Optional[UUID] = None
+) -> List[Dict[str, Any]]:
+    solo = del_grupo(cohort_id)
     students = (
         db.query(User)
-        .filter(User.school_id == school_id, User.role == UserRole.STUDENT)
+        .filter(User.school_id == school_id, *solo, User.role == UserRole.STUDENT)
         .all()
     )
     now = datetime.utcnow()
@@ -1074,10 +1346,33 @@ def compute_risk_alerts(db: DBSession, school_id: UUID) -> List[Dict[str, Any]]:
 # ============================================================================
 
 
+def del_grupo(cohort_id: Optional[UUID]) -> list:
+    """Condición extra sobre `User` para quedarse con un grupo · vacía sin grupo.
+
+    Es la misma pertenencia que usa el filtro de la lista de estudiantes, para
+    que el reporte y la lista que abre cuenten a las mismas personas.
+    """
+    if cohort_id is None:
+        return []
+    return [
+        User.id.in_(
+            select(StudentCohortAssignment.student_user_id).where(
+                StudentCohortAssignment.cohort_id == cohort_id
+            )
+        )
+    ]
+
+
 def compute_timeline(
-    db: DBSession, school_id: UUID, *, granularity: str = "weekly", weeks: int = 12
+    db: DBSession,
+    school_id: UUID,
+    *,
+    granularity: str = "weekly",
+    weeks: int = 12,
+    cohort_id: Optional[UUID] = None,
 ) -> List[Dict[str, Any]]:
     """Activity timeline · students_active + tests + profiles + decisions per period."""
+    solo = del_grupo(cohort_id)
     now = datetime.utcnow()
     # Build periods
     periods: List[Tuple[datetime, datetime, str]] = []
@@ -1110,7 +1405,7 @@ def compute_timeline(
         active = (
             db.query(func.count(User.id))
             .filter(
-                User.school_id == school_id,
+                User.school_id == school_id, *solo,
                 User.role == UserRole.STUDENT,
                 User.updated_at >= start,
                 User.updated_at < end,
@@ -1122,7 +1417,7 @@ def compute_timeline(
             db.query(func.count(VocationalTestResult.id))
             .join(User, User.id == VocationalTestResult.user_id)
             .filter(
-                User.school_id == school_id,
+                User.school_id == school_id, *solo,
                 VocationalTestResult.created_at >= start,
                 VocationalTestResult.created_at < end,
             )
@@ -1133,7 +1428,7 @@ def compute_timeline(
             db.query(func.count(ConsolidatedProfileCache.id))
             .join(User, User.id == ConsolidatedProfileCache.user_id)
             .filter(
-                User.school_id == school_id,
+                User.school_id == school_id, *solo,
                 ConsolidatedProfileCache.updated_at >= start,
                 ConsolidatedProfileCache.updated_at < end,
             )
@@ -1144,7 +1439,7 @@ def compute_timeline(
             db.query(func.count(Report.id))
             .join(User, User.id == Report.user_id)
             .filter(
-                User.school_id == school_id,
+                User.school_id == school_id, *solo,
                 Report.created_at >= start,
                 Report.created_at < end,
             )
@@ -1164,17 +1459,20 @@ def compute_timeline(
     return out
 
 
-def compute_funnel(db: DBSession, school_id: UUID) -> List[Dict[str, Any]]:
+def compute_funnel(
+    db: DBSession, school_id: UUID, *, cohort_id: Optional[UUID] = None
+) -> List[Dict[str, Any]]:
+    solo = del_grupo(cohort_id)
     total = (
         db.query(func.count(User.id))
-        .filter(User.school_id == school_id, User.role == UserRole.STUDENT)
+        .filter(User.school_id == school_id, *solo, User.role == UserRole.STUDENT)
         .scalar()
         or 0
     )
     started = (
         db.query(func.count(User.id))
         .filter(
-            User.school_id == school_id,
+            User.school_id == school_id, *solo,
             User.role == UserRole.STUDENT,
             User.onboarding_status != OnboardingStatus.NOT_STARTED,
         )
@@ -1184,7 +1482,7 @@ def compute_funnel(db: DBSession, school_id: UUID) -> List[Dict[str, Any]]:
     student_ids = [
         u.id
         for u in db.query(User.id)
-        .filter(User.school_id == school_id, User.role == UserRole.STUDENT)
+        .filter(User.school_id == school_id, *solo, User.role == UserRole.STUDENT)
         .all()
     ]
     with_tests = 0
@@ -1236,13 +1534,16 @@ def compute_funnel(db: DBSession, school_id: UUID) -> List[Dict[str, Any]]:
     return out
 
 
-def compute_heatmap(db: DBSession, school_id: UUID) -> List[List[int]]:
+def compute_heatmap(
+    db: DBSession, school_id: UUID, *, cohort_id: Optional[UUID] = None
+) -> List[List[int]]:
     """7 rows (Mon..Sun) x 24 cols (hours) of student activity counts."""
+    solo = del_grupo(cohort_id)
     grid = [[0] * 24 for _ in range(7)]
     rows = (
         db.query(VocationalTestResult.created_at)
         .join(User, User.id == VocationalTestResult.user_id)
-        .filter(User.school_id == school_id)
+        .filter(User.school_id == school_id, *solo)
         .filter(VocationalTestResult.created_at >= datetime.utcnow() - timedelta(days=90))
         .all()
     )
@@ -1253,10 +1554,13 @@ def compute_heatmap(db: DBSession, school_id: UUID) -> List[List[int]]:
     return grid
 
 
-def compute_health_score(db: DBSession, school_id: UUID) -> Dict[str, float]:
+def compute_health_score(
+    db: DBSession, school_id: UUID, *, cohort_id: Optional[UUID] = None
+) -> Dict[str, float]:
+    solo = del_grupo(cohort_id)
     students = (
         db.query(User)
-        .filter(User.school_id == school_id, User.role == UserRole.STUDENT)
+        .filter(User.school_id == school_id, *solo, User.role == UserRole.STUDENT)
         .all()
     )
     total = len(students) or 1

@@ -255,7 +255,8 @@ def list_my_sessions(
             duration_min=s.duration_min,
             type=s.type,
             status=s.status,
-            summary=s.summary,
+            # Las que se corrigieron antes pueden conservarlo en la base.
+            summary=None if s.status == "no_show" else s.summary,
             shared_notes=[
                 StudentVisibleNoteOut(
                     id=n.id,

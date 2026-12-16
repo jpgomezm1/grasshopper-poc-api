@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import datetime, timedelta
-from typing import Optional, List
+from datetime import date, datetime, timedelta
+from typing import List, Optional, Union
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -35,6 +35,8 @@ from app.schemas.audit import (
     AuditLogListResponse,
     AuditLogResponse,
 )
+from app.services import auditoria_legible
+from app.services.orientation_session_service import a_utc
 
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -301,6 +303,38 @@ def dashboard_overview(
 
 # ----------------------------- audit log -----------------------------
 
+def _es_un_dia(momento: Union[datetime, date]) -> bool:
+    return not isinstance(momento, datetime)
+
+
+def _dia_de_colombia(momento: Union[datetime, date]) -> datetime:
+    """Un día suelto es el de Colombia (empieza a las 5:00 UTC), no el de UTC."""
+    if _es_un_dia(momento):
+        return datetime(momento.year, momento.month, momento.day, 5)
+    return a_utc(momento)
+
+
+def _nombres_de_recursos(db: DBSession, filas) -> dict:
+    """{id del recurso: nombre} de personas y colegios · el resto se queda con su id."""
+    por_tipo: dict = {"user": [], "school": []}
+    for f in filas:
+        if f.resource_type in por_tipo and f.resource_id:
+            try:
+                por_tipo[f.resource_type].append(UUID(f.resource_id))
+            except ValueError:
+                continue
+    salida = {
+        str(i): nombre or correo
+        for i, nombre, correo in db.query(User.id, User.name, User.email)
+        .filter(User.id.in_(por_tipo["user"]))
+        .all()
+    }
+    salida.update(
+        {str(i): n for i, n in db.query(School.id, School.name).filter(School.id.in_(por_tipo["school"])).all()}
+    )
+    return salida
+
+
 @router.get(
     "/audit-log",
     response_model=AuditLogListResponse,
@@ -315,10 +349,15 @@ def list_audit_log(
     resource_type: Optional[str] = Query(None),
     resource_id: Optional[str] = Query(None),
     user_id: Optional[UUID] = Query(None),
-    since: Optional[datetime] = Query(None),
-    until: Optional[datetime] = Query(None),
+    about: Optional[UUID] = Query(None, description="lo que hizo esta cuenta o lo que le hicieron"),
+    since: Union[datetime, date, None] = Query(None),
+    until: Union[datetime, date, None] = Query(None, description="un día sin hora incluye el día entero"),
+    category: Optional[str] = Query(None),
+    texto: Optional[str] = Query(None, alias="q", max_length=200),
 ):
     _ensure_super_admin(current_user)
+    if category and category not in auditoria_legible.CATEGORIAS:
+        raise HTTPException(status_code=422, detail="Esa categoría no existe.")
 
     q = db.query(AuditLog)
     if action:
@@ -329,10 +368,41 @@ def list_audit_log(
         q = q.filter(AuditLog.resource_id == resource_id)
     if user_id:
         q = q.filter(AuditLog.user_id == user_id)
+    if about:
+        q = q.filter(or_(AuditLog.user_id == about, AuditLog.resource_id == str(about)))
     if since:
-        q = q.filter(AuditLog.created_at >= since)
+        q = q.filter(AuditLog.created_at >= _dia_de_colombia(since))
     if until:
-        q = q.filter(AuditLog.created_at <= until)
+        if _es_un_dia(until):
+            # "hasta el 10" incluye todo el 10.
+            q = q.filter(AuditLog.created_at < _dia_de_colombia(until) + timedelta(days=1))
+        else:
+            q = q.filter(AuditLog.created_at <= _dia_de_colombia(until))
+    if texto and texto.strip():
+        like = f"%{texto.strip()}%"
+        personas = [
+            i
+            for (i,) in db.query(User.id)
+            .filter(or_(User.name.ilike(like), User.email.ilike(like)))
+            .limit(200)
+            .all()
+        ]
+        colegios = [i for (i,) in db.query(School.id).filter(School.name.ilike(like)).limit(200).all()]
+        q = q.filter(
+            or_(
+                AuditLog.action.in_(auditoria_legible.acciones_que_dicen(texto)),
+                AuditLog.user_id.in_(personas),
+                AuditLog.resource_id.in_([str(i) for i in personas + colegios]),
+            )
+        )
+
+    cat = auditoria_legible.categoria_sql()
+    por_categoria = {
+        c: int(n)
+        for c, n in q.with_entities(cat.label("c"), func.count(AuditLog.id)).group_by("c").all()
+    }
+    if category:
+        q = q.filter(cat == category)
 
     total = q.count()
     rows = (
@@ -345,14 +415,21 @@ def list_audit_log(
     # batch user emails
     user_ids = {r.user_id for r in rows if r.user_id}
     email_map: dict = {}
+    nombre_map: dict = {}
     if user_ids:
-        for u in db.query(User.id, User.email).filter(User.id.in_(user_ids)).all():
+        for u in db.query(User.id, User.email, User.name).filter(User.id.in_(user_ids)).all():
             email_map[u.id] = u.email
+            nombre_map[u.id] = u.name or u.email
+    recursos = _nombres_de_recursos(db, rows)
 
     items = []
     for r in rows:
         items.append(
             AuditLogResponse(
+                user_name=nombre_map.get(r.user_id),
+                label=auditoria_legible.etiqueta(r.action),
+                category=auditoria_legible.categoria(r.action),
+                resource_name=recursos.get(r.resource_id),
                 id=r.id,
                 user_id=r.user_id,
                 user_email=email_map.get(r.user_id) if r.user_id else None,
@@ -369,6 +446,7 @@ def list_audit_log(
     total_pages = max(1, math.ceil(total / page_size)) if total else 0
     return AuditLogListResponse(
         items=items,
+        by_category=por_categoria,
         total=total,
         page=page,
         page_size=page_size,

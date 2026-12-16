@@ -89,6 +89,8 @@ class LicenseResponse(BaseModel):
     notes: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+    # Sigue «active» en la base, pero ya rige otra más nueva.
+    replaced: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

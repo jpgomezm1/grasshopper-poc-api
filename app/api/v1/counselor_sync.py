@@ -67,6 +67,8 @@ class ReporteOut(BaseModel):
     # Sólo para el buzón del colegio · el estudiante ya sabe quién es.
     student_name: Optional[str] = None
     student_grade: Optional[int] = None
+    # Para abrir su ficha. Vacío si ya no está en ese colegio: no podrían verla.
+    student_user_id: Optional[UUID] = None
 
 
 def _a_salida(r: CounselorSyncReport, *, con_estudiante: bool = False) -> ReporteOut:
@@ -78,6 +80,11 @@ def _a_salida(r: CounselorSyncReport, *, con_estudiante: bool = False) -> Report
         read_at=r.read_at.isoformat() if r.read_at else None,
         student_name=(r.student.name if con_estudiante and r.student else None),
         student_grade=(r.student.grade if con_estudiante and r.student else None),
+        student_user_id=(
+            r.student_user_id
+            if con_estudiante and r.student and r.student.school_id == r.school_id
+            else None
+        ),
     )
 
 

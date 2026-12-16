@@ -70,6 +70,7 @@ from app.schemas.commercial import (
     TodayResponse,
 )
 from app.services import commercial_service
+from app.services.alcance import al_alcance
 
 router = APIRouter(prefix="/admin/commercial", tags=["Commercial"])
 
@@ -117,10 +118,15 @@ def _require_super_admin(user: User) -> None:
         )
 
 
-def _resolve_lead(db: DBSession, lead_user_id: UUID) -> User:
+def _resolve_lead(db: DBSession, lead_user_id: UUID, actor: User) -> User:
+    """La persona, si quien pregunta puede verla · la regla de la ficha del CRM."""
     lead = db.query(User).filter(User.id == lead_user_id).first()
     if lead is None:
-        raise HTTPException(status_code=404, detail="lead not found")
+        raise HTTPException(status_code=404, detail="No encontramos a esa persona.")
+    if not al_alcance(db, actor, lead):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a esta persona."
+        )
     return lead
 
 
@@ -156,7 +162,7 @@ def assign_lead(
     # Decisión JP 2026-05-04: solo super_admin asigna manualmente
     # · gh_commercial / gh_advisor reciben asignación pero no la cambian
     _require_super_admin(current_user)
-    lead = _resolve_lead(db, lead_user_id)
+    lead = _resolve_lead(db, lead_user_id, current_user)
     to_user: Optional[User] = None
     if body.to_user_id is not None:
         to_user = db.query(User).filter(User.id == body.to_user_id).first()
@@ -193,7 +199,7 @@ def handoff_lead(
 ):
     # Decisión JP 2026-05-04: solo super_admin transfiere leads
     _require_super_admin(current_user)
-    lead = _resolve_lead(db, lead_user_id)
+    lead = _resolve_lead(db, lead_user_id, current_user)
     to_user = db.query(User).filter(User.id == body.to_user_id).first()
     if to_user is None:
         raise HTTPException(status_code=404, detail="assignee not found")
@@ -277,7 +283,7 @@ def get_lead_tags(
     current_user: User = Depends(get_current_user),
 ):
     _require_team(current_user)
-    _resolve_lead(db, lead_user_id)
+    _resolve_lead(db, lead_user_id, current_user)
     tags = commercial_service.get_lead_tags(db, lead_user_id=lead_user_id)
     return {"lead_user_id": lead_user_id, "tags": tags}
 
@@ -291,7 +297,7 @@ def set_lead_tags(
     current_user: User = Depends(get_current_user),
 ):
     _require_team(current_user)
-    _resolve_lead(db, lead_user_id)
+    _resolve_lead(db, lead_user_id, current_user)
     tags = commercial_service.set_lead_tags(
         db,
         actor=current_user,
@@ -390,7 +396,7 @@ def list_comments(
     current_user: User = Depends(get_current_user),
 ):
     _require_team(current_user)
-    _resolve_lead(db, lead_user_id)
+    _resolve_lead(db, lead_user_id, current_user)
     return commercial_service.list_comments(db, lead_user_id=lead_user_id)
 
 
@@ -407,7 +413,7 @@ def create_comment(
     current_user: User = Depends(get_current_user),
 ):
     _require_team(current_user)
-    _resolve_lead(db, lead_user_id)
+    _resolve_lead(db, lead_user_id, current_user)
     row = commercial_service.create_comment(
         db,
         actor=current_user,
@@ -447,6 +453,7 @@ def patch_comment(
     c = db.query(LeadComment).filter(LeadComment.id == comment_id).first()
     if c is None:
         raise HTTPException(status_code=404, detail="comment not found")
+    _resolve_lead(db, c.lead_user_id, current_user)
     try:
         c = commercial_service.patch_comment(
             db, actor=current_user, comment=c, body=body.body
@@ -479,6 +486,7 @@ def delete_comment(
     c = db.query(LeadComment).filter(LeadComment.id == comment_id).first()
     if c is None:
         raise HTTPException(status_code=404, detail="comment not found")
+    _resolve_lead(db, c.lead_user_id, current_user)
     try:
         commercial_service.delete_comment(db, actor=current_user, comment=c)
     except PermissionError:
@@ -501,9 +509,9 @@ def lead_activity(
     current_user: User = Depends(get_current_user),
 ):
     _require_team(current_user)
-    _resolve_lead(db, lead_user_id)
+    _resolve_lead(db, lead_user_id, current_user)
     return commercial_service.build_activity_timeline(
-        db, lead_user_id=lead_user_id, limit=limit
+        db, lead_user_id=lead_user_id, limit=limit, viewer=current_user
     )
 
 
@@ -543,7 +551,7 @@ def lead_benchmarks(
     current_user: User = Depends(get_current_user),
 ):
     _require_team(current_user)
-    lead = _resolve_lead(db, lead_user_id)
+    lead = _resolve_lead(db, lead_user_id, current_user)
     return commercial_service.build_benchmarks(db, lead=lead)
 
 

@@ -67,8 +67,42 @@ class GhStudentSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    # Solo en el listado · las sesiones son las que esta persona lleva.
+    last_session_at: Optional[datetime] = None
+    next_session_at: Optional[datetime] = None
+    open_sessions_overdue: int = 0
+    critical_risk: Optional[bool] = None
+
     class Config:
         from_attributes = True
+
+
+class GhAcudiente(BaseModel):
+    name: Optional[str] = None
+    relationship: str  # mother | father | guardian | other
+
+
+class GhPasoDeAvance(BaseModel):
+    titulo: str
+    hecho: bool
+
+
+class GhAvance(BaseModel):
+    porcentaje: int
+    hechos: int
+    total: int
+    pasos: List[GhPasoDeAvance]
+
+
+class GhStudentDetail(GhStudentSummary):
+    """La ficha · lo que el listado no trae."""
+
+    # Solo si pidió que lo contacten, que es cuando su teléfono ya le llega a la
+    # asesoría por las solicitudes. El super admin lo ve siempre.
+    phone: Optional[str] = None
+    grade: Optional[int] = None
+    parents: List[GhAcudiente] = Field(default_factory=list)
+    avance: Optional[GhAvance] = None
 
 
 class GhStudentListResponse(BaseModel):

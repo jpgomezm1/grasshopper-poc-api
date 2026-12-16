@@ -43,6 +43,7 @@ from app.schemas.crm import (
     CrmRegenerateAnalysisRequest,
 )
 from app.services import crm_service
+from app.services.reportes_colegio import celda
 from app.services.crm_service import (
     InvalidPipelineTransitionError,
     StaleOpportunityError,
@@ -64,6 +65,17 @@ def _require_crm_access(user: User) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Forbidden · only super_admin or gh_commercial can access CRM.",
         )
+
+
+def _encargado(valor: Optional[str], quien: User) -> Optional[str]:
+    if not valor or valor == "none":
+        return valor or None
+    if valor == "me":
+        return str(quien.id)
+    try:
+        return str(UUID(valor))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Ese filtro no es válido.")
 
 
 def _resolve_target_user(db: DBSession, user_id: UUID) -> User:
@@ -113,10 +125,12 @@ def list_leads(
         "score_desc",
         regex="^(score_desc|score_asc|created_desc|created_asc|last_activity_desc)$",
     ),
+    assigned: Optional[str] = Query(None, description="me | none | id de quien lo lleva"),
 ):
     _require_crm_access(current_user)
     return crm_service.list_leads(
         db,
+        assigned=_encargado(assigned, current_user),
         origin=origin if origin in ("grasshopper", "school_radar") else None,
         pipeline_status=pipeline_status,
         score_band_filter=score_band,
@@ -180,11 +194,13 @@ def export_leads(
     score_max: Optional[int] = Query(None, ge=0, le=100),
     school_id: Optional[UUID] = Query(None),
     search: Optional[str] = Query(None, max_length=120),
+    assigned: Optional[str] = Query(None, description="me | none | id de quien lo lleva"),
 ):
     _require_crm_access(current_user)
     # Pull a wide page · avoid streaming massive datasets in this iteration.
     listing = crm_service.list_leads(
         db,
+        assigned=_encargado(assigned, current_user),
         origin=origin if origin in ("grasshopper", "school_radar") else None,
         pipeline_status=pipeline_status,
         score_band_filter=score_band,
@@ -217,6 +233,11 @@ def export_leads(
     ]
 
     def _row(item) -> list:
+        # El nombre lo escribe cualquiera en /register: sin esto, "=HYPERLINK(…)"
+        # quedaba como fórmula viva en el archivo del equipo.
+        return [celda(v) for v in _valores(item)]
+
+    def _valores(item) -> list:
         return [
             str(item.user_id),
             item.email,

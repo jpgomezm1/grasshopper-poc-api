@@ -126,7 +126,8 @@ def test_los_grupos_pequenos_se_juntan_o_se_ocultan_y_nunca_sale_un_correo(app_d
         r = c.get("/api/v1/school/me/tablero", headers=h)
     t = r.json()
     assert t["suficientes"] is True and t["participantes"] == 8
-    assert t["por_etapa"] == [{"categoria": "11°", "personas": 6}]  # los 2 de 10° no salen
+    # La etapa del recorrido, no el grado: presentación hecha y ningún test.
+    assert t["por_etapa"] == [{"categoria": "Conociéndose", "personas": 8}]
     assert t["destino"] == [{"categoria": "En Colombia", "personas": 6}]
     assert t["avance"]["completaron_la_conversacion_inicial"] == 8
     assert "@" not in r.text

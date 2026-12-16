@@ -232,7 +232,7 @@ def test_lista_y_ficha_sin_nada_comercial_ni_ia(app_with_db, frontera_envenenada
     assert ficha["url_fuente"] == "https://utoronto.ca/psico"
     datos = ficha["institucion_datos"]
     assert datos["idioma"] == "IELTS 6.5 · TOEFL 100"
-    assert datos["requisitos"] == ["Bachillerato completo", "promedio: 4.0/5"]
+    assert datos["requisitos"] == ["Bachillerato completo", "Promedio: 4.0/5"]
     assert datos["costo_estimado"]["matricula"]["moneda"] == "CAD"
     assert [o["nombre"] for o in ficha["otros_de_la_institucion"]] == ["Veterinary Medicine"]
 

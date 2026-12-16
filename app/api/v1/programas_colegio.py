@@ -189,6 +189,25 @@ def _item(p: ProgramaInvestigado) -> ProgramaColegio:
     )
 
 
+# Las claves que escribe el panel del catálogo (`gpa`, `exam`…), como se leen.
+_NOMBRE_DEL_REQUISITO = {
+    "gpa": "Promedio",
+    "exam": "Examen",
+    "interview": "Entrevista",
+    "courses": "Materias previas",
+    "language": "Idioma",
+    "english": "Inglés",
+    "documents": "Documentos",
+    "notes": "Notas",
+}
+
+
+def _nombre_del_requisito(clave: Any) -> str:
+    texto = str(clave).strip()
+    nombre = _NOMBRE_DEL_REQUISITO.get(texto.lower()) or texto.replace("_", " ")
+    return nombre[:1].upper() + nombre[1:]
+
+
 def _requisitos_legibles(valor: Any) -> List[str]:
     """`academic_requirements` es JSON libre del importador · a frases sueltas.
 
@@ -199,10 +218,14 @@ def _requisitos_legibles(valor: Any) -> List[str]:
     def _texto(x: Any) -> Optional[str]:
         if isinstance(x, str):
             return x.strip() or None
-        if isinstance(x, (int, float)) and not isinstance(x, bool):
-            return str(x)
+        if isinstance(x, bool):
+            return "sí" if x else "no"
+        if isinstance(x, (int, float)):
+            return f"{x:g}".replace(".", ",")
+        if isinstance(x, list):
+            return ", ".join(t for t in map(_texto, x) if t) or None
         if isinstance(x, dict):
-            partes = [f"{k}: {t}" for k, v in x.items() if (t := _texto(v))]
+            partes = [f"{_nombre_del_requisito(k)}: {t}" for k, v in x.items() if (t := _texto(v))]
             return "; ".join(partes) or None
         return None
 
@@ -211,7 +234,7 @@ def _requisitos_legibles(valor: Any) -> List[str]:
     if isinstance(valor, list):
         return [t for t in (_texto(x) for x in valor) if t][:12]
     if isinstance(valor, dict):
-        return [f"{k}: {t}" for k, v in valor.items() if (t := _texto(v))][:12]
+        return [f"{_nombre_del_requisito(k)}: {t}" for k, v in valor.items() if (t := _texto(v))][:12]
     t = _texto(valor)
     return [t] if t else []
 

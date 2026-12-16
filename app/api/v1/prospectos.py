@@ -70,8 +70,21 @@ def _filtros(
     desde: Optional[datetime] = Query(None),
     hasta: Optional[datetime] = Query(None),
     limite: int = Query(200, ge=1, le=1000),
+    q: Optional[str] = Query(None, max_length=120, description="nombre, correo o teléfono"),
 ) -> Dict[str, Any]:
-    return dict(fuente=fuente, banda=banda, ruta=ruta, estado=estado, desde=desde, hasta=hasta, limite=limite)
+    return dict(
+        fuente=fuente, banda=banda, ruta=ruta, estado=estado, desde=desde, hasta=hasta,
+        limite=limite, buscar=q,
+    )
+
+
+def _filtros_auditables(filtros: Dict[str, Any]) -> Dict[str, Any]:
+    """Los filtros, menos el texto buscado: suele ser el correo o el teléfono de
+    una persona, y el registro de movimientos no es sitio para guardarlo."""
+    return {
+        **{k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in filtros.items() if k != "buscar"},
+        **({"con_busqueda": True} if filtros.get("buscar") else {}),
+    }
 
 
 @router.get("", response_model=List[ProspectoItem])
@@ -87,7 +100,7 @@ def listar(
     log_action(
         db, user=current_user, action="prospectos.consultados", resource_type="prospecto",
         payload={
-            **{k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in filtros.items()},
+            **_filtros_auditables(filtros),
             "resultados": len(lista),
         },
     )
@@ -110,7 +123,7 @@ def exportar_csv(
     csv.writer(salida).writerows(svc.a_filas_csv(svc.listar(db, **filtros)))
     log_action(
         db, user=current_user, action="prospectos.exportados", resource_type="prospecto",
-        payload={k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in filtros.items()},
+        payload=_filtros_auditables(filtros),
     )
     nombre = f"prospectos_{datetime.utcnow():%Y-%m-%d}.csv"
     return Response(

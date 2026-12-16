@@ -31,6 +31,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.models import (
+    Cohort,
     ConsolidatedProfileCache,
     JournalEntry,
     JournalEntryType,
@@ -40,12 +41,14 @@ from app.db.models import (
     SavedOferta,
     School,
     Session as JourneySession,
+    StudentCohortAssignment,
     User,
     UserRole,
     VocationalTestResult,
 )
 from app.schemas.school_panel import (
     CohortBucket,
+    InteresDelColegio,
     CohortReportsResponse,
     JournalEntrySummary,
     LicenseSnapshot,
@@ -57,6 +60,8 @@ from app.schemas.school_panel import (
     TopProgramHit,
 )
 from app.services.license_service import _current_active_license
+from app.services.psychometrics_service import _mbti_type
+from app.services.tablero_anonimo_service import NOMBRE_RIASEC, _letra_dominante
 from app.data.nombres_de_carreras import nombre_de_carrera
 
 
@@ -256,10 +261,12 @@ def _pct(sig: Dict[str, Any]) -> int:
 
 
 def build_dashboard_kpis(
-    db: DBSession, school: School, refresh: bool = False
+    db: DBSession, school: School, refresh: bool = False, cohort_id: Optional[UUID] = None
 ) -> SchoolDashboardKpis:
     """KPIs of the school. Cached 5 min in-process per school_id."""
-    key = str(school.id)
+    from app.services.school_admin_service import del_grupo
+
+    key = f"{school.id}:{cohort_id or ''}"
     now_t = time.time()
     if not refresh:
         hit = _DASHBOARD_CACHE.get(key)
@@ -270,7 +277,7 @@ def build_dashboard_kpis(
 
     students = (
         db.query(User)
-        .filter(User.school_id == school.id, User.role == UserRole.STUDENT)
+        .filter(User.school_id == school.id, User.role == UserRole.STUDENT, *del_grupo(cohort_id))
         .all()
     )
     student_ids = [u.id for u in students]
@@ -300,7 +307,11 @@ def build_dashboard_kpis(
     reports_30d = (
         db.query(func.count(Report.id))
         .join(User, User.id == Report.user_id)
-        .filter(User.school_id == school.id, Report.created_at >= now - timedelta(days=30))
+        .filter(
+            User.school_id == school.id,
+            Report.created_at >= now - timedelta(days=30),
+            *del_grupo(cohort_id),
+        )
         .scalar()
         or 0
     )
@@ -406,9 +417,11 @@ def build_dashboard_kpis(
 
 
 def build_cohort_reports(
-    db: DBSession, school: School, refresh: bool = False
+    db: DBSession, school: School, refresh: bool = False, cohort_id: Optional[UUID] = None
 ) -> CohortReportsResponse:
-    key = str(school.id)
+    from app.services.school_admin_service import del_grupo
+
+    key = f"{school.id}:{cohort_id or ''}"
     now_t = time.time()
     if not refresh:
         hit = _REPORTS_CACHE.get(key)
@@ -418,7 +431,7 @@ def build_cohort_reports(
     now = datetime.utcnow()
     students = (
         db.query(User)
-        .filter(User.school_id == school.id, User.role == UserRole.STUDENT)
+        .filter(User.school_id == school.id, User.role == UserRole.STUDENT, *del_grupo(cohort_id))
         .all()
     )
     student_ids = [u.id for u in students]
@@ -457,16 +470,23 @@ def build_cohort_reports(
                 )
             )
 
+    letra_de: Dict[UUID, str] = {}
     # holland + mbti distribution from tests
     if student_ids:
         rows = (
-            db.query(VocationalTestResult.test_id, VocationalTestResult.scores)
+            db.query(VocationalTestResult.test_id, VocationalTestResult.scores, VocationalTestResult.user_id)
             .filter(VocationalTestResult.user_id.in_(student_ids))
+            # Si alguien hizo dos tests de intereses, cuenta el más reciente.
+            .order_by(VocationalTestResult.created_at.asc())
             .all()
         )
         test_popularity: Counter = Counter()
-        for test_id, scores in rows:
+        for test_id, scores, user_id in rows:
             test_popularity[test_id] += 1
+            if test_id in ("riasec", "holland", "istrong"):
+                letra = _letra_dominante(scores)
+                if letra:
+                    letra_de[user_id] = letra
             if test_id in ("riasec", "holland", "istrong") and isinstance(scores, dict):
                 if isinstance(scores.get("holland_code"), str):
                     code = scores["holland_code"][:3].upper()
@@ -482,9 +502,9 @@ def build_cohort_reports(
                         if code:
                             holland_counter[code] += 1
             elif test_id == "mbti" and isinstance(scores, dict):
-                mtype = scores.get("type") or scores.get("mbti_type")
-                if isinstance(mtype, str) and len(mtype) == 4:
-                    mbti_counter[mtype.upper()] += 1
+                mtype = _mbti_type(scores)
+                if mtype:
+                    mbti_counter[mtype] += 1
     else:
         test_popularity = Counter()
 
@@ -510,12 +530,21 @@ def build_cohort_reports(
             CohortBucket(code=k, label=k, count=int(v))
             for k, v in holland_counter.most_common(10)
         ],
+        intereses=[
+            InteresDelColegio(letra=k, nombre=NOMBRE_RIASEC[k], estudiantes=n)
+            for k, n in Counter(letra_de.values()).most_common()
+        ],
         distribution_mbti=[
             CohortBucket(code=k, label=k, count=int(v))
             for k, v in mbti_counter.most_common(8)
         ],
         completion_rate_pct=round(completion_rate, 2),
         avg_tests_per_student=round(avg_tests, 2),
+        tests_sin_perfil=sum(
+            1
+            for s in signals.values()
+            if s.get("tests_completed_count", 0) >= 1 and not s.get("has_consolidated_profile")
+        ),
         most_popular_tests=[
             CohortBucket(code=t, label=t.upper(), count=int(c))
             for t, c in test_popularity.most_common(10)
@@ -533,10 +562,10 @@ def build_cohort_reports(
 
 
 def invalidate_cache(school_id: UUID) -> None:
-    """Drop both caches for the given school."""
-    key = str(school_id)
-    _DASHBOARD_CACHE.pop(key, None)
-    _REPORTS_CACHE.pop(key, None)
+    """Drop both caches for the given school (all its groups included)."""
+    for cache in (_DASHBOARD_CACHE, _REPORTS_CACHE):
+        for key in [k for k in cache if k.startswith(f"{school_id}:")]:
+            cache.pop(key, None)
 
 
 # ============================================================================
@@ -566,6 +595,36 @@ def build_student_row(
         invited_at=user.created_at,
         created_at=user.created_at,
     )
+
+
+def grupo_de(
+    db: DBSession, school_id: UUID, user_ids: List[UUID]
+) -> Dict[UUID, Tuple[UUID, str]]:
+    """{estudiante: (grupo, nombre)} · el más reciente si está en varios."""
+    if not user_ids:
+        return {}
+    return {
+        uid: (gid, rotulo)
+        for uid, gid, rotulo in (
+            db.query(StudentCohortAssignment.student_user_id, Cohort.id, Cohort.label)
+            .join(Cohort, Cohort.id == StudentCohortAssignment.cohort_id)
+            .filter(
+                StudentCohortAssignment.student_user_id.in_(user_ids),
+                Cohort.school_id == school_id,
+                Cohort.archived_at.is_(None),
+            )
+            .order_by(StudentCohortAssignment.assigned_at.asc())
+            .all()
+        )
+    }
+
+
+def _edad(user: User) -> Optional[int]:
+    if not user.birthdate:
+        return None
+    hoy = datetime.utcnow().date()
+    nacio = user.birthdate
+    return hoy.year - nacio.year - ((hoy.month, hoy.day) < (nacio.month, nacio.day))
 
 
 # ============================================================================
@@ -616,9 +675,10 @@ def build_student_detail(
                     program_id=str(
                         rec.get("program_id") or rec.get("id") or rec.get("slug") or ""
                     ),
-                    name=rec.get("name") or rec.get("title"),
-                    fit_score=rec.get("fit_score") or rec.get("score"),
-                    rationale=rec.get("rationale") or rec.get("why"),
+                    # Los nombres con que los guarda `RecommendedProgram`.
+                    name=rec.get("program_name") or rec.get("name"),
+                    fit_score=rec.get("match_score", rec.get("fit_score")),
+                    rationale=rec.get("why_match") or rec.get("rationale"),
                 )
             )
 
@@ -673,7 +733,21 @@ def build_student_detail(
     )
     saved = [str(r[0]) for r in saved_rows]
 
+    grupo = grupo_de(db, user.school_id, [user.id]).get(user.id, (None, None))
+    ultimo_reporte = (
+        db.query(Report.id, Report.created_at)
+        .filter(Report.user_id == user.id)
+        .order_by(Report.created_at.desc())
+        .first()
+    )
+
     return StudentDetailResponse(
+        grade=user.grade,
+        age=_edad(user),
+        cohort_id=grupo[0],
+        cohort_label=grupo[1],
+        last_report_id=ultimo_reporte[0] if ultimo_reporte else None,
+        last_report_at=ultimo_reporte[1] if ultimo_reporte else None,
         id=user.id,
         email=user.email,
         name=user.name,

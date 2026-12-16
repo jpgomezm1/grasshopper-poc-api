@@ -25,13 +25,14 @@ from typing import Any, Dict, List, Optional
 
 MINIMO = 5
 
-NOMBRE_TRAMO = {
-    "grado_9": "9°",
-    "grado_10": "10°",
-    "grado_11": "11°",
-    "grado_12": "12°",
-    "profesional": "Profesional",
-    None: "Sin dato",
+# En qué va cada persona, con los pasos que de verdad hizo (`avance_service`).
+# En el orden del recorrido, que es el orden en que se muestran.
+NOMBRE_ETAPA = {
+    "sin_empezar": "Sin empezar",
+    "conociendose": "Conociéndose",
+    "explorando": "Explorando",
+    "decidiendo": "Decidiendo",
+    "preparandose": "Preparándose",
 }
 NOMBRE_RIASEC = {
     "R": "Realista (hacer y construir)",
@@ -67,6 +68,29 @@ def _desglose(conteo: Counter, nombres: Dict[Any, str]) -> List[Dict[str, Any]]:
     return filas
 
 
+def etapa_de(avance: Any, *, empezo: bool, aplica: bool) -> str:
+    """La etapa más avanzada a la que llegó.
+
+    - Preparándose: ya tiene al menos una aplicación a una universidad.
+    - Decidiendo: ya tiene una ruta activa.
+    - Explorando: terminó su presentación y los tests de su grado.
+    - Conociéndose: empezó, y le falta algo de eso.
+    """
+    if aplica:
+        return "preparandose"
+    hechos = {p.id for p in avance.pasos if p.hecho}
+    if "rutas" in hechos:
+        return "decidiendo"
+    conocerse = {
+        p.id
+        for p in avance.pasos
+        if p.id in ("onboarding", "primer-test", "mas-tests") or p.id.startswith("test:")
+    }
+    if conocerse <= hechos:
+        return "explorando"
+    return "conociendose" if empezo or hechos else "sin_empezar"
+
+
 def _letra_dominante(scores: Any) -> Optional[str]:
     """La letra RIASEC más alta · mismo criterio que `school_panel_service`."""
     if not isinstance(scores, dict):
@@ -84,8 +108,14 @@ def _letra_dominante(scores: Any) -> Optional[str]:
 
 
 def armar(db: Any, school: Any) -> Dict[str, Any]:
-    from app.db.models import OnboardingStatus, User, UserRole, VocationalTestResult
-    from app.services import permisos_service
+    from app.db.models import (
+        AplicacionUniversidad,
+        OnboardingStatus,
+        User,
+        UserRole,
+        VocationalTestResult,
+    )
+    from app.services import avance_service
 
     personas = (
         db.query(User)
@@ -118,6 +148,28 @@ def armar(db: Any, school: Any) -> Dict[str, Any]:
             if letra:
                 letra_por_persona[user_id] = letra
 
+    avances = avance_service.avances_de(db, personas)
+    aplican = {
+        u
+        for (u,) in db.query(AplicacionUniversidad.user_id)
+        .filter(AplicacionUniversidad.user_id.in_(ids))
+        .distinct()
+        .all()
+    }
+    etapas = _desglose(
+        Counter(
+            etapa_de(
+                avances[p.id],
+                empezo=p.onboarding_status != OnboardingStatus.NOT_STARTED,
+                aplica=p.id in aplican,
+            )
+            for p in personas
+        ),
+        NOMBRE_ETAPA,
+    )
+    orden = [*NOMBRE_ETAPA.values(), "Otros"]
+    etapas.sort(key=lambda f: orden.index(f["categoria"]))
+
     def respuesta(p, clave):
         r = p.onboarding_answers or {}
         return r.get(clave) if isinstance(r, dict) else None
@@ -130,7 +182,7 @@ def armar(db: Any, school: Any) -> Dict[str, Any]:
             "hicieron_al_menos_un_test": con_tests,
             "midieron_su_ingles": sum(1 for p in personas if p.english_test_completed),
         },
-        "por_etapa": _desglose(Counter(permisos_service.tramo_de(p) for p in personas), NOMBRE_TRAMO),
+        "por_etapa": etapas,
         "intereses": _desglose(Counter(letra_por_persona.values()), NOMBRE_RIASEC),
         "destino": _desglose(Counter(respuesta(p, "international_interest") for p in personas), NOMBRE_DESTINO),
         "ingles": _desglose(

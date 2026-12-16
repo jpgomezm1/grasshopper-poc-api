@@ -61,7 +61,7 @@ from app.schemas.school_admin import (
     ParentTimelineMilestone,
     ParentTimelineResponse,
 )
-from app.services import school_admin_service
+from app.services import mensajes_colegio, school_admin_service
 
 logger = logging.getLogger(__name__)
 
@@ -573,9 +573,12 @@ def parent_messages(
             SchoolMassMessage.audience.in_(("parents", "both")),
         )
         .order_by(desc(SchoolMassMessage.sent_at))
-        .limit(200)
+        .limit(500)
         .all()
     )
+    # Un mensaje para 11A no es asunto de la familia de 9B.
+    para = mensajes_colegio.hijos_a_los_que_va(db, user.id, rows)
+    rows = [m for m in rows if m.id in para][:200]
     if not rows:
         return ParentMessagesResponse(items=[], unread=0)
 
@@ -610,6 +613,7 @@ def parent_messages(
             body=m.body,
             sent_at=m.sent_at,
             is_read=(m.id in read_set),
+            about=[n for n in para[m.id] if n] if (m.cohort_id or m.grade) else [],
         )
         for m in rows
     ]
@@ -631,11 +635,12 @@ def parent_mark_message_read(
     )
     if not msg:
         raise HTTPException(status_code=404, detail="Mensaje no encontrado.")
-    school_ids = _children_school_ids(db, user.id)
-    if msg.school_id not in school_ids and user.role != UserRole.SUPER_ADMIN:
-        raise HTTPException(status_code=403, detail="Sin acceso a este mensaje.")
-    if msg.audience not in ("parents", "both") and user.role != UserRole.SUPER_ADMIN:
-        raise HTTPException(status_code=403, detail="Mensaje no audiencia parents.")
+    if (
+        user.role != UserRole.SUPER_ADMIN
+        and msg.id not in mensajes_colegio.hijos_a_los_que_va(db, user.id, [msg])
+    ):
+        # 404 y no 403: confirmar que existe un mensaje para otros ya es contar algo.
+        raise HTTPException(status_code=404, detail="Mensaje no encontrado.")
     existing = (
         db.query(SchoolMassMessageRead)
         .filter(
@@ -763,6 +768,11 @@ def parent_legal_history(
         # not signed · check if a sibling (same school+type) IS signed AND this
         # one is newer → requires re-sign.
         siblings = docs_by_key.get((d.school_id, d.type), [])
+        # Una versión reemplazada ya no se firma: solo queda pendiente la última.
+        # "other" no es un documento sino varios (no tienen nombre propio): ahí no
+        # se puede saber cuál reemplaza a cuál, y callar uno sin firmar es peor.
+        if d.type != "other" and siblings[0].id != d.id:
+            continue
         signed_sibling = next(
             (s for s in siblings if s.id in signed_doc_ids), None
         )

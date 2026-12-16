@@ -62,6 +62,9 @@ def a_quien_avisar(db: Any, hoy: Optional[date] = None) -> List[dict]:
 
 
 def enviar(aviso: dict) -> None:
+    from html import escape
+
+    from app.services import plantilla_correo
     from app.services.email_service import send_email
 
     u = aviso["user"]
@@ -69,12 +72,15 @@ def enviar(aviso: dict) -> None:
     send_email(
         to=u.email,
         subject=f"Tu plan {nombre_plan} de Mentoring vence en {aviso['dias']} días",
-        html_body=(
-            f"<p>Hola{(' ' + u.name.split()[0]) if u.name else ''}:</p>"
-            f"<p>Tu plan {nombre_plan} vence el {aviso['hasta']:%d/%m/%Y}. Si quieres renovarlo, "
-            "escríbele a tu asesor o responde este correo.</p>"
-            "<p>Lo que ya hiciste en Mentoring (tus tests y tu hoja de vida) sigue siendo tuyo.</p>"
-            "<p>Hopper, de Mentoring</p>"
+        html_body=plantilla_correo.armar(
+            titulo=f"Tu plan {nombre_plan} vence en {aviso['dias']} días",
+            parrafos=[
+                f"Hola{(' ' + escape(u.name.split()[0])) if (u.name or '').strip() else ''}:",
+                f"Tu plan {nombre_plan} vence el {aviso['hasta']:%d/%m/%Y}. Si quieres renovarlo, "
+                "escríbele a tu asesor o responde este correo.",
+                "Lo que ya hiciste en Mentoring (tus tests y tu hoja de vida) sigue siendo tuyo.",
+                "Hopper, de Mentoring",
+            ],
         ),
     )
 

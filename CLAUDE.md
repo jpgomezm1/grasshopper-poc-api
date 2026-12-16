@@ -125,7 +125,7 @@ arriba del repo. Índigo `#47368C`, magenta `#BB388B`, Outfit y Lato. Sin naranj
   del remitente. Está pendiente con el cliente.
 - **El logo** va en la portada de `report_pdf.html` (`mentoring_logo.png`, `DEFAULT_LOGO_PATH`
   en `pdf_service.py`), en PNG a propósito: no hay forma de probar WeasyPrint en local. En los
-  correos va en texto (`brand.MARCA_CORREO`), porque salen sin imágenes remotas. Siempre con el
+  correos va en texto (`plantilla_correo.armar`, la única plantilla), porque salen sin imágenes remotas. Siempre con el
   endoso "by grasshopper".
 
 ---

@@ -25,13 +25,14 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from html import escape
 from typing import Optional
 
 from sqlalchemy.orm import Session as DBSession
 
 from app.config import get_settings
 from app.db.models import OutreachLog, User
-from app.services import brand
+from app.services import brand, plantilla_correo
 from app.services.consent_service import can_send_communications
 from app.services.outreach_service import Motivo
 from app.services.outreach_writer import Mensaje, redactar
@@ -54,33 +55,16 @@ class Resultado:
 
 
 def _html(nombre: Optional[str], mensaje: Mensaje, destino: str) -> str:
-    """El correo · mismo lenguaje visual que `email_service._build_html_body`.
-
-    Sin imágenes remotas ni tracking pixel: la mitad de los clientes de correo
-    los bloquea y el otro medio los marca como promoción.
-    """
-    settings = get_settings()
-    url = f"{settings.frontend_base_url.rstrip('/')}{destino}"
-    saludo = f"Hola {nombre.split(' ')[0]}" if nombre else "Hola"
-    return f"""<!DOCTYPE html>
-<html lang="es">
-<head><meta charset="utf-8"/></head>
-<body style="font-family:Lato,Segoe UI,Helvetica,Arial,sans-serif;background:#F8FAFC;padding:32px;color:#1D1736;">
-  <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #D7DFEA;border-radius:12px;padding:32px;">
-    {brand.MARCA_CORREO}
-    <p style="margin:0 0 16px 0;font-size:16px;">{saludo},</p>
-    <p style="margin:0 0 24px 0;font-size:15px;line-height:1.6;">{mensaje.cuerpo}</p>
-    <p style="margin:0 0 28px 0;">
-      <a href="{url}" style="background:#BB388B;color:#FFFFFF;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;font-size:14px;display:inline-block;">{mensaje.cta}</a>
-    </p>
-    <p style="margin:0;color:#545167;font-size:12px;line-height:1.5;">
-      Recibes este mensaje porque aceptaste que te acompañemos en tu proceso.
-      Puedes dejar de recibirlos cuando quieras desde
-      <a href="{settings.frontend_base_url.rstrip('/')}/preferencias" style="color:#47368C;">tus preferencias</a>.
-    </p>
-  </div>
-</body>
-</html>"""
+    base = get_settings().frontend_base_url.rstrip("/")
+    return plantilla_correo.armar(
+        titulo=f"Hola, {nombre.split(' ')[0]}" if nombre else "Hola",
+        parrafos=[escape(mensaje.cuerpo).replace("\n", "<br/>")],
+        boton=mensaje.cta,
+        enlace=f"{base}{destino}",
+        pie="Recibes este mensaje porque aceptaste que te acompañemos en tu proceso. Puedes dejar de "
+        f'recibirlos cuando quieras desde <a href="{base}/preferencias" style="color:{brand.INDIGO};">'
+        "tus preferencias</a>.",
+    )
 
 
 def _registrar(

@@ -20,7 +20,7 @@ from typing import Iterable, List, Optional, Tuple
 from app.config import get_settings
 from app.core.hora_colombia import en_colombia
 from app.db.models import Invitation, School, User
-from app.services import brand, email_service
+from app.services import email_service, plantilla_correo
 from app.services.email_service import EmailSendResult
 
 logger = logging.getLogger(__name__)
@@ -41,30 +41,6 @@ def hay_proveedor() -> bool:
     return email_service.get_backend().name != "stub"
 
 
-def _plantilla(parrafos: Iterable[str], boton: Optional[str] = None, enlace: Optional[str] = None) -> str:
-    """`parrafos` llega ya escapado (puede traer <b>)."""
-    cuerpo = "".join(
-        f'<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">{p}</p>' for p in parrafos
-    )
-    accion = ""
-    if boton and enlace:
-        url = escape(enlace, quote=True)
-        accion = (
-            f'<p style="margin:8px 0 24px;"><a href="{url}" style="display:inline-block;'
-            f"background:{brand.MAGENTA};color:{brand.BLANCO};text-decoration:none;font-weight:700;"
-            f'padding:12px 20px;border-radius:10px;">{escape(boton)}</a></p>'
-            f'<p style="margin:0;font-size:13px;line-height:1.5;color:{brand.GRIS};">Si el botón no abre, '
-            f'copia esta dirección en tu navegador:<br/><span style="word-break:break-all;">{url}</span></p>'
-        )
-    return (
-        f'<div style="margin:0;padding:32px 16px;background:{brand.FONDO};'
-        f'font-family:Lato,Helvetica,Arial,sans-serif;color:{brand.TINTA};">'
-        f'<div style="max-width:520px;margin:0 auto;background:{brand.BLANCO};'
-        f'border:1px solid {brand.BORDE};border-radius:12px;padding:32px;">'
-        f"{brand.MARCA_CORREO}{cuerpo}{accion}</div></div>"
-    )
-
-
 def _saludo(nombre: Optional[str]) -> str:
     primero = (nombre or "").strip().split()
     return f"Hola, {primero[0]}." if primero else "Hola."
@@ -83,15 +59,18 @@ def invitacion(inv: Invitation, school: School, enlace: str, estudiante: Optiona
     motivo = f"te invita a unirte a Mentoring como {rol}"
     if inv.role == "parent" and estudiante:
         motivo = f"te invita a seguir en Mentoring el proceso de {solo_primer_nombre(estudiante)}"
-    html = _plantilla(
-        [
+    html = plantilla_correo.armar(
+        titulo="Tienes una invitación",
+        resumen=f"{school.name} {motivo}.",
+        parrafos=[
             "Hola.",
             f"El equipo de <b>{escape(school.name)}</b> {escape(motivo)}.",
             f"Activa tu cuenta antes del {vence}.",
             "Si no esperabas este correo, puedes ignorarlo.",
         ],
-        "Activar mi cuenta",
-        enlace,
+        boton="Activar mi cuenta",
+        enlace=enlace,
+        mostrar_enlace=True,
     )
     texto = (
         f"Hola.\n\nEl equipo de {school.name} {motivo}. Activa tu cuenta antes del {vence}: {enlace}\n\n"
@@ -115,20 +94,30 @@ def recordatorio(user: User, school: School, mensaje: Optional[str]) -> Correo:
         f"Puedes retomarlo donde lo dejaste: {enlace}\n"
         + (f"\n{texto_libre}\n" if texto_libre else "")
     )
-    return user.email, "Tu proceso en Mentoring te espera", _plantilla(parrafos, "Continuar", enlace), texto
+    html = plantilla_correo.armar(
+        titulo="Tu proceso te espera",
+        resumen="Puedes retomarlo donde lo dejaste.",
+        parrafos=parrafos,
+        boton="Continuar",
+        enlace=enlace,
+        mostrar_enlace=True,
+    )
+    return user.email, "Tu proceso en Mentoring te espera", html, texto
 
 
 def contrasena_temporal(user: User, contrasena: str) -> Correo:
     enlace = f"{get_settings().frontend_base_url.rstrip('/')}/login"
-    html = _plantilla(
-        [
+    html = plantilla_correo.armar(
+        titulo="Tu contraseña temporal",
+        parrafos=[
             escape(_saludo(user.name)),
             "El equipo de Mentoring te creó una contraseña temporal:",
             f'<b style="font-family:monospace;font-size:17px;">{escape(contrasena)}</b>',
             "Entra con ella y cámbiala por una tuya. La anterior ya no funciona.",
         ],
-        "Entrar a Mentoring",
-        enlace,
+        boton="Entrar a Mentoring",
+        enlace=enlace,
+        mostrar_enlace=True,
     )
     texto = (
         f"{_saludo(user.name)}\n\nEl equipo de Mentoring te creó una contraseña temporal: {contrasena}\n\n"

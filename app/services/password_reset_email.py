@@ -12,10 +12,11 @@ soportan CSS moderno), colores de `brand.py`, y sin prometer nada.
 from __future__ import annotations
 
 import logging
+from html import escape
 from typing import Optional
 
 from app.db.models import User
-from app.services import brand, email_service
+from app.services import email_service, plantilla_correo
 
 logger = logging.getLogger(__name__)
 
@@ -31,32 +32,19 @@ def _primer_nombre(user: User) -> Optional[str]:
 def construir_html(user: User, enlace: str) -> str:
     nombre = _primer_nombre(user)
     saludo = f"Hola, {nombre}." if nombre else "Hola."
-    return f"""\
-<div style="margin:0;padding:32px 16px;background:{brand.FONDO};
-            font-family:Lato,Helvetica,Arial,sans-serif;color:{brand.TINTA};">
-  <div style="max-width:520px;margin:0 auto;background:{brand.BLANCO};
-              border:1px solid {brand.BORDE};border-radius:12px;padding:32px;">
-    {brand.MARCA_CORREO}
-    <p style="margin:0 0 12px;font-size:16px;">{saludo}</p>
-    <p style="margin:0 0 20px;font-size:15px;line-height:1.6;">
-      Pediste recuperar tu contraseña. Para crear una nueva, abre este enlace
-      (sirve durante {HORAS_VALIDEZ} hora):
-    </p>
-    <p style="margin:0 0 24px;">
-      <a href="{enlace}" style="display:inline-block;background:{brand.MAGENTA};color:{brand.BLANCO};
-         text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px;">
-        Crear una contraseña nueva
-      </a>
-    </p>
-    <p style="margin:0 0 8px;font-size:13px;color:{brand.GRIS};line-height:1.5;">
-      Si el botón no abre, copia esta dirección en tu navegador:<br/>
-      <span style="word-break:break-all;">{enlace}</span>
-    </p>
-    <p style="margin:16px 0 0;font-size:13px;color:{brand.GRIS};">
-      Si no lo pediste tú, ignora este correo: tu contraseña no cambia.
-    </p>
-  </div>
-</div>"""
+    return plantilla_correo.armar(
+        titulo="Recupera tu contraseña",
+        resumen=f"El enlace sirve durante {HORAS_VALIDEZ} hora.",
+        parrafos=[
+            escape(saludo),
+            "Pediste recuperar tu contraseña. Para crear una nueva, abre este enlace "
+            f"(sirve durante {HORAS_VALIDEZ} hora):",
+        ],
+        boton="Crear una contraseña nueva",
+        enlace=enlace,
+        mostrar_enlace=True,
+        pie="Si no lo pediste tú, ignora este correo: tu contraseña no cambia.",
+    )
 
 
 def construir_texto(user: User, enlace: str) -> str:

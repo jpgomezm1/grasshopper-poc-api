@@ -324,6 +324,10 @@ def activar(
 
 def _avisar_al_estudiante(u: User, plan: str, hasta: Optional[datetime]) -> None:
     """Correo de "ya tienes acceso" · best-effort: si falla, el plan ya quedó activo."""
+    from html import escape
+
+    from app.config import get_settings
+    from app.services import plantilla_correo
     from app.services.email_service import send_email
 
     nombre_plan = "VIP" if plan == "vip" else "pago"
@@ -332,11 +336,16 @@ def _avisar_al_estudiante(u: User, plan: str, hasta: Optional[datetime]) -> None
         send_email(
             to=u.email,
             subject=f"Ya tienes tu plan {nombre_plan} en Mentoring",
-            html_body=(
-                f"<p>Hola{(' ' + u.name.split()[0]) if u.name else ''}:</p>"
-                f"<p>Tu plan {nombre_plan} ya está activo{vence}. Entra a Mentoring y vas a ver "
-                "abiertos los tests de tu etapa, sus lecturas completas y las herramientas.</p>"
-                "<p>Hopper, de Mentoring</p>"
+            html_body=plantilla_correo.armar(
+                titulo=f"Tu plan {nombre_plan} ya está activo",
+                parrafos=[
+                    f"Hola{(' ' + escape(u.name.split()[0])) if (u.name or '').strip() else ''}:",
+                    f"Tu plan {nombre_plan} ya está activo{vence}. Entra a Mentoring y vas a ver "
+                    "abiertos los tests de tu etapa, sus lecturas completas y las herramientas.",
+                ],
+                boton="Entrar a Mentoring",
+                enlace=f"{get_settings().frontend_base_url.rstrip('/')}/home",
+                cierre=["Hopper, de Mentoring"],
             ),
         )
     except Exception:  # noqa: BLE001 · el correo no puede tumbar la activación

@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import secrets
 from datetime import date, datetime, timedelta, timezone
+from html import escape
 from typing import Any, Dict, Optional
 
 from fastapi import Request
@@ -29,7 +30,7 @@ from app.data.parental_consent import (
     MINOR_AGE_THRESHOLD,
 )
 from app.db.models import User
-from app.services import consent_service, email_service
+from app.services import consent_service, email_service, plantilla_correo
 
 logger = logging.getLogger(__name__)
 
@@ -121,14 +122,19 @@ def request_consent(
     link = f"{base}/consentimiento-parental/{token}"
     student_name = student.name or "tu hijo/a"
     subject = "Mentoring · Autorización para un menor"
-    html_body = (
-        f"<p>Hola,</p>"
-        f"<p>{student_name} te pidió autorizar su uso de la plataforma "
-        f"Mentoring (tests de orientación vocacional y acompañamiento).</p>"
-        f"<p>Para revisar y firmar el consentimiento, abre este enlace "
-        f"(válido por {CONSENT_TOKEN_TTL_HOURS} horas):</p>"
-        f'<p><a href="{link}">{link}</a></p>'
-        f"<p>Si no reconoces esta solicitud, puedes ignorar este correo.</p>"
+    html_body = plantilla_correo.armar(
+        titulo="Necesitamos tu autorización",
+        resumen=f"{student_name} te pidió autorizar su uso de Mentoring.",
+        parrafos=[
+            "Hola,",
+            f"{escape(student_name)} te pidió autorizar su uso de la plataforma Mentoring "
+            "(tests de orientación vocacional y acompañamiento).",
+            f"Para revisar y firmar el consentimiento, abre este enlace (válido por {CONSENT_TOKEN_TTL_HOURS} horas):",
+        ],
+        boton="Revisar y firmar",
+        enlace=link,
+        mostrar_enlace=True,
+        pie="Si no reconoces esta solicitud, puedes ignorar este correo.",
     )
     result = email_service.send_email(
         to=parent_email,

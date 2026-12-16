@@ -125,18 +125,25 @@ class TestAssertSessionAccess:
         assert result is session
 
     # ------------------------------------------------------------------
-    # gh_advisor unrestricted
+    # gh_advisor · quien llegó directo o pidió orientación (T3, 2026-12)
     # ------------------------------------------------------------------
-    def test_gh_advisor_can_access_any_session(self):
+    def test_gh_advisor_can_access_only_reachable_sessions(self):
         from app.core.access import assert_session_access
 
         session_id = uuid4()
-        session = _FakeSession(session_id, user_id=uuid4())
-        db = self._make_db(session=session)
+        owner = _FakeUser(uuid4(), "student")
+        owner.gh_contact_requested_at = None
+        session = _FakeSession(session_id, user_id=owner.id)
+        db = self._make_db(session=session, owner=owner)
         user = _FakeUser(uuid4(), "gh_advisor")
 
         result = assert_session_access(session_id, user, db)  # type: ignore[arg-type]
         assert result is session
+
+        owner.school_id = uuid4()
+        with pytest.raises(HTTPException) as exc_info:
+            assert_session_access(session_id, user, db)  # type: ignore[arg-type]
+        assert exc_info.value.status_code == 403
 
     # ------------------------------------------------------------------
     # Student owns the session → allowed

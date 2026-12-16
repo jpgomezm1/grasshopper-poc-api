@@ -27,6 +27,9 @@ NotificationType = Literal[
     # GH-STUDENT-EXPERIENCE · Bloque D · 2026-05-05 · student-facing
     "session.scheduled",
     "session.reminder",
+    "session.rescheduled",
+    "session.cancelled",
+    "school.reminder",
     "task.assigned",
     "school_event.created",
     "program.recommended",

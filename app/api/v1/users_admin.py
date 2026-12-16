@@ -31,20 +31,33 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session as DBSession
 
-from app.api.v1.auth import get_current_user, get_password_hash, create_access_token
+from app.api.v1.auth import (
+    _marcas_de_ver_como,
+    create_access_token,
+    get_current_user,
+    get_password_hash,
+)
 from app.db.database import get_db
 from app.db.models import (
     AuditLog,
+    ConsolidatedProfileCache,
     ImpersonationScope,
     ImpersonationSession,
+    JourneyStage,
+    OnboardingStatus,
     School,
+    Session as JourneySession,
+    SessionEvent,
+    Snapshot,
     User,
     UserRole,
     VocationalTestResult,
     JournalEntry,
     Route,
+    RouteStatus,
     ProfileVersion,
 )
+from app.services import correos_equipo, notifications_service, school_admin_service
 from app.services.audit_service import log_action
 
 
@@ -82,6 +95,8 @@ class AdminUserOut(BaseModel):
     school_id: Optional[UUID] = None
     school_name: Optional[str] = None
     is_active: bool
+    # Eliminar también llena `suspended_at`: mirar solo esa fecha las confundía.
+    estado: Literal["activa", "suspendida", "eliminada"] = "activa"
     suspended_at: Optional[datetime] = None
     last_login_at: Optional[datetime] = None
     created_at: datetime
@@ -128,6 +143,8 @@ class AdminPasswordResetOut(BaseModel):
     user_id: UUID
     temp_password: str = Field(..., description="One-time · save it now")
     sent_via_email: bool = False
+    # Por qué no salió, para que la pantalla lo diga: 'sin_proveedor' | 'error'.
+    email_reason: Optional[str] = None
 
 
 class AdminBulkMoveSchoolIn(BaseModel):
@@ -178,7 +195,8 @@ def _to_admin_user(u: User, school_name_map: Optional[dict] = None) -> AdminUser
         role=u.role,
         school_id=u.school_id,
         school_name=(school_name_map or {}).get(u.school_id) if u.school_id else None,
-        is_active=u.is_active,
+        is_active=u.is_active is not False,
+        estado="eliminada" if u.is_active is False else "suspendida" if u.suspended_at else "activa",
         suspended_at=u.suspended_at,
         last_login_at=u.last_login_at,
         created_at=u.created_at,
@@ -208,11 +226,11 @@ def list_users(
     if school_id is not None:
         qry = qry.filter(User.school_id == school_id)
     if status_filter == "suspended":
-        qry = qry.filter(User.suspended_at.isnot(None))
+        qry = qry.filter(User.suspended_at.isnot(None), User.is_active.isnot(False))
     elif status_filter == "inactive":
         qry = qry.filter(User.is_active == False)  # noqa: E712
     elif status_filter == "active":
-        qry = qry.filter(User.is_active == True, User.suspended_at.is_(None))  # noqa: E712
+        qry = qry.filter(User.is_active.isnot(False), User.suspended_at.is_(None))
     if q:
         like = f"%{q.lower()}%"
         qry = qry.filter(or_(func.lower(User.email).like(like), func.lower(User.name).like(like)))
@@ -335,6 +353,7 @@ def update_user(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
 
     changes: dict = {}
+    avisos: list = []
     if payload.email is not None:
         new_email = payload.email.lower()
         if new_email != u.email:
@@ -351,14 +370,17 @@ def update_user(
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Cannot change role of another super_admin")
         changes["role"] = {"old": u.role.value, "new": payload.role.value}
         u.role = payload.role
-    if payload.school_id is not None and payload.school_id != u.school_id:
+    # `null` a propósito lo saca de su colegio; no mandarlo lo deja como está.
+    if "school_id" in payload.model_fields_set and payload.school_id != u.school_id:
         if payload.school_id and not db.query(School).filter(School.id == payload.school_id).first():
             raise HTTPException(status.HTTP_404_NOT_FOUND, "School not found")
         changes["school_id"] = {
             "old": str(u.school_id) if u.school_id else None,
-            "new": str(payload.school_id),
+            "new": str(payload.school_id) if payload.school_id else None,
         }
+        colegio_anterior = u.school_id
         u.school_id = payload.school_id
+        avisos = school_admin_service.salir_del_colegio_anterior(db, u, colegio_anterior, current_user)
 
     if changes:
         u.updated_at = datetime.utcnow()
@@ -373,6 +395,7 @@ def update_user(
             payload={"changes": changes},
             request=request,
         )
+        notifications_service.empujar(db, avisos)
 
     return _to_admin_user(u)
 
@@ -475,13 +498,13 @@ def reset_user_password(
     u.password_reset_expires = None
     db.commit()
 
-    sent_via_email = False
-    try:
-        from app.services.email_service import send_password_reset_email  # type: ignore
-        send_password_reset_email(u.email, temp_password)
-        sent_via_email = True
-    except Exception:
-        sent_via_email = False
+    # Antes se importaba `send_password_reset_email`, que no existe, y el
+    # `except` lo tapaba: el correo nunca salió.
+    r = correos_equipo.enviar(correos_equipo.contrasena_temporal(u, temp_password))
+    sent_via_email = r.delivered
+    email_reason = None
+    if not sent_via_email:
+        email_reason = "error" if correos_equipo.hay_proveedor() else "sin_proveedor"
 
     log_action(
         db,
@@ -489,11 +512,15 @@ def reset_user_password(
         action="user.password_reset",
         resource_type="user",
         resource_id=str(u.id),
-        payload={"sent_via_email": sent_via_email},  # NEVER include temp_password
+        # NEVER include temp_password
+        payload={"sent_via_email": sent_via_email, "email_reason": email_reason},
         request=request,
     )
     return AdminPasswordResetOut(
-        user_id=u.id, temp_password=temp_password, sent_via_email=sent_via_email
+        user_id=u.id,
+        temp_password=temp_password,
+        sent_via_email=sent_via_email,
+        email_reason=email_reason,
     )
 
 
@@ -560,6 +587,7 @@ def bulk_move_school(
     affected = 0
     skipped = 0
     errors: List[str] = []
+    avisos: list = []
     for u in rows:
         if u.role != UserRole.STUDENT:
             skipped += 1
@@ -567,6 +595,8 @@ def bulk_move_school(
             continue
         old_school = u.school_id
         u.school_id = target.id
+        if old_school != target.id:
+            avisos += school_admin_service.salir_del_colegio_anterior(db, u, old_school, current_user)
         log_action(
             db,
             user=current_user,
@@ -580,7 +610,46 @@ def bulk_move_school(
         affected += 1
     skipped += len(payload.user_ids) - len(rows)
     db.commit()
+    notifications_service.empujar(db, avisos)
     return AdminBulkResultOut(affected=affected, skipped=skipped, errors=errors)
+
+
+def _reiniciar_recorrido(db: DBSession, u: User) -> None:
+    """Deja el recorrido en cero. Borra lo que anuncia la confirmación y nada más.
+
+    La sesión del recorrido se vacía en vez de borrarse: de ella cuelga la
+    solicitud de contacto con un asesor (`AdvisorLead`), que no es avance.
+
+    Se conservan a propósito la ficha de psicología (sesiones, notas, análisis,
+    alertas y casos), los reportes en PDF, la prueba de inglés y los datos de la
+    cuenta. Borrar aquí el análisis clínico escondería un riesgo ya detectado.
+    """
+    sesiones = [sid for (sid,) in db.query(JourneySession.id).filter(JourneySession.user_id == u.id).all()]
+    if sesiones:
+        # Estas tablas cuelgan de la sesión del recorrido, no del usuario.
+        for cls in (JournalEntry, Route, ProfileVersion, Snapshot, SessionEvent):
+            db.query(cls).filter(cls.session_id.in_(sesiones)).delete(synchronize_session=False)
+        db.query(JourneySession).filter(JourneySession.id.in_(sesiones)).update(
+            {
+                "current_step": "welcome",
+                "current_stage": JourneyStage.LANDING,
+                "is_paused": False,
+                "is_completed": False,
+                "answers": {},
+                "completed_steps": [],
+                "selected_routes": [],
+                "ai_content": None,
+            },
+            synchronize_session=False,
+        )
+    db.query(VocationalTestResult).filter(VocationalTestResult.user_id == u.id).delete(synchronize_session=False)
+    # El perfil sale de los tests: sin ellos seguiría mostrando el resultado viejo.
+    db.query(ConsolidatedProfileCache).filter(ConsolidatedProfileCache.user_id == u.id).delete(synchronize_session=False)
+    u.onboarding_answers = {}
+    u.onboarding_status = OnboardingStatus.NOT_STARTED
+    u.journey_completed_at = None
+    u.ai_analysis_cache = None
+    u.ai_analysis_cached_at = None
 
 
 @router.post(
@@ -604,14 +673,7 @@ def bulk_reset_journey(
             skipped += 1
             errors.append(f"{u.id} · not a student (skipped)")
             continue
-        # Clear journey artifacts; keep auth + school link.
-        db.query(VocationalTestResult).filter(VocationalTestResult.user_id == u.id).delete(synchronize_session=False)
-        db.query(JournalEntry).filter(JournalEntry.user_id == u.id).delete(synchronize_session=False)
-        db.query(Route).filter(Route.user_id == u.id).delete(synchronize_session=False)
-        db.query(ProfileVersion).filter(ProfileVersion.user_id == u.id).delete(synchronize_session=False)
-        u.onboarding_answers = {}
-        u.ai_analysis_cache = None
-        u.ai_analysis_cached_at = None
+        _reiniciar_recorrido(db, u)
         log_action(
             db,
             user=current_user,
@@ -625,6 +687,63 @@ def bulk_reset_journey(
     skipped += len(payload.user_ids) - len(rows)
     db.commit()
     return AdminBulkResultOut(affected=affected, skipped=skipped, errors=errors)
+
+
+def _pasar_recorrido(db: DBSession, desde: User, hacia: User) -> None:
+    """Pasa tests, diario, rutas y versiones del perfil a la cuenta que queda.
+
+    Si las dos cuentas tienen lo mismo, gana la que queda: lo repetido se deja en
+    la cuenta duplicada, que se desactiva pero no se borra.
+    """
+    ya = {t for (t,) in db.query(VocationalTestResult.test_id).filter(VocationalTestResult.user_id == hacia.id)}
+    # (user_id, test_id) es único: mover un test repetido tumbaba la fusión entera.
+    q = db.query(VocationalTestResult).filter(VocationalTestResult.user_id == desde.id)
+    if ya:
+        q = q.filter(VocationalTestResult.test_id.notin_(ya))
+    if q.update({"user_id": hacia.id}, synchronize_session=False):
+        db.query(ConsolidatedProfileCache).filter(ConsolidatedProfileCache.user_id == hacia.id).update(
+            {"invalidated_at": datetime.utcnow()}, synchronize_session=False
+        )
+
+    sesiones = [sid for (sid,) in db.query(JourneySession.id).filter(JourneySession.user_id == desde.id).all()]
+    if not sesiones:
+        return
+    # La sesión que usa la app es la más antigua (ver auth.py).
+    propia = (
+        db.query(JourneySession.id)
+        .filter(JourneySession.user_id == hacia.id)
+        .order_by(JourneySession.created_at.asc())
+        .first()
+    )
+    if propia is None:
+        db.query(JourneySession).filter(JourneySession.id.in_(sesiones)).update(
+            {"user_id": hacia.id}, synchronize_session=False
+        )
+        return
+    # Mover la sesión entera podría tapar la de la cuenta que queda si la otra es
+    # más antigua: se mueve lo que cuelga de ella. Las rutas llegan en pausa,
+    # porque solo puede haber tres activas y mandan las de la cuenta que queda.
+    db.query(JournalEntry).filter(JournalEntry.session_id.in_(sesiones)).update(
+        {"session_id": propia[0]}, synchronize_session=False
+    )
+    db.query(Route).filter(Route.session_id.in_(sesiones)).update(
+        {"session_id": propia[0], "status": RouteStatus.PAUSED, "is_primary": False}, synchronize_session=False
+    )
+    # El perfil vigente es la versión más alta: las que llegan van debajo para no
+    # reemplazar el de la cuenta que queda.
+    llegan = (
+        db.query(ProfileVersion)
+        .filter(ProfileVersion.session_id.in_(sesiones))
+        .order_by(ProfileVersion.created_at.asc())
+        .all()
+    )
+    if llegan:
+        db.query(ProfileVersion).filter(ProfileVersion.session_id == propia[0]).update(
+            {"version": ProfileVersion.version + len(llegan)}, synchronize_session=False
+        )
+        for n, v in enumerate(llegan, start=1):
+            v.session_id, v.version = propia[0], n
+        db.flush()
 
 
 @router.post(
@@ -659,8 +778,7 @@ def bulk_merge(
         if d.role != UserRole.STUDENT:
             errors.append(f"{d.id} · not a student (skipped)")
             continue
-        for cls in (VocationalTestResult, JournalEntry, Route, ProfileVersion):
-            db.query(cls).filter(cls.user_id == d.id).update({cls.user_id: keeper.id}, synchronize_session=False)
+        _pasar_recorrido(db, d, keeper)
         d.is_active = False
         d.suspended_at = d.suspended_at or datetime.utcnow()
         log_action(
@@ -812,6 +930,7 @@ def stop_impersonation(
     request: Request,
     db: DBSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    marcas: dict = Depends(_marcas_de_ver_como),
 ):
     """Closes the most recent active impersonation initiated by the caller.
 
@@ -819,22 +938,15 @@ def stop_impersonation(
     impersonated user itself ("Salir" button) — in the latter case the
     JWT carries `imp_actor`.
     """
-    actor_id = current_user.id
-    # If the caller is currently impersonating someone, the JWT carries imp_actor.
-    # We don't have the JWT payload here directly — service uses request scope.
-    # Look up by either actor or target as fallback.
-    sess = (
-        db.query(ImpersonationSession)
-        .filter(
-            ImpersonationSession.ended_at.is_(None),
-            or_(
-                ImpersonationSession.actor_user_id == actor_id,
-                ImpersonationSession.target_user_id == actor_id,
-            ),
-        )
-        .order_by(ImpersonationSession.started_at.desc())
-        .first()
-    )
+    # Con el token suplantado se cierra ESA sesión; con el propio, la que abrió
+    # quien llama. Antes también valía "alguien me está viendo": la persona
+    # observada, con su sesión normal, podía cerrarla y enterarse.
+    q = db.query(ImpersonationSession).filter(ImpersonationSession.ended_at.is_(None))
+    if marcas.get("imp_session"):
+        q = q.filter(ImpersonationSession.id == UUID(marcas["imp_session"]))
+    else:
+        q = q.filter(ImpersonationSession.actor_user_id == current_user.id)
+    sess = q.order_by(ImpersonationSession.started_at.desc()).first()
     if not sess:
         return  # idempotent
 
@@ -842,7 +954,8 @@ def stop_impersonation(
     db.commit()
     log_action(
         db,
-        user=current_user,
+        # Quien salió fue el administrador, no la persona a la que miraba.
+        user=db.query(User).filter(User.id == sess.actor_user_id).first(),
         action="impersonation.stop",
         resource_type="user",
         resource_id=str(sess.target_user_id),

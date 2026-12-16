@@ -15,6 +15,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session as DBSession
 
+from app.services.reportes_colegio import celda
 from app.db.models import (
     AI_FEEDBACK_RATINGS,
     AiRecommendationFeedback,
@@ -179,10 +180,10 @@ def to_csv(rows: List[AiRecommendationFeedback], users: Dict[UUID, User]) -> byt
             [
                 r.created_at.isoformat(),
                 r.recommendation_type,
-                r.recommendation_ref or "",
+                celda(r.recommendation_ref or ""),
                 r.rating,
-                (r.comment or "").replace("\n", " ").replace("\r", " "),
-                rater.email if rater else "",
+                celda((r.comment or "").replace("\n", " ").replace("\r", " ")),
+                celda(rater.email) if rater else "",
                 rater.role.value if rater and hasattr(rater.role, "value") else "",
             ]
         )

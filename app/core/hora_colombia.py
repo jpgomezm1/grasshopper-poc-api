@@ -26,3 +26,9 @@ def en_colombia(momento: datetime) -> datetime:
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=timezone.utc)
     return momento.astimezone(COLOMBIA)
+
+
+def hora_para_leer(momento: datetime) -> str:
+    """«3:05 p. m.», como la muestran las pantallas."""
+    h = en_colombia(momento)
+    return f"{h.hour % 12 or 12}:{h.minute:02d} {'a. m.' if h.hour < 12 else 'p. m.'}"

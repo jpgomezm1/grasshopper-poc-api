@@ -19,6 +19,11 @@ class AuditLogResponse(BaseModel):
     ip_address: Optional[str] = None
     user_agent: Optional[str] = None
     created_at: datetime
+    user_name: Optional[str] = None
+    # En palabras · ver `auditoria_legible`.
+    label: Optional[str] = None
+    category: Optional[str] = None
+    resource_name: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -29,6 +34,8 @@ class AuditLogListResponse(BaseModel):
     page: int
     page_size: int
     total_pages: int
+    # Cuántos hay de cada categoría con los demás filtros puestos.
+    by_category: Dict[str, int] = {}
 
 
 class AdminStatsOverview(BaseModel):

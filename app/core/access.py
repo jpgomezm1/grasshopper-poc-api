@@ -13,7 +13,8 @@ Access matrix
                                    not their children's journey sessions)
   psychologist                   → sessions that belong to a student enrolled
                                    in the same school (school_id match)
-  gh_advisor / gh_commercial     → any authenticated session (B2C + B2B)
+  gh_advisor / gh_commercial     → los de quien pueden ver en su ficha
+                                   (`services/alcance.py`) y las anónimas
   school_admin                   → sessions of students in their school
   super_admin                    → unrestricted
 
@@ -86,8 +87,21 @@ def assert_session_access(
             detail="Session not found",
         )
 
-    # Super-admin / gh_advisor / gh_commercial → unrestricted
+    if user.role == UserRole.SUPER_ADMIN:
+        return session
+
+    # Comercial y asesoría · antes entraban (a leer y a escribir) al recorrido de
+    # cualquiera. Ahora, la regla de la ficha: quien llegó directo o, si es de un
+    # colegio, quien pidió orientación. Las anónimas no son de nadie.
     if user.role in _BROAD_ACCESS_ROLES:
+        if session.user_id is None or session.user_id == user.id:
+            return session
+        from app.services.alcance import al_alcance
+
+        if not al_alcance(db, user, db.query(User).filter(User.id == session.user_id).first()):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a esta persona."
+            )
         return session
 
     # Anonymous session (user_id=NULL) — only broad-access roles can read

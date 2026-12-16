@@ -139,6 +139,10 @@ class SchoolWithStats(SchoolResponse):
     license_tier: Optional[str] = None
     license_seats: Optional[int] = None
     license_expires_at: Optional[datetime] = None
+    # Cupos de la licencia vigente · None = sin licencia. Usados = cuentas activas,
+    # la misma cuenta con la que se bloquea un registro nuevo.
+    seats_total: Optional[int] = None
+    seats_used: int = 0
 
 
 class SchoolListResponse(BaseModel):

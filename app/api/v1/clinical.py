@@ -17,9 +17,8 @@ Visibility matrix:
 - school_admin  · 403 here (uses school_admin/parent endpoints instead).
 - student/parent· 403.
 
-For sessions, psychologists see ONLY sessions where they are the advisor (i.e.
-sessions they themselves created in the school context). This is implemented in
-`orientation_session_service` via `can_view_session`.
+Las sesiones siguen esta misma regla: haber creado una no basta si el estudiante
+ya no está a su alcance. Ver `orientation_session_service.can_view_session`.
 
 Bloques:
   A · Dossier (CRUD notes + GET full dossier)
@@ -418,7 +417,7 @@ def list_sessions(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    items = orientation_session_service.hydrate_sessions(db, rows)
+    items = orientation_session_service.hydrate_sessions(db, rows, current_user)
     return SessionListResponse(items=items, total=total)
 
 
@@ -458,7 +457,7 @@ def create_session(
         payload={"student_user_id": str(student.id), "type": body.type},
         commit=True,
     )
-    out = orientation_session_service.hydrate_sessions(db, [sess])
+    out = orientation_session_service.hydrate_sessions(db, [sess], current_user)
     return out[0]
 
 
@@ -485,7 +484,7 @@ def get_session_detail(
 ):
     _require_advisor_or_super(current_user)
     sess = _get_session_or_404(db, session_id, current_user)
-    out = orientation_session_service.hydrate_sessions(db, [sess])
+    out = orientation_session_service.hydrate_sessions(db, [sess], current_user)
     return out[0]
 
 
@@ -516,7 +515,20 @@ def patch_session(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    out = orientation_session_service.hydrate_sessions(db, [sess])
+    log_action(
+        db,
+        user=current_user,
+        action="orientation_session.update",
+        resource_type="orientation_session",
+        resource_id=str(sess.id),
+        # Qué cambió, no qué dice: el resumen es dato clínico.
+        payload={
+            "student_user_id": str(sess.student_user_id),
+            "status": sess.status,
+            "fields": sorted(body.model_dump(exclude_none=True)),
+        },
+    )
+    out = orientation_session_service.hydrate_sessions(db, [sess], current_user)
     return out[0]
 
 
@@ -534,7 +546,16 @@ def delete_session(
     sess = _get_session_or_404(db, session_id, current_user)
     if not orientation_session_service.can_edit_session(sess, current_user):
         raise HTTPException(status_code=403, detail="Forbidden · cannot delete this session.")
+    estudiante_id = str(sess.student_user_id)
     orientation_session_service.delete_session(db, sess)
+    log_action(
+        db,
+        user=current_user,
+        action="orientation_session.delete",
+        resource_type="orientation_session",
+        resource_id=str(session_id),
+        payload={"student_user_id": estudiante_id},
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

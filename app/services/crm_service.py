@@ -434,6 +434,7 @@ def list_leads(
     page: int = 1,
     page_size: int = 50,
     sort: str = "score_desc",
+    assigned: Optional[str] = None,
 ) -> CrmLeadListResponse:
     """Returns paginated · filtered list of CRM leads.
 
@@ -452,6 +453,10 @@ def list_leads(
         date_to=date_to,
         search=search,
     )
+    if assigned == "none":
+        q = q.filter(User.assigned_to_user_id.is_(None))
+    elif assigned:
+        q = q.filter(User.assigned_to_user_id == UUID(assigned))
     # Heuristic: fetch a generous window to allow Python-side score filtering
     # before paginating. Cap to avoid runaway queries.
     fetch_cap = max(500, page * page_size * 4)
@@ -464,6 +469,12 @@ def list_leads(
     if school_ids:
         for sid, sname in db.query(School.id, School.name).filter(School.id.in_(school_ids)).all():
             school_names[sid] = sname
+    encargados = {
+        uid: nombre or correo
+        for uid, nombre, correo in db.query(User.id, User.name, User.email)
+        .filter(User.id.in_({u.assigned_to_user_id for u in candidates if u.assigned_to_user_id}))
+        .all()
+    }
 
     rows: List[CrmLeadListItem] = []
     for u in candidates:
@@ -502,6 +513,8 @@ def list_leads(
                 last_activity_at=last_activity,
                 tests_completed=tests_n,
                 has_consolidated_profile=has_profile,
+                assigned_to_user_id=u.assigned_to_user_id,
+                assigned_to_name=encargados.get(u.assigned_to_user_id),
                 created_at=u.created_at,
             )
         )
@@ -1687,6 +1700,8 @@ def can_access_lead(*, actor: User, target: User, target_score: int) -> bool:
     if actor.role == UserRole.SUPER_ADMIN:
         return True
     if actor.role == UserRole.GH_COMMERCIAL:
+        if target.role != UserRole.STUDENT:
+            return False  # un acudiente o alguien del equipo no es un prospecto
         # School student that has NOT opted-in to contact
         if target.school_id is not None and (
             target.gh_contact_status is None

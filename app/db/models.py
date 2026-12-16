@@ -1162,6 +1162,19 @@ class Invitation(Base):
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # Migración 091 · de qué estudiante es el acudiente invitado (el vínculo se
+    # crea al aceptar) y a qué grupo entra un estudiante invitado en masa.
+    student_user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    relationship = Column(String(40), nullable=True)
+    cohort_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("cohorts.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
@@ -2360,6 +2373,8 @@ class SchoolMassMessage(Base):
     sent_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     sent_count = Column(Integer, default=0, nullable=False)
     opened_count = Column(Integer, default=0, nullable=False)
+    # Migración 091 · el mensaje va a las familias (o estudiantes) de un grado.
+    grade = Column(Integer, nullable=True)
     # updated_at · migration 041_auditability_and_indices
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True)
 

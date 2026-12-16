@@ -76,6 +76,9 @@ class CrmLeadListItem(BaseModel):
     tests_completed: int = 0
     has_consolidated_profile: bool = False
 
+    assigned_to_user_id: Optional[UUID] = None
+    assigned_to_name: Optional[str] = None
+
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=False)

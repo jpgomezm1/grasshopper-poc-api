@@ -61,6 +61,7 @@ from app.api.v1.auth import (
     get_current_user,
     get_optional_current_user,
     get_password_hash,
+    motivo_de_bloqueo,
 )
 from app.config import get_settings
 from app.core.hora_colombia import en_colombia
@@ -74,10 +75,12 @@ def _rate_limit_invitation_accept(request: Request) -> None:
     s = get_settings()
     return rate_limit(s.rate_limit_invitations_accept)(request)
 from app.db.models import (
+    Cohort,
     Invitation,
     InvitationStatus,
     OnboardingStatus,
     School,
+    StudentCohortAssignment,
     User,
     UserRole,
 )
@@ -87,6 +90,7 @@ from app.schemas.invitation import (
     InvitationCreate,
     InvitationListResponse,
     InvitationLookupResponse,
+    InvitationResend,
     InvitationResponse,
 )
 from app.schemas.school import SchoolWithStats, SchoolResponse
@@ -97,16 +101,21 @@ from app.schemas.school_panel import (
     StudentListResponse,
     StudentRow,
 )
-from app.services import school_panel_service
+from app.services import correos_equipo, reportes_colegio, riesgo_guardado, school_panel_service
 from app.services.audit_service import log_action
 from app.core.url_safety import build_safe_url
 from app.services.invitation_service import (
+    aplicar_al_aceptar,
+    avisar_en_la_app,
+    cerrar_avisos,
     create_invitation,
     is_established_account,
     lookup_token,
     mark_accepted,
+    renovar,
     revoke_invitation,
     role_can_invite,
+    vencer_pendientes,
 )
 from app.services.license_service import _current_active_license
 from app.services.storage_service import (
@@ -124,7 +133,7 @@ from app.services import year_memory_service
 
 # F-2 / F-4 · Sprint 4 · en un programa o una empresa, su personal solo ve
 # datos agregados (lista blanca en `org_privacidad`).
-from app.api.v1.org_privacidad import solo_agregado  # noqa: E402
+from app.api.v1.org_privacidad import solo_agregado, tipo_de  # noqa: E402
 
 router = APIRouter(prefix="/school/me", tags=["School Panel"], dependencies=[Depends(solo_agregado)])
 public_router = APIRouter(prefix="/invitations", tags=["School Panel · public accept"])
@@ -163,6 +172,13 @@ def _get_school_for_caller(
             detail="El colegio está archivado.",
         )
     return school, current_user
+
+
+def _exigir_grupo(db: DBSession, school: School, cohort_id: Optional[UUID]) -> None:
+    if cohort_id and not (
+        db.query(Cohort.id).filter(Cohort.id == cohort_id, Cohort.school_id == school.id).first()
+    ):
+        raise HTTPException(status_code=404, detail="Grupo no encontrado.")
 
 
 def _is_school_admin(user: User) -> bool:
@@ -226,9 +242,11 @@ def get_dashboard(
     bundle: tuple = Depends(_get_school_for_caller),
     db: DBSession = Depends(get_db),
     refresh: bool = Query(False, description="Bypass 5-min cache."),
+    cohort_id: Optional[UUID] = Query(None, description="solo los estudiantes de este grupo"),
 ):
     school, _user = bundle
-    return school_panel_service.build_dashboard_kpis(db, school, refresh=refresh)
+    _exigir_grupo(db, school, cohort_id)
+    return school_panel_service.build_dashboard_kpis(db, school, refresh=refresh, cohort_id=cohort_id)
 
 
 # ============================================================================
@@ -245,9 +263,11 @@ def get_reports(
     bundle: tuple = Depends(_get_school_for_caller),
     db: DBSession = Depends(get_db),
     refresh: bool = Query(False),
+    cohort_id: Optional[UUID] = Query(None, description="solo los estudiantes de este grupo"),
 ):
     school, _user = bundle
-    return school_panel_service.build_cohort_reports(db, school, refresh=refresh)
+    _exigir_grupo(db, school, cohort_id)
+    return school_panel_service.build_cohort_reports(db, school, refresh=refresh, cohort_id=cohort_id)
 
 
 # ============================================================================
@@ -283,6 +303,11 @@ def _students_filter_pipeline(
     min_tests: Optional[int],
     page: int,
     page_size: int,
+    grade: Optional[int] = None,
+    cohort_id: Optional[UUID] = None,
+    sort: str = "recent",
+    has_profile: Optional[bool] = None,
+    riesgo_primero: bool = False,
 ) -> tuple[List[User], dict, int]:
     """Returns (page_users, signals_map, total)."""
     # We can't filter by journey_status / min_tests at SQL level cleanly because
@@ -295,6 +320,17 @@ def _students_filter_pipeline(
     base = _apply_filters(
         base, search=search, invited_since=invited_since, invited_until=invited_until
     )
+    if grade is not None:
+        base = base.filter(User.grade == grade)
+    if cohort_id is not None:
+        # Con el colegio en el propio filtro de arriba: un grupo ajeno no trae a nadie.
+        base = base.filter(
+            User.id.in_(
+                db.query(StudentCohortAssignment.student_user_id).filter(
+                    StudentCohortAssignment.cohort_id == cohort_id
+                )
+            )
+        )
     students = base.order_by(User.created_at.desc()).limit(5000).all()
 
     user_ids = [u.id for u in students]
@@ -310,10 +346,25 @@ def _students_filter_pipeline(
         sig = signals.get(u.id, {})
         if min_tests is not None and sig.get("tests_completed_count", 0) < min_tests:
             continue
+        if has_profile is not None and sig.get("has_consolidated_profile", False) != has_profile:
+            continue
         row = school_panel_service.build_student_row(u, sig, now=now)
         if journey_status and row.journey_status != journey_status:
             continue
         rows.append(row)
+
+    if sort == "stalled_first":
+        # Primero los detenidos y, entre ellos, los que llevan más tiempo quietos.
+        # Para psicología, antes que nadie, los de riesgo crítico. Solo para ella:
+        # a la administración el orden le contaría quién está marcado.
+        marcados = riesgo_guardado.ids_criticos(students) if riesgo_primero else set()
+        rows.sort(
+            key=lambda r: (
+                r.id not in marcados,
+                r.journey_status != "perdido",
+                r.last_active_at or datetime.min,
+            )
+        )
 
     total = len(rows)
     start = (page - 1) * page_size
@@ -340,8 +391,12 @@ def list_students(
     min_tests: Optional[int] = Query(None, ge=0, le=10),
     invited_since: Optional[datetime] = Query(None),
     invited_until: Optional[datetime] = Query(None),
+    grade: Optional[int] = Query(None, ge=1, le=12),
+    cohort_id: Optional[UUID] = Query(None),
+    sort: str = Query("recent", regex="^(recent|stalled_first)$"),
+    has_profile: Optional[bool] = Query(None, description="si ya armó su perfil"),
 ):
-    school, _user = bundle
+    school, caller = bundle
     page_users, signals, total = _students_filter_pipeline(
         db,
         school.id,
@@ -352,11 +407,24 @@ def list_students(
         min_tests=min_tests,
         page=page,
         page_size=page_size,
+        grade=grade,
+        cohort_id=cohort_id,
+        sort=sort,
+        has_profile=has_profile,
+        riesgo_primero=_is_psychologist(caller),
     )
     items = [
         school_panel_service.build_student_row(u, signals.get(u.id, {}))
         for u in page_users
     ]
+    grupos = school_panel_service.grupo_de(db, school.id, [u.id for u in page_users])
+    # La marca de riesgo crítico es clínica: solo la ve la psicóloga. Para el
+    # administrador del colegio va vacía, no en falso.
+    marcados = riesgo_guardado.ids_criticos(page_users) if _is_psychologist(caller) else None
+    for fila, u in zip(items, page_users):
+        fila.grade = u.grade
+        fila.cohort_id, fila.cohort_label = grupos.get(u.id, (None, None))
+        fila.critical_risk = (u.id in marcados) if marcados is not None else None
     total_pages = max(1, math.ceil(total / page_size)) if total else 0
     return StudentListResponse(
         items=items,
@@ -385,6 +453,9 @@ def export_students_csv(
     min_tests: Optional[int] = Query(None, ge=0, le=10),
     invited_since: Optional[datetime] = Query(None),
     invited_until: Optional[datetime] = Query(None),
+    grade: Optional[int] = Query(None, ge=1, le=12),
+    cohort_id: Optional[UUID] = Query(None),
+    has_profile: Optional[bool] = Query(None),
 ):
     school, user = bundle
 
@@ -399,21 +470,31 @@ def export_students_csv(
         min_tests=min_tests,
         page=1,
         page_size=5000,
+        grade=grade,
+        cohort_id=cohort_id,
+        has_profile=has_profile,
     )
+    grupos = school_panel_service.grupo_de(db, school.id, [u.id for u in page_users])
+    celda = reportes_colegio.celda
+
+    def fecha(cuando: Optional[datetime]) -> str:
+        return en_colombia(cuando).strftime("%d/%m/%Y") if cuando else ""
 
     buf = io.StringIO()
+    buf.write("\ufeff")  # sin esta marca, Excel daña las tildes
     w = csv.writer(buf)
     w.writerow(
         [
-            "user_id",
-            "email",
-            "name",
-            "journey_status",
-            "completion_pct",
-            "tests_completed",
-            "has_consolidated_profile",
-            "last_active_at",
-            "invited_at",
+            "Estudiante",
+            "Correo",
+            "Grado",
+            "Grupo",
+            "Estado",
+            "Avance (%)",
+            "Tests hechos",
+            "Armó su perfil",
+            "Última actividad",
+            "Creó su cuenta",
         ]
     )
     for u in page_users:
@@ -421,20 +502,21 @@ def export_students_csv(
         row = school_panel_service.build_student_row(u, sig)
         w.writerow(
             [
-                str(row.id),
-                row.email,
-                row.name or "",
-                row.journey_status,
+                celda(row.name or ""),
+                celda(row.email),
+                u.grade if u.grade is not None else "",
+                celda(grupos.get(u.id, (None, ""))[1]),
+                reportes_colegio.ESTADOS.get(row.journey_status, row.journey_status),
                 row.completion_pct,
                 row.tests_completed_count,
-                "1" if row.has_consolidated_profile else "0",
-                row.last_active_at.isoformat() if row.last_active_at else "",
-                row.invited_at.isoformat() if row.invited_at else "",
+                "Sí" if row.has_consolidated_profile else "No",
+                fecha(row.last_active_at),
+                fecha(row.invited_at),
             ]
         )
 
     buf.seek(0)
-    fname = f"mentoring-{school.slug}-cohort-{datetime.utcnow().strftime('%Y%m%d')}.csv"
+    fname = f"mentoring-{school.slug}-estudiantes-{datetime.utcnow().strftime('%Y%m%d')}.csv"
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv; charset=utf-8",
@@ -644,12 +726,26 @@ def _build_accept_url(token: str, request: Optional[Request]) -> str:
     return build_safe_url(origin_header=origin_header, path=f"/invite/{token}")
 
 
+def _puede_gestionar(caller: User, inv: Invitation) -> bool:
+    """Reenviar, anular o copiar el enlace de esta invitación.
+
+    La psicóloga, solo las de estudiantes que envió ella. El enlace ES la
+    credencial: con el de una familia se abría una cuenta que ve a ese menor.
+    """
+    if caller.role != UserRole.PSYCHOLOGIST:
+        return True
+    return inv.role == "student" and str(inv.invited_by_user_id) == str(caller.id)
+
+
 def _to_invitation_response(
     inv: Invitation,
     *,
     inviter_email: Optional[str] = None,
     request: Optional[Request] = None,
     include_accept_url: bool = False,
+    student_name: Optional[str] = None,
+    email_sent: Optional[bool] = None,
+    can_manage: bool = True,
 ) -> InvitationResponse:
     return InvitationResponse(
         id=inv.id,
@@ -663,7 +759,33 @@ def _to_invitation_response(
         invited_by_email=inviter_email,
         accept_url=_build_accept_url(inv.token, request) if include_accept_url else None,
         created_at=inv.created_at,
+        student_name=student_name,
+        relationship=inv.relationship,
+        email_sent=email_sent,
+        can_manage=can_manage,
     )
+
+
+def _enviar_invitacion(db: DBSession, inv: Invitation, school: School, request: Request) -> bool:
+    """Manda el correo y dice si salió. Nunca tumba la invitación: queda el enlace."""
+    estudiante = None
+    if inv.student_user_id:
+        estudiante = db.query(User.name).filter(User.id == inv.student_user_id).scalar()
+    avisar_en_la_app(db, inv, school)
+    r = correos_equipo.enviar(
+        correos_equipo.invitacion(
+            inv, school, _build_accept_url(inv.token, request), estudiante=estudiante
+        )
+    )
+    if not r.delivered:
+        logger.info(
+            "invitation.email_not_delivered inv_id=%s school_id=%s provider=%s reason=%s",
+            inv.id,
+            inv.school_id,
+            r.provider,
+            r.reason,
+        )
+    return r.delivered
 
 
 @router.get(
@@ -679,9 +801,16 @@ def list_invitations(
     page_size: int = Query(25, ge=1, le=100),
     status_filter: Optional[str] = Query(None, alias="status"),
     role_filter: Optional[str] = Query(None, alias="role"),
+    search: Optional[str] = Query(None, max_length=200),
 ):
-    school, _user = bundle
+    school, caller = bundle
+    vencer_pendientes(db, school.id)
     q = db.query(Invitation).filter(Invitation.school_id == school.id)
+    if caller.role == UserRole.PSYCHOLOGIST:
+        # Las de familia y de equipo las maneja la administración.
+        q = q.filter(Invitation.role == "student")
+    if search and search.strip():
+        q = q.filter(Invitation.email.ilike(f"%{search.strip()}%"))
     if status_filter:
         q = q.filter(Invitation.status == status_filter)
     if role_filter:
@@ -699,6 +828,12 @@ def list_invitations(
     if inviter_ids:
         for u in db.query(User.id, User.email).filter(User.id.in_(inviter_ids)).all():
             email_map[u.id] = u.email
+    nombres = {
+        uid: nombre
+        for uid, nombre in db.query(User.id, User.name)
+        .filter(User.id.in_({r.student_user_id for r in rows if r.student_user_id}))
+        .all()
+    }
 
     # P0-16 · Devolver el enlace de aceptación de las invitaciones PENDIENTES.
     # Antes siempre venía en null, así que si el envío por correo fallaba (p. ej.
@@ -712,7 +847,9 @@ def list_invitations(
             r,
             inviter_email=email_map.get(r.invited_by_user_id),
             request=request,
-            include_accept_url=(r.status == "pending"),
+            include_accept_url=(r.status == "pending" and _puede_gestionar(caller, r)),
+            student_name=nombres.get(r.student_user_id),
+            can_manage=_puede_gestionar(caller, r),
         )
         for r in rows
     ]
@@ -750,7 +887,7 @@ def post_invitation(
     # equipo solo ve datos agregados (`org_privacidad`), y una psicóloga
     # acompaña a cada persona, con su detalle. Si un cliente concreto lo
     # necesita, se define con él.
-    from app.api.v1.org_privacidad import TIPOS_SOLO_AGREGADO, tipo_de
+    from app.api.v1.org_privacidad import TIPOS_SOLO_AGREGADO
 
     if getattr(payload.role, "value", payload.role) == "psychologist" and tipo_de(school) in TIPOS_SOLO_AGREGADO:
         raise HTTPException(
@@ -791,46 +928,64 @@ def post_invitation(
         request=request,
     )
 
-    # Best-effort email · stub if Resend not configured (S7 pattern).
-    # QA-AUD-001 fix: send_email helper now exists in email_service.
-    # QA-AUD-036 mitigation: log uses inv.id (not token prefix) on failure.
-    try:
-        from app.services.email_service import send_email
-
-        accept_url = _build_accept_url(inv.token, request)
-        result = send_email(
-            to=inv.email,
-            subject=f"Invitación a {school.name} · Mentoring",
-            html_body=f"""
-            <p>Hola,</p>
-            <p>El equipo de <b>{school.name}</b> te invita a unirte a Mentoring como
-            <b>{inv.role}</b>.</p>
-            <p>Para activar tu cuenta entra a este enlace antes de
-            {en_colombia(inv.expires_at).strftime('%d/%m/%Y')}:</p>
-            <p><a href="{accept_url}">{accept_url}</a></p>
-            <p>Si no esperabas este correo, puedes ignorarlo.</p>
-            """,
-            text_body=f"Invitación a {school.name}. Activa tu cuenta: {accept_url}",
-        )
-        if not result.delivered:
-            logger.info(
-                "invitation.email_not_delivered inv_id=%s school_id=%s provider=%s reason=%s",
-                inv.id,
-                inv.school_id,
-                result.provider,
-                result.reason,
-            )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(
-            "invitation.email_send_failed inv_id=%s school_id=%s err=%s",
-            inv.id,
-            inv.school_id,
-            exc,
-        )
+    email_sent = _enviar_invitacion(db, inv, school, request)
 
     school_panel_service.invalidate_cache(school.id)
 
-    return _to_invitation_response(inv, inviter_email=caller.email, request=request, include_accept_url=True)
+    return _to_invitation_response(
+        inv,
+        inviter_email=caller.email,
+        request=request,
+        include_accept_url=True,
+        email_sent=email_sent,
+    )
+
+
+@router.post(
+    "/invitations/{invitation_id}/resend",
+    response_model=InvitationResponse,
+    summary="Reenviar una invitación pendiente o vencida · enlace y fecha nuevos",
+)
+def resend_invitation(
+    invitation_id: UUID,
+    request: Request,
+    payload: Optional[InvitationResend] = None,
+    bundle: tuple = Depends(_get_school_for_caller),
+    db: DBSession = Depends(get_db),
+):
+    school, caller = bundle
+    inv = db.query(Invitation).filter(Invitation.id == invitation_id).first()
+    if not inv or str(inv.school_id) != str(school.id):
+        raise HTTPException(status_code=404, detail="Invitación no encontrada.")
+    # La misma regla que para anularla: la psicóloga, solo las suyas de estudiantes.
+    if not _puede_gestionar(caller, inv):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo puedes reenviar las invitaciones de estudiantes que tú enviaste.",
+        )
+    if inv.status not in (InvitationStatus.PENDING.value, InvitationStatus.EXPIRED.value):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Esa invitación ya fue aceptada o anulada. Crea una nueva.",
+        )
+    inv = renovar(db, inv, expires_in_days=(payload or InvitationResend()).expires_in_days)
+    email_sent = _enviar_invitacion(db, inv, school, request)
+    log_action(
+        db,
+        user=caller,
+        action="invitation.resend",
+        resource_type="invitation",
+        resource_id=str(inv.id),
+        payload={"school_id": str(school.id), "role": inv.role, "email_sent": email_sent},
+        request=request,
+    )
+    return _to_invitation_response(
+        inv,
+        inviter_email=caller.email,
+        request=request,
+        include_accept_url=True,
+        email_sent=email_sent,
+    )
 
 
 @router.delete(
@@ -850,12 +1005,11 @@ def delete_invitation(
         raise HTTPException(status_code=404, detail="Invitation not found.")
 
     # psychologist can only revoke invitations they themselves issued for students
-    if caller.role == UserRole.PSYCHOLOGIST:
-        if inv.role != "student" or str(inv.invited_by_user_id) != str(caller.id):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Solo puedes anular las invitaciones de estudiantes que tú enviaste.",
-            )
+    if not _puede_gestionar(caller, inv):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo puedes anular las invitaciones de estudiantes que tú enviaste.",
+        )
 
     inv = revoke_invitation(db, inv)
 
@@ -916,6 +1070,7 @@ def get_invitation_by_token(token: str, db: DBSession = Depends(get_db)):
         email=inv.email,
         expires_at=inv.expires_at.isoformat(),
         requires_auth=auth_required,
+        school_tipo=tipo_de(school),
     )
 
 
@@ -971,8 +1126,29 @@ def accept_invitation(
         from app.services.license_service import assert_can_register_student
         assert_can_register_student(db, school.id)
 
+    if inv.role == UserRole.PARENT.value and inv.student_user_id is not None:
+        sigue = (
+            db.query(User.id)
+            .filter(User.id == inv.student_user_id, User.school_id == school.id)
+            .first()
+        )
+        if sigue is None:
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="Ese estudiante ya no está en el colegio que te invitó. Escríbele al colegio.",
+            )
+
     # --- Takeover protection (GH-S11.5-BE-04) ---
     existing = db.query(User).filter(User.email == inv.email.lower()).first()
+
+    # Una cuenta suspendida no es "establecida" y se podía reactivar solo con el
+    # enlace, que el colegio también tiene. En la de un acudiente eso entregaba
+    # los datos de sus otros hijos: no se abre por aquí.
+    if existing and existing.role == UserRole.PARENT and motivo_de_bloqueo(existing, False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tu cuenta está suspendida. Escríbele al equipo de Mentoring.",
+        )
 
     if existing:
         # Determine if this is an "established" account that has a real password
@@ -1024,8 +1200,8 @@ def accept_invitation(
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=(
-                        "La invitación pertenece a otra cuenta. "
-                        "Inicia sesión con el email correcto para aceptarla."
+                        "Esta invitación es para otro correo. "
+                        "Cierra sesión y entra con la cuenta a la que le llegó."
                     ),
                 )
 
@@ -1046,6 +1222,13 @@ def accept_invitation(
             UserRole.PSYCHOLOGIST: 30,
             UserRole.STUDENT: 10,
         }
+        # Un acudiente y alguien del colegio son mundos aparte: ni una cuenta de
+        # estudiante pasa a ver a otro como su acudiente, ni al revés.
+        if (existing.role == UserRole.PARENT) != (target_role == UserRole.PARENT):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Ese correo ya tiene una cuenta de otro tipo. Pide la invitación a otro correo.",
+            )
         existing_rank = ROLE_HIERARCHY.get(existing.role, 0)
         target_rank = ROLE_HIERARCHY.get(target_role, 0)
 
@@ -1074,8 +1257,10 @@ def accept_invitation(
                 detail="Ese correo ya pertenece a otro colegio.",
             )
 
-        # All checks passed: link the existing account to this school.
-        existing.school_id = school.id
+        # All checks passed: link the existing account to this school. El acudiente
+        # no es del colegio: lo une su hijo, y puede tener hijos en dos colegios.
+        if target_role != UserRole.PARENT:
+            existing.school_id = school.id
         # Promote role only for genuine upgrades (student → higher-privileged role).
         if existing.role == UserRole.STUDENT and target_role in (
             UserRole.PSYCHOLOGIST,
@@ -1115,10 +1300,10 @@ def accept_invitation(
             hashed_password=get_password_hash(payload.password),
             name=payload.name,
             role=target_role,
-            school_id=school.id,
+            school_id=None if target_role == UserRole.PARENT else school.id,
             onboarding_status=(
                 OnboardingStatus.COMPLETED
-                if target_role in (UserRole.PSYCHOLOGIST, UserRole.SCHOOL_ADMIN)
+                if target_role in (UserRole.PSYCHOLOGIST, UserRole.SCHOOL_ADMIN, UserRole.PARENT)
                 else OnboardingStatus.NOT_STARTED
             ),
         )
@@ -1144,12 +1329,16 @@ def accept_invitation(
         db.refresh(user)
 
         try:
-            welcome_email.enviar_bienvenida(user)
+            # El texto de bienvenida le habla al estudiante ("voy a acompañarte…").
+            if target_role == UserRole.STUDENT:
+                welcome_email.enviar_bienvenida(user)
         except Exception:  # pragma: no cover · defensivo
             logger.exception(
                 "invitation.accept · no se pudo enviar el correo de bienvenida"
             )
 
+    aplicar_al_aceptar(db, inv, user, todas=existing is None)
+    cerrar_avisos(db, inv, user)
     mark_accepted(db, inv, user)
 
     log_action(

@@ -373,18 +373,22 @@ def test_status_update_requires_active_request(app_with_db):
     school_id = _make_school(SessionLocal)
     _make_user(SessionLocal, email="commercial@gh.example.com", role=UserRole.GH_COMMERCIAL)
     _make_user(SessionLocal, email="silent@b2b.example.com", role=UserRole.STUDENT, school_id=school_id)
-    db = SessionLocal()
-    target_id = str(db.query(User).filter(User.email == "silent@b2b.example.com").first().id)
-    db.close()
+    _make_user(SessionLocal, email="silent@b2c.example.com", role=UserRole.STUDENT)
+    # Del colegio y sin pedir contacto: no lo puede ver (T3, 2026-12). Quien
+    # llegó directo sí, pero no hay solicitud que cambiar.
+    for email, esperado in (("silent@b2b.example.com", 403), ("silent@b2c.example.com", 409)):
+        db = SessionLocal()
+        target_id = str(db.query(User).filter(User.email == email).first().id)
+        db.close()
 
-    with TestClient(app) as client:
-        token = _login(client, "commercial@gh.example.com")
-        r = client.patch(
-            f"/api/v1/gh/contact-requests/{target_id}/status",
-            json={"status": "converted"},
-            headers={"Authorization": f"Bearer {token}"},
-        )
-        assert r.status_code == 409
+        with TestClient(app) as client:
+            token = _login(client, "commercial@gh.example.com")
+            r = client.patch(
+                f"/api/v1/gh/contact-requests/{target_id}/status",
+                json={"status": "converted"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert r.status_code == esperado
 
 
 def test_invalid_status_rejected(app_with_db):

@@ -274,6 +274,7 @@ class AICostDailyPoint(BaseModel):
 class AICostTopUser(BaseModel):
     user_id: str
     email: Optional[str] = None
+    name: Optional[str] = None
     cost_usd: float
     calls: int
 
@@ -293,6 +294,11 @@ class AICostsResponse(BaseModel):
     # call-site real de tracking).
     daily: List[AICostDailyPoint]
     top_users: List[AICostTopUser]
+    # El periodo anterior del mismo largo · change_pct None = no hubo consumo con
+    # qué comparar (no es "0 %").
+    previous_cost_usd: float = 0
+    previous_calls: int = 0
+    change_pct: Optional[int] = None
 
 
 def _agg_breakdown(db: DBSession, group_col, frm: datetime, to: datetime) -> List[AICostBreakdownItem]:
@@ -369,20 +375,33 @@ def ai_costs(
     )
     user_ids = {r.user_id for r in top_rows if r.user_id}
     email_map = {}
+    nombres = {}
     if user_ids:
-        for u in db.query(User.id, User.email).filter(User.id.in_(user_ids)).all():
+        for u in db.query(User.id, User.email, User.name).filter(User.id.in_(user_ids)).all():
             email_map[u.id] = u.email
+            nombres[u.id] = u.name
     top_users = [
         {
             "user_id": str(r.user_id),
             "email": email_map.get(r.user_id),
+            "name": nombres.get(r.user_id),
             "cost_usd": float(r.cost or 0),
             "calls": int(r.calls or 0),
         }
         for r in top_rows
     ]
 
+    antes_costo, antes_llamadas = (
+        db.query(func.coalesce(func.sum(AIUsageLog.cost_usd), 0), func.count(AIUsageLog.id))
+        .filter(AIUsageLog.created_at >= frm - timedelta(days=days), AIUsageLog.created_at < frm)
+        .one()
+    )
+    antes_costo = float(antes_costo or 0)
+
     return AICostsResponse(
+        previous_cost_usd=antes_costo,
+        previous_calls=int(antes_llamadas or 0),
+        change_pct=round((total_cost - antes_costo) * 100 / antes_costo) if antes_costo > 0 else None,
         range_from=frm,
         range_to=to,
         total_calls=total_calls,

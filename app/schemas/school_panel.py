@@ -89,6 +89,12 @@ class StudentRow(BaseModel):
     invited_at: datetime
     created_at: datetime
 
+    grade: Optional[int] = None
+    cohort_id: Optional[UUID] = None
+    cohort_label: Optional[str] = None
+    # Dato clínico · solo lo recibe la psicóloga; para el resto va en None.
+    critical_risk: Optional[bool] = None
+
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -138,6 +144,12 @@ class StudentDetailResponse(BaseModel):
     email: str
     name: Optional[str] = None
     school_id: UUID
+    grade: Optional[int] = None
+    age: Optional[int] = None
+    cohort_id: Optional[UUID] = None
+    cohort_label: Optional[str] = None
+    last_report_id: Optional[UUID] = None
+    last_report_at: Optional[datetime] = None
 
     journey_status: JourneyStatus
     # 29-11-2026 · es el avance de `avance_service`: la MISMA cifra que ven el
@@ -183,15 +195,27 @@ class StudentDetailResponse(BaseModel):
 # ============================================================================
 
 
+class InteresDelColegio(BaseModel):
+    letra: str
+    nombre: str
+    estudiantes: int
+
+
 class CohortReportsResponse(BaseModel):
     school_id: UUID
     school_name: str
 
     distribution_journey_status: List[CohortBucket]
     distribution_holland: List[CohortBucket]
+    # `distribution_holland` trae solo los 10 códigos más repetidos: sumarlos por
+    # letra cuenta de menos. Aquí va cada estudiante una vez, por su letra más alta.
+    intereses: List[InteresDelColegio] = Field(default_factory=list)
     distribution_mbti: List[CohortBucket] = Field(default_factory=list)
     completion_rate_pct: float
     avg_tests_per_student: float
+    # Hicieron al menos un test y no han armado su perfil. Son exactamente los
+    # de `GET /school/me/students?min_tests=1&has_profile=false`.
+    tests_sin_perfil: int = 0
     most_popular_tests: List[CohortBucket]
 
     students_to_review: List[StudentRow] = Field(

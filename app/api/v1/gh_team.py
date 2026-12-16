@@ -27,13 +27,15 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from sqlalchemy import or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session as DBSession
 
 from app.api.v1.auth import get_current_user
 from app.db.database import get_db
 from app.db.models import (
     GH_CONTACT_REQUEST_STATUSES,
+    OrientationSession,
+    ParentRelationship,
     School,
     User,
     UserRole,
@@ -44,9 +46,14 @@ from app.schemas.gh_team import (
     GhContactRequestListItem,
     GhContactRequestOut,
     GhContactStatusUpdate,
+    GhAcudiente,
+    GhAvance,
+    GhStudentDetail,
     GhStudentListResponse,
     GhStudentSummary,
 )
+from app.services import avance_service, riesgo_guardado
+from app.services.alcance import al_alcance
 from app.services.audit_service import log_action
 
 logger = logging.getLogger(__name__)
@@ -232,6 +239,9 @@ def gh_list_students(
         description="all | b2c | contact_requested",
     ),
     search: Optional[str] = Query(None, max_length=200),
+    next_session: Optional[str] = Query(
+        None, alias="next", regex="^(sin_sesion|con_sesion)$", description="con o sin próxima sesión"
+    ),
 ):
     _require_gh_advisor_or_super(current_user)
 
@@ -253,9 +263,33 @@ def gh_list_students(
         like = f"%{search.strip().lower()}%"
         q = q.filter(or_(User.email.ilike(like), User.name.ilike(like)))
 
+    ahora = datetime.utcnow()
+    # Cada quien ve las suyas: un asesor no se entera por aquí de las de otro.
+    mias = db.query(OrientationSession)
+    if current_user.role != UserRole.SUPER_ADMIN:
+        mias = mias.filter(OrientationSession.advisor_user_id == current_user.id)
+    if next_session:
+        con_proxima = mias.filter(
+            OrientationSession.status == "scheduled", OrientationSession.scheduled_at >= ahora
+        ).with_entities(OrientationSession.student_user_id)
+        q = q.filter(
+            User.id.in_(con_proxima) if next_session == "con_sesion" else User.id.notin_(con_proxima)
+        )
+
     total = q.count()
+    # Riesgo crítico primero, después quienes esperan respuesta a su solicitud, y
+    # luego el resto. Antes de paginar: si no, el urgente quedaba en la página 3.
+    marcados = riesgo_guardado.ids_criticos(
+        q.filter(User.clinical_analysis_cached_at.isnot(None)).all()
+    )
     rows = (
-        q.order_by(User.gh_contact_requested_at.desc().nullslast(), User.created_at.desc())
+        q.order_by(
+            case((User.id.in_(marcados), 0), else_=1),
+            case((User.gh_contact_status.in_(("pending", "in_progress")), 0), else_=1),
+            User.gh_contact_requested_at.desc().nullslast(),
+            User.created_at.desc(),
+            User.id,
+        )
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
@@ -268,13 +302,34 @@ def gh_list_students(
             schools_by_id[s.id] = s
 
     items = [_student_to_summary(u, schools_by_id.get(u.school_id)) for u in rows]
+    if rows:
+        ids = [u.id for u in rows]
+
+        def _por_estudiante(agregado, *filtros) -> dict:
+            return {
+                sid: v
+                for sid, v in mias.filter(OrientationSession.student_user_id.in_(ids), *filtros)
+                .with_entities(OrientationSession.student_user_id, agregado)
+                .group_by(OrientationSession.student_user_id)
+                .all()
+            }
+
+        S = OrientationSession
+        ultimas = _por_estudiante(func.max(S.scheduled_at), S.status == "completed")
+        proximas = _por_estudiante(func.min(S.scheduled_at), S.status == "scheduled", S.scheduled_at >= ahora)
+        sin_cerrar = _por_estudiante(func.count(S.id), S.status == "scheduled", S.scheduled_at < ahora)
+        for item in items:
+            item.last_session_at = ultimas.get(item.id)
+            item.next_session_at = proximas.get(item.id)
+            item.open_sessions_overdue = int(sin_cerrar.get(item.id, 0))
+            item.critical_risk = item.id in marcados
 
     return GhStudentListResponse(items=items, total=total, page=page, page_size=page_size)
 
 
 @gh_router.get(
     "/students/{user_id}",
-    response_model=GhStudentSummary,
+    response_model=GhStudentDetail,
     summary="GH-ROLES-001 · gh_advisor reads a single visible student",
 )
 def gh_get_student(
@@ -305,7 +360,21 @@ def gh_get_student(
         if student.school_id
         else None
     )
-    return _student_to_summary(student, school)
+    ficha = GhStudentDetail(**_student_to_summary(student, school).model_dump())
+    ficha.grade = student.grade
+    if current_user.role == UserRole.SUPER_ADMIN or student.gh_contact_requested_at is not None:
+        ficha.phone = student.phone
+    # Del acudiente solo quién es: su correo y su teléfono no los ve la asesoría.
+    ficha.parents = [
+        GhAcudiente(name=nombre, relationship=vinculo)
+        for nombre, vinculo in db.query(User.name, ParentRelationship.relationship_type)
+        .join(User, User.id == ParentRelationship.parent_user_id)
+        .filter(ParentRelationship.student_user_id == student.id, ParentRelationship.is_active.is_(True))
+        .order_by(ParentRelationship.created_at.asc())
+        .all()
+    ]
+    ficha.avance = GhAvance(**avance_service.avance_de(db, student).como_dict())
+    return ficha
 
 
 @gh_router.get(
@@ -319,6 +388,8 @@ def gh_list_contact_requests(
     status_filter: str = Query("pending", alias="status", description="pending|in_progress|converted|declined|all"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
+    search: Optional[str] = Query(None, max_length=200),
+    origin: Optional[str] = Query(None, regex="^(b2c|colegio)$"),
 ):
     _require_gh_team(current_user)
 
@@ -330,6 +401,11 @@ def gh_list_contact_requests(
         if status_filter not in GH_CONTACT_REQUEST_STATUSES:
             raise HTTPException(status_code=400, detail="invalid status filter")
         q = q.filter(User.gh_contact_status == status_filter)
+    if origin:
+        q = q.filter(User.school_id.is_(None) if origin == "b2c" else User.school_id.isnot(None))
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        q = q.filter(or_(User.email.ilike(like), User.name.ilike(like), User.phone.ilike(like)))
 
     total = q.count()
     rows = (
@@ -382,6 +458,8 @@ def gh_update_contact_status(
     )
     if not student:
         raise HTTPException(status_code=404, detail="Student not found.")
+    if student.gh_contact_requested_at is None and not al_alcance(db, current_user, student):
+        raise HTTPException(status_code=403, detail="No tienes acceso a esta persona.")
     if student.gh_contact_requested_at is None:
         raise HTTPException(
             status_code=409,

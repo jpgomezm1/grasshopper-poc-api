@@ -241,7 +241,8 @@ def export_my_data(
             "profile_data": profile.profile_data,
             "recommendations_data": profile.recommendations_data,
             "created_at": (
-                profile.created_at.isoformat() if profile.created_at else None
+                # La tabla guarda `generated_at`; la clave del archivo se conserva.
+                profile.generated_at.isoformat() if profile.generated_at else None
             ),
             "invalidated_at": (
                 profile.invalidated_at.isoformat()

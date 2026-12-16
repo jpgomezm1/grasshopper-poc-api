@@ -160,8 +160,8 @@ def _cifras(client, SessionLocal, admin, est, papa) -> dict:
 
     r = client.get("/api/v1/school/me/students/export.csv", headers=_H(admin))
     assert r.status_code == 200, r.text
-    filas = list(csv.DictReader(io.StringIO(r.text)))
-    out["colegio_csv"] = int(next(f for f in filas if f["user_id"] == str(est.id))["completion_pct"])
+    filas = list(csv.DictReader(io.StringIO(r.text.lstrip("\ufeff"))))
+    out["colegio_csv"] = int(next(f for f in filas if f["Correo"] == est.email)["Avance (%)"])
 
     r = client.get("/api/v1/parent/me", headers=_H(papa))
     assert r.status_code == 200, r.text

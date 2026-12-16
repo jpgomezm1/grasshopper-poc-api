@@ -31,7 +31,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 from uuid import UUID
 
@@ -52,6 +52,7 @@ from app.db.models import (
     UserRole,
     VocationalTestResult,
 )
+from app.services.license_service import licencia_vigente
 from app.schemas.license import (
     LicenseCreate,
     LicenseResponse,
@@ -144,6 +145,25 @@ def _current_license(db: DBSession, school_id: UUID) -> Optional[License]:
     )
 
 
+def _filtrar_por_licencia(db: DBSession, q, estado: str):
+    """active incluye a las que están por vencer; expiring = vencen en 30 días."""
+    ahora = datetime.utcnow()
+    vigentes = db.query(License.school_id).filter(
+        License.status == LicenseStatus.ACTIVE.value,
+        or_(License.expires_at.is_(None), License.expires_at > ahora),
+    )
+    if estado == "active":
+        return q.filter(School.id.in_(vigentes))
+    if estado == "expiring":
+        return q.filter(
+            School.id.in_(vigentes.filter(License.expires_at <= ahora + timedelta(days=30)))
+        )
+    alguna = db.query(License.school_id)
+    if estado == "none":
+        return q.filter(School.id.notin_(alguna))
+    return q.filter(School.id.in_(alguna), School.id.notin_(vigentes))
+
+
 def _school_with_stats(db: DBSession, school: School) -> SchoolWithStats:
     students = (
         db.query(func.count(User.id))
@@ -157,6 +177,14 @@ def _school_with_stats(db: DBSession, school: School) -> SchoolWithStats:
         .scalar()
         or 0
     )
+    activos = (
+        db.query(func.count(User.id))
+        .filter(
+            User.school_id == school.id, User.role == UserRole.STUDENT, User.is_active.is_(True)
+        )
+        .scalar()
+        or 0
+    )
     lic = _current_license(db, school.id)
     payload = SchoolResponse.model_validate(school).model_dump()
     payload.update(
@@ -165,6 +193,8 @@ def _school_with_stats(db: DBSession, school: School) -> SchoolWithStats:
         license_tier=lic.tier if lic else None,
         license_seats=lic.seats if lic else None,
         license_expires_at=lic.expires_at if lic else school.license_expires_at,
+        seats_total=lic.seats if lic else None,
+        seats_used=int(activos),
     )
     return SchoolWithStats(**payload)
 
@@ -253,6 +283,10 @@ def list_schools(
     page_size: int = Query(25, ge=1, le=100),
     search: Optional[str] = Query(None, max_length=200),
     include_archived: bool = Query(False),
+    tipo: Optional[str] = Query(None, regex="^(colegio|programa|empresa)$"),
+    license_state: Optional[str] = Query(
+        None, alias="license", regex="^(active|expiring|expired|none)$"
+    ),
 ):
     """Returns SchoolListResponse with pagination + per-row stats."""
     if current_user.role == UserRole.SUPER_ADMIN:
@@ -262,6 +296,12 @@ def list_schools(
         if search:
             term = f"%{search.strip().lower()}%"
             q = q.filter(or_(func.lower(School.name).like(term), School.slug.like(term)))
+        if tipo == "colegio":
+            q = q.filter(or_(School.tipo == "colegio", School.tipo.is_(None)))
+        elif tipo:
+            q = q.filter(School.tipo == tipo)
+        if license_state:
+            q = _filtrar_por_licencia(db, q, license_state)
         total = q.count()
         rows = (
             q.order_by(School.name.asc())
@@ -339,7 +379,9 @@ def update_school(
             )
         diff["slug"] = {"from": school.slug, "to": new_slug}
         school.slug = new_slug
-    if payload.logo_url is not None and payload.logo_url != school.logo_url:
+    # Vaciar un dato es mandarlo en null; no mandarlo es dejarlo como está. Antes
+    # los dos se ignoraban y se respondía 200 como si se hubiera guardado.
+    if "logo_url" in payload.model_fields_set and payload.logo_url != school.logo_url:
         diff["logo_url"] = True
         school.logo_url = payload.logo_url
     if payload.license_active is not None and payload.license_active != school.license_active:
@@ -371,9 +413,11 @@ def update_school(
         "tipo",
     )
     for fname in _EXTENDED_FIELDS:
-        new_value = getattr(payload, fname, None)
-        if new_value is None:
+        if fname not in payload.model_fields_set:
             continue
+        new_value = getattr(payload, fname)
+        if new_value is None and fname == "tipo":
+            continue  # de él dependen los permisos: se cambia, no se vacía
         # EmailStr → str cast for storage comparison
         if hasattr(new_value, "lower") and not isinstance(new_value, str):
             new_value = str(new_value)
@@ -595,7 +639,16 @@ def list_licenses(
         .order_by(License.created_at.desc())
         .all()
     )
-    return [LicenseResponse.model_validate(r) for r in rows]
+    rige = licencia_vigente(db, school_id)
+    salida = [LicenseResponse.model_validate(r) for r in rows]
+    for r in salida:
+        r.replaced = bool(
+            rige
+            and r.id != rige.id
+            and r.status == LicenseStatus.ACTIVE.value
+            and r.created_at <= rige.created_at
+        )
+    return salida
 
 
 @router.get(

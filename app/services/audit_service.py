@@ -38,6 +38,15 @@ logger = logging.getLogger(__name__)
 # Whitelist of actions to keep this typed-ish (free-form strings rejected
 # would be too rigid for a starter audit log, so we just document them).
 KNOWN_ACTIONS = frozenset({
+    # rediseño de los roles de equipo · 2026-12
+    "school_admin.gh_handoff",
+    "school_admin.student_reminder",
+    "school_admin.report_download",
+    "school_admin.cohort_unassign_psy",
+    "orientation_session.update",
+    "orientation_session.delete",
+    "followup_plan.update",
+    "student.program_recommended",
     # schools
     "school.create",
     "school.update",

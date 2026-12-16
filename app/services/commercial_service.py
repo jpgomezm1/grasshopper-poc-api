@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from fastapi import Request
-from sqlalchemy import and_, or_, func
+from sqlalchemy import and_, or_, func, select
 from sqlalchemy.orm import Session as DBSession
 
 from app.db.models import (
@@ -43,6 +43,8 @@ from app.db.models import (
     UserRole,
 )
 from app.services import notifications_service
+from app.core.hora_colombia import hora_para_leer
+from app.services.alcance import TEXTO_FUERA_DE_ALCANCE, al_alcance, visibles
 from app.services.audit_service import log_action
 from app.services.sla_service import evaluate as evaluate_sla
 
@@ -389,6 +391,7 @@ def list_tasks(
     *,
     actor: User,
     user_id: Optional[UUID] = None,
+    lead_user_id: Optional[UUID] = None,
     status: Optional[str] = None,
     due: Optional[str] = None,  # today | overdue | week | all
     page: int = 1,
@@ -400,6 +403,9 @@ def list_tasks(
     if actor.role != UserRole.SUPER_ADMIN and target_user_id != actor.id:
         target_user_id = actor.id
     q = q.filter(Task.assigned_to_user_id == target_user_id)
+    # Se suma al filtro de arriba: no deja ver las tareas de otra persona del equipo.
+    if lead_user_id:
+        q = q.filter(Task.lead_user_id == lead_user_id)
 
     if status and status in ("open", "done", "cancelled"):
         q = q.filter(Task.status == status)
@@ -436,10 +442,11 @@ def list_tasks(
             .all()
         )
         user_map = {u.id: u for u in users}
+    personas = visibles(db, actor, [u for i, u in user_map.items() if i in lead_ids])
 
     items = []
     for r in rows:
-        lead_u = user_map.get(r.lead_user_id) if r.lead_user_id else None
+        lead_u = personas.get(r.lead_user_id) if r.lead_user_id else None
         assignee_u = user_map.get(r.assigned_to_user_id)
         items.append({
             "id": r.id,
@@ -448,7 +455,7 @@ def list_tasks(
             "lead_user_id": r.lead_user_id,
             "lead_name": lead_u.name if lead_u else None,
             "lead_email": lead_u.email if lead_u else None,
-            "description": r.description,
+            "description": r.description if lead_u or not r.lead_user_id else TEXTO_FUERA_DE_ALCANCE,
             "due_at": r.due_at,
             "priority": r.priority,
             "status": r.status,
@@ -521,6 +528,13 @@ def delete_task(
     db.commit()
 
 
+def _puede_recordarse(db: DBSession, t: Task) -> bool:
+    """El recordatorio lleva el texto de la tarea: no si ya no ve a esa persona."""
+    quien = db.query(User).filter(User.id == t.assigned_to_user_id).first()
+    sobre = db.query(User).filter(User.id == t.lead_user_id).first()
+    return quien is not None and al_alcance(db, quien, sobre)
+
+
 def emit_task_due_soon_notifications(db: DBSession) -> int:
     """Sweep open tasks · notify the assignee 1h before due_at (idempotent)."""
     now = datetime.utcnow()
@@ -538,12 +552,14 @@ def emit_task_due_soon_notifications(db: DBSession) -> int:
     )
     n = 0
     for t in tasks:
+        if t.lead_user_id and not _puede_recordarse(db, t):
+            continue
         notifications_service.create_notification(
             db,
             user_id=t.assigned_to_user_id,
             type="task.due_soon",
             title=f"Tarea próxima · {t.description[:80]}",
-            body=f"Vence en menos de 1h · {t.due_at.isoformat() if t.due_at else ''}",
+            body=f"Vence en menos de una hora, a las {hora_para_leer(t.due_at)}",
             data={"task_id": str(t.id), "navigate_to": "/tasks"},
             commit=False,
         )
@@ -780,10 +796,18 @@ def create_comment(
     db.commit()
     db.refresh(row)
 
-    # Notify mentioned users (skip self-mentions)
+    # Notify mentioned users (skip self-mentions) · solo al equipo: con el id de
+    # un estudiante le llegaba a él el texto interno.
     if mentions:
+        equipo = {
+            uid
+            for (uid,) in db.query(User.id).filter(
+                User.id.in_(mentions),
+                User.role.in_([UserRole.GH_COMMERCIAL, UserRole.GH_ADVISOR, UserRole.SUPER_ADMIN]),
+            )
+        }
         for mid in mentions:
-            if mid == actor.id:
+            if mid == actor.id or mid not in equipo:
                 continue
             notifications_service.create_notification(
                 db,
@@ -1099,6 +1123,9 @@ def build_today(db: DBSession, *, user: User) -> Dict[str, Any]:
         .all()
     )
 
+    if user.role == UserRole.GH_ADVISOR:
+        pending_q = list(visibles(db, user, pending_q).values())
+
     sla_breaches: List[Dict[str, Any]] = []
     pending_cards: List[Dict[str, Any]] = []
     for u in pending_q:
@@ -1147,14 +1174,13 @@ def build_today(db: DBSession, *, user: User) -> Dict[str, Any]:
     }
     lead_map: Dict[UUID, User] = {}
     if lead_ids:
-        for u in db.query(User).filter(User.id.in_(list(lead_ids))).all():
-            lead_map[u.id] = u
+        lead_map = visibles(db, user, db.query(User).filter(User.id.in_(list(lead_ids))).all())
 
     def _task_card(r: Task) -> Dict[str, Any]:
         lu = lead_map.get(r.lead_user_id) if r.lead_user_id else None
         return {
             "id": r.id,
-            "description": r.description,
+            "description": r.description if lu or not r.lead_user_id else TEXTO_FUERA_DE_ALCANCE,
             "due_at": r.due_at,
             "priority": r.priority,
             "lead_user_id": r.lead_user_id,
@@ -1236,10 +1262,16 @@ def build_activity_timeline(
     *,
     lead_user_id: UUID,
     limit: int = 200,
+    viewer: Optional[User] = None,
 ) -> Dict[str, Any]:
     """All-in-one timeline for a lead · merges audit + pipeline + tasks +
     notifications + comments + assignments + journey events.
+
+    Lo que la psicóloga del colegio anota en sus tareas es clínico: no sale
+    aquí salvo para super_admin, aunque el estudiante haya pedido orientación.
     """
+    sin_psicologia = viewer is not None and viewer.role != UserRole.SUPER_ADMIN
+    psicologas = select(User.id).where(User.role == UserRole.PSYCHOLOGIST)
     events: List[Dict[str, Any]] = []
 
     # 1. audit logs touching this user
@@ -1299,7 +1331,20 @@ def build_activity_timeline(
     # 3. tasks · created + completed
     tasks_rows = (
         db.query(Task)
-        .filter(Task.lead_user_id == lead_user_id)
+        .filter(
+            Task.lead_user_id == lead_user_id,
+            *(
+                [
+                    Task.assigned_to_user_id.notin_(psicologas),
+                    or_(
+                        Task.created_by_user_id.is_(None),
+                        Task.created_by_user_id.notin_(psicologas),
+                    ),
+                ]
+                if sin_psicologia
+                else []
+            ),
+        )
         .order_by(Task.created_at.desc())
         .limit(50)
         .all()
@@ -1328,7 +1373,10 @@ def build_activity_timeline(
     # 4. notifications (system-generated about this lead)
     notif_rows = (
         db.query(Notification)
-        .filter(Notification.data.op("->>")("lead_user_id") == str(lead_user_id))
+        .filter(
+            Notification.data.op("->>")("lead_user_id") == str(lead_user_id),
+            *([Notification.user_id.notin_(psicologas)] if sin_psicologia else []),
+        )
         .order_by(Notification.created_at.desc())
         .limit(50)
         .all()

@@ -33,6 +33,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session as DBSession
 
+from app.core.hora_colombia import en_colombia
 from app.api.v1.admin_planes import PREFIJO_SOLICITUD  # lo que crea "Quiero activarlo" (D-4)
 from app.db.models import BotConversation, LeadProfile, User
 
@@ -256,12 +257,19 @@ def listar(
     desde: Optional[datetime] = None,
     hasta: Optional[datetime] = None,
     limite: int = 200,
+    buscar: Optional[str] = None,
 ) -> List[Prospecto]:
     """Los prospectos de las tres fuentes, lo más nuevo arriba.
 
     Fecha, banda y ruta se filtran en la base; el estado, después, porque el
     "convertido" derivado depende de buscar la cuenta.
     """
+    texto = (buscar or "").strip().lower()
+    pedidos = limite
+    if texto:
+        # El nombre del bot vive dentro de un JSON: se busca después de leer, así
+        # que hay que mirar más filas que las que se piden.
+        limite = 1000
     prospectos: List[Prospecto] = []
     filas_bot: List[BotConversation] = []
 
@@ -293,8 +301,14 @@ def listar(
     _cuentas(db, filas_bot, prospectos)
     if estado:
         prospectos = [p for p in prospectos if p.estado == estado]
+    if texto:
+        prospectos = [
+            p
+            for p in prospectos
+            if any(texto in str(v).lower() for v in (p.nombre, p.email, p.telefono) if v)
+        ]
     prospectos.sort(key=lambda p: p.creado_en or datetime.min, reverse=True)
-    return prospectos[:limite]
+    return prospectos[:pedidos]
 
 
 class ProspectoNoEncontrado(LookupError):
@@ -332,13 +346,34 @@ COLUMNAS_CSV = (
     ("presupuesto", "Presupuesto"),
     ("cuando", "Cuándo empieza"),
     ("puntaje", "Puntaje"),
-    ("banda", "Banda"),
-    ("ruta", "Ruta"),
+    ("banda", "Interés"),
+    ("pidio", "Qué pidió"),
     ("porque", "Por qué"),
     ("estado", "Estado"),
     ("creo_cuenta", "Creó cuenta"),
-    ("pidio_activar_plan", "Pidió activar plan"),
 )
+
+# Los mismos nombres de la pantalla (`GhProspectosPage.tsx`).
+_NOMBRE_CSV = {
+    "fuente": {
+        FUENTE_BOT_GRATUITO: "Entrada gratis",
+        FUENTE_PERFILADOR: "Conversación con Hopper",
+        FUENTE_QUIZ: "Quiz anterior",
+    },
+    "banda": {"hot": "Alto", "warm": "Medio", "cold": "Bajo"},
+    "estado": {e: e.capitalize() for e in ESTADOS},
+}
+_PEDIDO_CSV = {
+    "asesor": "Pidió que lo contacten",
+    "perfilamiento": "Quiere activar su plan",
+    "telemercadeo": "Pidió contenido útil",
+}
+
+
+def _que_pidio(p: "Prospecto") -> List[str]:
+    """Lo que pidió de verdad, no la ruta que le asignó el puntaje."""
+    pedidos = [_PEDIDO_CSV[a] for a in p.acciones if a in _PEDIDO_CSV]
+    return pedidos + (["Pidió activar su plan"] if p.pidio_activar_plan else [])
 
 
 # X-5 · Sprint 4 · inyección de fórmulas. Nombre, contacto y respuestas los
@@ -356,16 +391,18 @@ def _celda_segura(texto: str) -> str:
 def a_filas_csv(prospectos: List[Prospecto]) -> List[List[str]]:
     filas = [[titulo for _, titulo in COLUMNAS_CSV]]
     for p in prospectos:
-        d = p.a_dict()
+        d = {**p.a_dict(), "pidio": _que_pidio(p)}
         fila = []
         for clave, _ in COLUMNAS_CSV:
             v = d.get(clave)
+            if clave in _NOMBRE_CSV:
+                v = _NOMBRE_CSV[clave].get(v, v)
             if isinstance(v, list):
                 v = " · ".join(str(x) for x in v)
             elif isinstance(v, bool):
-                v = "sí" if v else "no"
+                v = "Sí" if v else "No"
             elif isinstance(v, datetime):
-                v = v.strftime("%Y-%m-%d %H:%M")
+                v = en_colombia(v).strftime("%d/%m/%Y %H:%M")
             fila.append("" if v is None else _celda_segura(str(v)))
         filas.append(fila)
     return filas

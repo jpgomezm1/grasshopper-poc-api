@@ -19,16 +19,27 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel
 from sqlalchemy import desc, func
 from sqlalchemy.orm import Session as DBSession
 
 from app.api.v1.auth import get_current_user, get_password_hash
 from app.core.hora_colombia import en_colombia
+from app.core.url_safety import build_safe_url
 from app.db.database import get_db
 from app.db.models import (
     AuditLog,
@@ -98,9 +109,9 @@ from app.schemas.school_admin import (
     StudentCustomFieldValueResponse,
     StudentCustomFieldValueUpdate,
 )
-from app.services import school_admin_service
+from app.services import correos_equipo, mensajes_colegio, school_admin_service
 from app.services.audit_service import log_action as _log_action_raw
-from app.services.invitation_service import create_invitation
+from app.services.invitation_service import avisar_en_la_app, create_invitation
 
 
 logger = logging.getLogger(__name__)
@@ -111,6 +122,12 @@ logger = logging.getLogger(__name__)
 from app.api.v1.org_privacidad import solo_agregado  # noqa: E402
 
 router = APIRouter(prefix="/school/me", tags=["School Admin (extended)"], dependencies=[Depends(solo_agregado)])
+
+
+def _enlace_invitacion(inv: Invitation, request: Optional[Request]) -> str:
+    """El enlace para activar la cuenta · host validado (ver `core/url_safety`)."""
+    origen = request.headers.get("origin") if request else None
+    return build_safe_url(origin_header=origen, path=f"/invite/{inv.token}")
 
 
 def log_action(
@@ -195,17 +212,22 @@ def _get_school_staff_caller(
 
 @router.get("/dashboard-rich", response_model=DashboardRichResponse)
 def dashboard_rich(
+    cohort_id: Optional[UUID] = Query(None, description="solo los estudiantes de este grupo"),
     bundle=Depends(_get_school_staff_caller),
     db: DBSession = Depends(get_db),
 ):
     school, _ = bundle
-    health = school_admin_service.compute_health_score(db, school.id)
-    timeline_w = school_admin_service.compute_timeline(db, school.id, granularity="weekly", weeks=12)
-    timeline_m = school_admin_service.compute_timeline(db, school.id, granularity="monthly", weeks=6)
-    funnel = school_admin_service.compute_funnel(db, school.id)
-    heatmap = school_admin_service.compute_heatmap(db, school.id)
-    risk = school_admin_service.compute_risk_alerts(db, school.id)
-    cohorts = school_admin_service.list_cohorts(db, school.id)
+    _destino_del_mensaje(db, school, cohort_id, None)  # 404 si el grupo no es de aquí
+    solo = dict(cohort_id=cohort_id)
+    health = school_admin_service.compute_health_score(db, school.id, **solo)
+    timeline_w = school_admin_service.compute_timeline(db, school.id, granularity="weekly", weeks=12, **solo)
+    timeline_m = school_admin_service.compute_timeline(db, school.id, granularity="monthly", weeks=6, **solo)
+    funnel = school_admin_service.compute_funnel(db, school.id, **solo)
+    heatmap = school_admin_service.compute_heatmap(db, school.id, **solo)
+    risk = school_admin_service.compute_risk_alerts(db, school.id, **solo)
+    cohorts = [
+        c for c in school_admin_service.list_cohorts(db, school.id) if cohort_id in (None, c["id"])
+    ]
     cohorts_kpis = [
         school_admin_service.compute_cohort_kpis(db, school.id, c["id"], c["label"])
         for c in cohorts[:8]
@@ -269,7 +291,8 @@ def create_cohort(
     log_action(
         db, user, "school_admin.cohort_create", entity_type="cohort", entity_id=str(cohort.id)
     )
-    return school_admin_service.list_cohorts(db, school.id)[0]
+    # El creado, no el primero por orden alfabético.
+    return next(c for c in school_admin_service.list_cohorts(db, school.id) if c["id"] == cohort.id)
 
 
 @router.patch("/cohorts/{cohort_id}", response_model=CohortResponse)
@@ -361,6 +384,22 @@ def assign_psy(
     return {"assigned": n}
 
 
+@router.delete("/cohorts/{cohort_id}/psychologists/{psychologist_id}")
+def unassign_psy(
+    cohort_id: UUID,
+    psychologist_id: UUID,
+    bundle=Depends(_get_school_admin_caller),
+    db: DBSession = Depends(get_db),
+):
+    school, user = bundle
+    try:
+        n = school_admin_service.quitar_psicologo_del_grupo(db, school.id, cohort_id, psychologist_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    log_action(db, user, "school_admin.cohort_unassign_psy", entity_type="cohort", entity_id=str(cohort_id))
+    return {"removed": n}
+
+
 @router.get("/cohorts/{cohort_id}/kpis", response_model=CohortKpis)
 def cohort_kpis(
     cohort_id: UUID,
@@ -374,17 +413,21 @@ def cohort_kpis(
         .first()
     )
     if not cohort:
-        raise HTTPException(status_code=404, detail="Cohorte no encontrada.")
+        raise HTTPException(status_code=404, detail="Grupo no encontrado.")
     return school_admin_service.compute_cohort_kpis(db, school.id, cohort_id, cohort.label)
 
 
 @router.get("/cohorts/compare")
 def cohort_compare(
-    cohort_ids: List[UUID] = Query(..., min_length=2, max_length=4),
+    # Opcional en la firma y exigido abajo: si una lista obligatoria no viene,
+    # esta versión de FastAPI no logra convertir su propio error en JSON y da 500.
+    cohort_ids: Optional[List[UUID]] = Query(None),
     bundle=Depends(_get_school_staff_caller),
     db: DBSession = Depends(get_db),
 ):
     school, _ = bundle
+    if not 2 <= len(cohort_ids or []) <= 4:
+        raise HTTPException(status_code=422, detail="Elige entre 2 y 4 grupos para comparar.")
     cohorts = (
         db.query(Cohort)
         .filter(Cohort.id.in_(cohort_ids), Cohort.school_id == school.id)
@@ -406,10 +449,19 @@ def cohort_compare(
 @router.post("/students/bulk-invite", response_model=BulkInviteResult)
 def bulk_invite_students(
     payload: BulkInviteRequest,
+    # Opcionales: FastAPI los inyecta; quien llame la función directo no manda correo.
+    request: Request = None,
+    background: BackgroundTasks = None,
     bundle=Depends(_get_school_admin_caller),
     db: DBSession = Depends(get_db),
 ):
     school, user = bundle
+    grupos = {
+        c.key.strip().lower(): c.id
+        for c in db.query(Cohort).filter(Cohort.school_id == school.id, Cohort.archived_at.is_(None)).all()
+    }
+    hay_correo = background is not None and correos_equipo.hay_proveedor()
+    correos: list = []
     created = 0
     skipped = 0
     errors: List[dict] = []
@@ -444,18 +496,38 @@ def bulk_invite_students(
                 email=row.email,
                 role=UserRole.STUDENT.value,
                 invited_by=user,
+                expires_in_days=payload.expires_in_days,
+                # Entra al grupo cuando acepta (`aplicar_al_aceptar`).
+                cohort_id=grupos.get((row.cohort_key or "").strip().lower()),
             )
             seen.add(row.email)
             created += 1
-            # Optional cohort assignment is deferred until the student accepts.
+            if hay_correo:
+                correos.append(
+                    correos_equipo.invitacion(inv, school, _enlace_invitacion(inv, request))
+                )
         except Exception as exc:  # pragma: no cover · defensive
             errors.append({"email": row.email, "error": str(exc)[:200]})
-    log_action(db, user, "school_admin.bulk_invite", entity_type="school", entity_id=str(school.id))
-    return {"created": created, "skipped": skipped, "errors": errors}
+    log_action(
+        db, user, "school_admin.bulk_invite", entity_type="school", entity_id=str(school.id),
+        meta={"created": created, "skipped": skipped},
+    )
+    if correos:
+        # En segundo plano: 200 correos seguidos pasan del límite de 30 s.
+        background.add_task(correos_equipo.enviar_varios, correos)
+    return {
+        "created": created,
+        "skipped": skipped,
+        "errors": errors,
+        "email_available": hay_correo,
+        "emails_queued": len(correos),
+    }
 
 
 @router.post("/students/bulk-invite-csv", response_model=BulkInviteResult)
 async def bulk_invite_csv(
+    request: Request,
+    background: BackgroundTasks,
     file: UploadFile = File(...),
     bundle=Depends(_get_school_admin_caller),
     db: DBSession = Depends(get_db),
@@ -466,7 +538,7 @@ async def bulk_invite_csv(
     content = await file.read()
     rows = school_admin_service.parse_bulk_invite_csv(content)
     payload = BulkInviteRequest(rows=[{"email": r["email"], "name": r.get("name"), "cohort_key": r.get("cohort_key")} for r in rows])
-    return bulk_invite_students(payload=payload, bundle=bundle, db=db)
+    return bulk_invite_students(payload=payload, request=request, background=background, bundle=bundle, db=db)
 
 
 @router.post("/students/bulk-reassign-cohort")
@@ -483,11 +555,23 @@ def bulk_reassign_cohort(
     )
     if not cohort:
         raise HTTPException(status_code=404, detail="Cohorte destino no existe.")
+    # Solo los de este colegio: sin esto, con el id de un estudiante ajeno se le
+    # borraban sus grupos y se lo metía en uno de aquí.
+    propios = [
+        i
+        for (i,) in db.query(User.id)
+        .filter(
+            User.id.in_(payload.student_user_ids),
+            User.school_id == school.id,
+            User.role == UserRole.STUDENT,
+        )
+        .all()
+    ]
     # Drop old, add new for each.
     db.query(StudentCohortAssignment).filter(
-        StudentCohortAssignment.student_user_id.in_(payload.student_user_ids)
+        StudentCohortAssignment.student_user_id.in_(propios)
     ).delete(synchronize_session=False)
-    for sid in payload.student_user_ids:
+    for sid in propios:
         db.add(
             StudentCohortAssignment(
                 id=uuid4(),
@@ -498,7 +582,7 @@ def bulk_reassign_cohort(
         )
     db.commit()
     log_action(db, user, "school_admin.bulk_reassign_cohort", entity_type="cohort", entity_id=str(cohort.id))
-    return {"reassigned": len(payload.student_user_ids)}
+    return {"reassigned": len(propios)}
 
 
 @router.post("/students/bulk-inactivate")
@@ -522,6 +606,15 @@ def bulk_inactivate(
     return {"inactivated": int(n)}
 
 
+def _exigir_estudiante(db: DBSession, school: School, student_id: UUID) -> None:
+    if not (
+        db.query(User.id)
+        .filter(User.id == student_id, User.school_id == school.id, User.role == UserRole.STUDENT)
+        .first()
+    ):
+        raise HTTPException(status_code=404, detail="Estudiante no encontrado.")
+
+
 @router.get("/students/{student_id}/admin-notes", response_model=List[AdminNoteResponse])
 def list_student_admin_notes(
     student_id: UUID,
@@ -529,6 +622,7 @@ def list_student_admin_notes(
     db: DBSession = Depends(get_db),
 ):
     school, _ = bundle
+    _exigir_estudiante(db, school, student_id)
     return school_admin_service.list_admin_notes(db, school.id, student_id)
 
 
@@ -602,6 +696,7 @@ def psychologists_performance(
 def invite_parents(
     student_id: UUID,
     payload: ParentInviteRequest,
+    request: Request,
     bundle=Depends(_get_school_admin_caller),
     db: DBSession = Depends(get_db),
 ):
@@ -617,14 +712,17 @@ def invite_parents(
     invited = 0
     skipped = 0
     errors: List[dict] = []
+    emails_sent = 0
+    links: List[dict] = []
+    ya_vinculados: List[str] = []
     for entry in payload.emails:
         try:
-            existing_user = db.query(User).filter(User.email == entry.email).first()
+            existing_user = db.query(User).filter(User.email == entry.email.lower()).first()
             if existing_user:
                 if existing_user.role != UserRole.PARENT:
                     skipped += 1
                     errors.append(
-                        {"email": entry.email, "error": "Email ya pertenece a otro rol."}
+                        {"email": entry.email, "error": "Ese correo ya tiene una cuenta de otro tipo."}
                     )
                     continue
                 rel = (
@@ -635,19 +733,20 @@ def invite_parents(
                     )
                     .first()
                 )
-                if not rel:
-                    db.add(
-                        ParentRelationship(
-                            id=uuid4(),
-                            parent_user_id=existing_user.id,
-                            student_user_id=student.id,
-                            relationship_type=entry.relationship,
-                        )
-                    )
-                    invited += 1
-                else:
+                if rel:
                     skipped += 1
-                continue
+                    if rel.is_active:
+                        ya_vinculados.append(existing_user.email)
+                    else:
+                        errors.append(
+                            {
+                                "email": entry.email,
+                                "error": "Esa persona ya no está vinculada con este estudiante. Escríbele al equipo de Mentoring.",
+                            }
+                        )
+                    continue
+                # Tener cuenta NO lo vincula: un correo mal escrito le abría los
+                # datos de un menor a otra familia. Sigue como cualquier invitado.
             # Create a pending invitation (parent role)
             inv = create_invitation(
                 db=db,
@@ -655,15 +754,31 @@ def invite_parents(
                 email=entry.email,
                 role=UserRole.PARENT.value,
                 invited_by=user,
+                # El vínculo se crea al aceptar. Antes se perdía aquí y el
+                # acudiente entraba a un panel sin hijos.
+                student_user_id=student.id,
+                relationship=entry.relationship,
             )
-            # Park the relationship intent in invitation metadata via a marker note on the
-            # invitation row · easier: mint a placeholder ParentRelationship after accept.
+            enlace = _enlace_invitacion(inv, request)
+            avisar_en_la_app(db, inv, school)
+            salio = correos_equipo.enviar(
+                correos_equipo.invitacion(inv, school, enlace, estudiante=student.name)
+            ).delivered
+            emails_sent += int(salio)
+            links.append({"email": inv.email, "accept_url": enlace, "email_sent": salio})
             invited += 1
         except Exception as exc:
             errors.append({"email": entry.email, "error": str(exc)[:200]})
     db.commit()
     log_action(db, user, "school_admin.parents_invite", entity_type="user", entity_id=str(student_id))
-    return {"invited": invited, "skipped": skipped, "errors": errors}
+    return {
+        "invited": invited,
+        "skipped": skipped,
+        "errors": errors,
+        "emails_sent": emails_sent,
+        "links": links,
+        "already_linked": ya_vinculados,
+    }
 
 
 @router.get("/students/{student_id}/parents")
@@ -686,7 +801,28 @@ def list_student_parents(
         .filter(ParentRelationship.student_user_id == student_id)
         .all()
     )
+    pendientes = (
+        db.query(Invitation)
+        .filter(
+            Invitation.school_id == school.id,
+            Invitation.student_user_id == student_id,
+            Invitation.role == UserRole.PARENT.value,
+            Invitation.status == InvitationStatus.PENDING.value,
+            Invitation.expires_at > datetime.utcnow(),
+        )
+        .order_by(Invitation.created_at)
+        .all()
+    )
     return {
+        "pending": [
+            {
+                "invitation_id": i.id,
+                "email": i.email,
+                "relationship": i.relationship,
+                "expires_at": i.expires_at,
+            }
+            for i in pendientes
+        ],
         "items": [
             {
                 "parent_user_id": u.id,
@@ -706,91 +842,157 @@ def list_student_parents(
 # ============================================================================
 
 
+def _destino_del_mensaje(
+    db: DBSession, school: School, cohort_id: Optional[UUID], grade: Optional[int]
+) -> None:
+    if cohort_id and grade:
+        raise HTTPException(status_code=400, detail="Elige un grupo o un grado, no los dos.")
+    if cohort_id and not (
+        db.query(Cohort.id).filter(Cohort.id == cohort_id, Cohort.school_id == school.id).first()
+    ):
+        raise HTTPException(status_code=404, detail="Grupo no encontrado.")
+
+
+@router.get("/mass-messages/audience")
+def mass_message_audience(
+    audience: Literal["students", "parents", "both"] = Query("parents"),
+    cohort_id: Optional[UUID] = Query(None),
+    grade: Optional[int] = Query(None, ge=1, le=12),
+    bundle=Depends(_get_school_admin_caller),
+    db: DBSession = Depends(get_db),
+):
+    """A cuántas personas les llegaría · para decirlo antes de enviar."""
+    school, _ = bundle
+    _destino_del_mensaje(db, school, cohort_id, grade)
+    alcance = dict(cohort_id=cohort_id, grade=grade)
+    familias = (
+        len(mensajes_colegio.ids_de_familias(db, school.id, **alcance)) if audience != "students" else 0
+    )
+    estudiantes = (
+        len(mensajes_colegio.ids_de_estudiantes(db, school.id, **alcance)) if audience != "parents" else 0
+    )
+    return {"parents": familias, "students": estudiantes, "total": familias + estudiantes}
+
+
+def _mensajes_a_respuesta(db: DBSession, mensajes: List[SchoolMassMessage]) -> List[dict]:
+    leidos = mensajes_colegio.lecturas(db, [m.id for m in mensajes])
+    autores = {
+        uid: nombre or correo
+        for uid, nombre, correo in db.query(User.id, User.name, User.email)
+        .filter(User.id.in_({m.author_user_id for m in mensajes if m.author_user_id}))
+        .all()
+    }
+    grupos = {
+        gid: rotulo
+        for gid, rotulo in db.query(Cohort.id, Cohort.label)
+        .filter(Cohort.id.in_({m.cohort_id for m in mensajes if m.cohort_id}))
+        .all()
+    }
+    salida = []
+    for m in mensajes:
+        n = int(leidos.get(m.id, 0))
+        salida.append(
+            {
+                "id": m.id,
+                "subject": m.subject,
+                "body": m.body,
+                "audience": m.audience,
+                "cohort_id": m.cohort_id,
+                "cohort_label": grupos.get(m.cohort_id),
+                "grade": m.grade,
+                "author_name": autores.get(m.author_user_id),
+                "sent_at": m.sent_at,
+                "sent_count": m.sent_count,
+                "opened_count": n,
+                "read_count": n,
+                # `min`: quien se vinculó después también puede leerlo.
+                "read_pct": min(100, round(n * 100 / m.sent_count))
+                if m.audience == "parents" and m.sent_count
+                else None,
+            }
+        )
+    return salida
+
+
 @router.post("/mass-messages", response_model=MassMessageResponse, status_code=201)
 def send_mass_message(
     payload: MassMessageCreate,
     bundle=Depends(_get_school_admin_caller),
     db: DBSession = Depends(get_db),
 ):
+    """El colegio le escribe a sus familias (o a sus estudiantes).
+
+    Solo el administrador de ese colegio. Es de una vía: llega a la campana y,
+    a las familias, también a su bandeja de mensajes. No sale ningún correo.
+    """
     school, user = bundle
-    if payload.cohort_id:
-        cohort = (
-            db.query(Cohort)
-            .filter(Cohort.id == payload.cohort_id, Cohort.school_id == school.id)
-            .first()
-        )
-        if not cohort:
-            raise HTTPException(status_code=404, detail="Cohorte no encontrada.")
+    _destino_del_mensaje(db, school, payload.cohort_id, payload.grade)
+    if not payload.subject.strip() or not payload.body.strip():
+        raise HTTPException(status_code=400, detail="Escribe el asunto y el mensaje.")
 
-    # Estimate sent_count by audience
-    student_q = db.query(User).filter(
-        User.school_id == school.id, User.role == UserRole.STUDENT, User.is_active.is_(True)
+    alcance = dict(cohort_id=payload.cohort_id, grade=payload.grade)
+    familias = (
+        mensajes_colegio.ids_de_familias(db, school.id, **alcance) if payload.audience != "students" else []
     )
-    if payload.cohort_id:
-        student_q = student_q.join(
-            StudentCohortAssignment, StudentCohortAssignment.student_user_id == User.id
-        ).filter(StudentCohortAssignment.cohort_id == payload.cohort_id)
-    students_total = student_q.count() if payload.audience in ("students", "both") else 0
-
-    parent_count = 0
-    if payload.audience in ("parents", "both"):
-        parent_count = (
-            db.query(func.count(func.distinct(ParentRelationship.parent_user_id)))
-            .join(User, User.id == ParentRelationship.student_user_id)
-            .filter(User.school_id == school.id, ParentRelationship.is_active.is_(True))
-            .scalar()
-            or 0
+    estudiantes = (
+        mensajes_colegio.ids_de_estudiantes(db, school.id, **alcance)
+        if payload.audience != "parents"
+        else []
+    )
+    if not familias and not estudiantes:
+        raise HTTPException(
+            status_code=400,
+            detail="Ese mensaje no le llegaría a nadie: no hay cuentas vinculadas en ese destino.",
         )
 
     msg = SchoolMassMessage(
         id=uuid4(),
         school_id=school.id,
         author_user_id=user.id,
-        subject=payload.subject,
-        body=payload.body,
+        subject=payload.subject.strip(),
+        body=payload.body.strip(),
         audience=payload.audience,
         cohort_id=payload.cohort_id,
-        sent_count=int(students_total + parent_count),
+        grade=payload.grade,
+        sent_count=len(familias) + len(estudiantes),
         opened_count=0,
     )
     db.add(msg)
     db.commit()
     db.refresh(msg)
-    log_action(db, user, "school_admin.mass_message_send", entity_type="school", entity_id=str(school.id))
+    log_action(
+        db, user, "school_admin.mass_message_send", entity_type="mass_message", entity_id=str(msg.id),
+        meta={"audience": msg.audience, "sent_count": msg.sent_count, "school_id": str(school.id)},
+    )
 
-    # GH-PARENT-EXPERIENCE · 2026-05-05 · Bloque A
-    # Fan-out 1-way notification to parents (read-only inbox · NO chat).
     try:
         from app.services import notifications_service
 
-        if payload.audience in ("parents", "both"):
-            parent_ids = [
-                pid
-                for (pid,) in db.query(ParentRelationship.parent_user_id)
-                .join(User, User.id == ParentRelationship.student_user_id)
-                .filter(
-                    User.school_id == school.id,
-                    ParentRelationship.is_active.is_(True),
-                )
-                .distinct()
-                .all()
-            ]
-            if parent_ids:
-                notifications_service.fan_out(
-                    db,
-                    user_ids=parent_ids,
-                    type="mass_message_received",
-                    title=f"Mensaje del colegio · {payload.subject[:80]}",
-                    body=(payload.body[:160] + "…") if len(payload.body) > 160 else payload.body,
-                    data={
-                        "message_id": str(msg.id),
-                        "navigate_to": "/parent/messages",
-                    },
-                )
+        titulo = f"Mensaje del colegio · {msg.subject[:80]}"
+        if familias:
+            notifications_service.fan_out(
+                db,
+                user_ids=familias,
+                type="mass_message_received",
+                title=titulo,
+                body=(msg.body[:160] + "…") if len(msg.body) > 160 else msg.body,
+                data={"message_id": str(msg.id), "navigate_to": f"/parent/messages?mensaje={msg.id}"},
+            )
+        if estudiantes:
+            # El estudiante no tiene bandeja de mensajes: le llega completo a su
+            # campana. Antes se contaba como enviado y no le llegaba nada.
+            notifications_service.fan_out(
+                db,
+                user_ids=estudiantes,
+                type="mass_message_received",
+                title=titulo,
+                body=msg.body,
+                data={"message_id": str(msg.id)},
+            )
     except Exception:  # pragma: no cover · best-effort
-        pass
+        logger.exception("mass_message · no se pudieron crear los avisos msg_id=%s", msg.id)
 
-    return msg
+    return _mensajes_a_respuesta(db, [msg])[0]
 
 
 @router.get("/mass-messages", response_model=List[MassMessageResponse])
@@ -799,13 +1001,14 @@ def list_mass_messages(
     db: DBSession = Depends(get_db),
 ):
     school, _ = bundle
-    return (
+    mensajes = (
         db.query(SchoolMassMessage)
         .filter(SchoolMassMessage.school_id == school.id)
         .order_by(desc(SchoolMassMessage.sent_at))
         .limit(100)
         .all()
     )
+    return _mensajes_a_respuesta(db, mensajes)
 
 
 # ============================================================================
@@ -1050,10 +1253,15 @@ def report_executive(
     health = school_admin_service.compute_health_score(db, school.id)
     funnel = school_admin_service.compute_funnel(db, school.id)
     cohorts = school_admin_service.list_cohorts(db, school.id)
+    if payload.cohort_id:
+        cohorts = [c for c in cohorts if c["id"] == payload.cohort_id]
+        if not cohorts:
+            raise HTTPException(status_code=404, detail="Grupo no encontrado.")
     cohorts_kpis = [
         school_admin_service.compute_cohort_kpis(db, school.id, c["id"], c["label"])
         for c in cohorts
     ]
+    por_etapa = {f["stage_key"]: f["count"] for f in funnel}
     log_action(db, user, "school_admin.report_executive", entity_type="school", entity_id=str(school.id))
     return {
         "school_id": school.id,
@@ -1065,9 +1273,12 @@ def report_executive(
         "funnel": funnel,
         "cohorts": cohorts_kpis,
         "narrative": (
-            f"Durante el Q{payload.quarter} {payload.year} el programa mantuvo un "
-            f"índice de salud de {health['overall']} con {len(cohorts)} cohortes activas. "
-            "Los KPIs muestran tendencia estable en completitud del proceso."
+            # Solo lo que se puede contar hoy. Antes decía "tendencia estable"
+            # sin ninguna medición anterior con qué compararla.
+            f"{school.name} tiene {por_etapa.get('registered', 0)} estudiantes registrados y "
+            f"{len(cohorts)} {'grupo activo' if len(cohorts) == 1 else 'grupos activos'}. "
+            f"{por_etapa.get('tests_completed', 0)} hicieron al menos un test y "
+            f"{por_etapa.get('decided', 0)} ya tienen su reporte."
         ),
     }
 
@@ -1197,6 +1408,7 @@ def get_student_custom_values(
     db: DBSession = Depends(get_db),
 ):
     school, _ = bundle
+    _exigir_estudiante(db, school, student_id)
     return school_admin_service.get_student_custom_values(db, school.id, student_id)
 
 
@@ -1392,6 +1604,7 @@ def gh_coordination_students(
     assigned_users = {
         u.id: u for u in db.query(User).filter(User.id.in_(assigned_ids)).all()
     } if assigned_ids else {}
+    consentimientos = _ultimo_consentimiento(db, [u.id for u in rows])
     for u in rows:
         a = assigned_users.get(u.assigned_to_user_id) if u.assigned_to_user_id else None
         out.append(
@@ -1403,22 +1616,52 @@ def gh_coordination_students(
                 "gh_contact_requested_at": u.gh_contact_requested_at,
                 "lead_pipeline_status": u.lead_pipeline_status,
                 "assigned_to_name": a.name if a else None,
+                **consentimientos.get(str(u.id), {}),
             }
         )
     return out
+
+
+def _ultimo_consentimiento(db: DBSession, student_ids: List[UUID]) -> dict:
+    """{estudiante: quién confirmó el consentimiento del paso, cuándo y de quién}."""
+    if not student_ids:
+        return {}
+    filas = (
+        db.query(AuditLog, User)
+        .outerjoin(User, User.id == AuditLog.user_id)
+        .filter(
+            AuditLog.action == "school_admin.gh_handoff",
+            AuditLog.resource_id.in_([str(i) for i in student_ids]),
+        )
+        .order_by(AuditLog.created_at.asc())
+        .all()
+    )
+    return {
+        registro.resource_id: {
+            "consent_confirmed_at": registro.created_at,
+            "consent_confirmed_by_name": (quien.name or quien.email) if quien else None,
+            "consent_from": registro.payload.get("consent_from"),
+        }
+        for registro, quien in filas
+        # Los pasos viejos no guardaban consentimiento: no se inventa uno.
+        if isinstance(registro.payload, dict) and registro.payload.get("consent_given") is True
+    }
 
 
 @router.post("/gh-coordination/handoff/{student_id}")
 def gh_handoff(
     student_id: UUID,
     payload: HandoffRequest,
+    request: Request,
     bundle=Depends(_get_school_admin_caller),
     db: DBSession = Depends(get_db),
 ):
     school, user = bundle
     s = (
         db.query(User)
-        .filter(User.id == student_id, User.school_id == school.id)
+        .filter(
+            User.id == student_id, User.school_id == school.id, User.role == UserRole.STUDENT
+        )
         .first()
     )
     if not s:
@@ -1428,9 +1671,30 @@ def gh_handoff(
     s.gh_contact_status = "in_progress"
     s.gh_contact_message = payload.notes or "El colegio pasó el caso a Mentoring."
     s.gh_contact_requested_at = s.gh_contact_requested_at or datetime.utcnow()
+    # En la MISMA transacción y sin el atajo que se traga los errores: si no se
+    # puede dejar constancia de quién confirmó el consentimiento, el paso no se hace.
+    registro = _log_action_raw(
+        db,
+        user=user,
+        action="school_admin.gh_handoff",
+        resource_type="user",
+        resource_id=str(student_id),
+        payload={
+            "school_id": str(school.id),
+            "consent_given": True,
+            "consent_from": payload.consent_from,
+        },
+        request=request,
+        commit=False,
+    )
     db.commit()
-    log_action(db, user, "school_admin.gh_handoff", entity_type="user", entity_id=str(student_id))
-    return {"ok": True, "student_id": s.id}
+    return {
+        "ok": True,
+        "student_id": s.id,
+        "consent_confirmed_at": registro.created_at,
+        "consent_confirmed_by_name": user.name or user.email,
+        "consent_from": payload.consent_from,
+    }
 
 
 # ============================================================================
@@ -1444,8 +1708,10 @@ def list_cases(
     bundle=Depends(_get_school_staff_caller),
     db: DBSession = Depends(get_db),
 ):
-    school, _ = bundle
-    return school_admin_service.list_cases(db, school.id, status=status)
+    school, user = bundle
+    return school_admin_service.list_cases(
+        db, school.id, status=status, sin_detalle_clinico=user.role == UserRole.SCHOOL_ADMIN
+    )
 
 
 @router.post("/cases", response_model=CaseResponse, status_code=201)
@@ -1469,7 +1735,7 @@ def create_case(
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     log_action(db, user, "school_admin.case_create", entity_type="case", entity_id=str(case.id))
-    return next(c for c in school_admin_service.list_cases(db, school.id) if c["id"] == case.id)
+    return next(c for c in school_admin_service.list_cases(db, school.id, sin_detalle_clinico=user.role == UserRole.SCHOOL_ADMIN) if c["id"] == case.id)
 
 
 @router.patch("/cases/{case_id}", response_model=CaseResponse)
@@ -1488,7 +1754,7 @@ def update_case(
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     log_action(db, user, "school_admin.case_update", entity_type="case", entity_id=str(case.id))
-    return next(c for c in school_admin_service.list_cases(db, school.id) if c["id"] == case.id)
+    return next(c for c in school_admin_service.list_cases(db, school.id, sin_detalle_clinico=user.role == UserRole.SCHOOL_ADMIN) if c["id"] == case.id)
 
 
 @router.get("/cases/{case_id}/interventions", response_model=List[InterventionResponse])
@@ -1539,8 +1805,12 @@ def list_clinical_alerts(
     bundle=Depends(_get_school_staff_caller),
     db: DBSession = Depends(get_db),
 ):
-    school, _ = bundle
-    return school_admin_service.list_clinical_alerts(db, school.id, only_pending=only_pending)
+    school, user = bundle
+    # La administración del colegio sabe a quién atender, no qué detectó el
+    # análisis: eso es dato clínico y lo ve psicología.
+    return school_admin_service.list_clinical_alerts(
+        db, school.id, only_pending=only_pending, sin_detalle_clinico=user.role == UserRole.SCHOOL_ADMIN
+    )
 
 
 @router.post("/clinical-alerts/{alert_id}/ack")
@@ -1553,11 +1823,8 @@ def ack_clinical_alert(
     school, user = bundle
     case_id = None
     if payload.create_case:
-        if not payload.case_title or not payload.case_type:
-            raise HTTPException(
-                status_code=400,
-                detail="case_title y case_type son requeridos cuando create_case=true.",
-            )
+        if not payload.case_type:
+            raise HTTPException(status_code=400, detail="Elige de qué tipo es el caso.")
         # find alert first to get student
         from app.db.models import ClinicalAlert as CA
 
@@ -1575,8 +1842,10 @@ def ack_clinical_alert(
                 user.id,
                 student_user_id=alert.student_user_id,
                 case_type=payload.case_type,
-                title=payload.case_title,
-                description=f"Auto-creado desde alerta clínica · {alert.pattern_type}",
+                # El caso lo leen los dos, psicología y administración: sin el
+                # nombre de la señal ni en el título ni en la descripción.
+                title=school_admin_service.titulo_neutro(payload.case_title, alert.pattern_type),
+                description=school_admin_service.DESCRIPCION_DESDE_ALERTA,
             )
             case_id = case.id
         except LookupError as e:
@@ -1587,5 +1856,8 @@ def ack_clinical_alert(
         )
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
-    log_action(db, user, "school_admin.alert_ack", entity_type="clinical_alert", entity_id=str(a.id))
+    log_action(
+        db, user, "school_admin.alert_ack", entity_type="clinical_alert", entity_id=str(a.id),
+        meta={"reason": (payload.reason or "").strip() or None, "case_id": str(a.case_id) if a.case_id else None},
+    )
     return {"ok": True, "alert_id": a.id, "case_id": a.case_id}

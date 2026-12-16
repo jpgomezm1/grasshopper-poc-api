@@ -404,7 +404,7 @@ class ProgramResponse(ProgramBase):
 
     # S5-29 · lo que el panel del catálogo necesita para filtrar y leer sin
     # adivinar: el tipo visible (S5-25), el país en español y su continente.
-    # Los llena `list_programs`; en el resto de endpoints quedan en None.
+    # Los llenan el listado y la ficha; al crear quedan en None.
     tipo: Optional[str] = None
     tipo_label: Optional[str] = None
     pais_nombre: Optional[str] = None
@@ -413,6 +413,9 @@ class ProgramResponse(ProgramBase):
     # {"total", "revisados", "ultima" (ISO), "posiblemente_cerrados"}. None si
     # la ficha no tiene programas investigados.
     revision: Optional[Dict[str, Any]] = None
+    # Solo en la ficha · la página oficial del programa. None si la ficha junta
+    # varios programas con páginas distintas: elegir una sería adivinar.
+    enlace_oficial: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -145,9 +145,13 @@ def _bigfive_traits(scores: Dict[str, Any]) -> Dict[str, float]:
 def _mbti_type(scores: Dict[str, Any]) -> Optional[str]:
     if not scores:
         return None
-    mbti = scores.get("type") or scores.get("mbti_type") or scores.get("MBTI")
-    if isinstance(mbti, str) and len(mbti) == 4:
-        return mbti.upper()
+    # El test hecho en la app guarda su tipo dentro de `_extras`; los otros dos
+    # sitios son de resultados viejos o subidos en PDF.
+    extras = scores.get("_extras")
+    for origen in (scores, extras if isinstance(extras, dict) else {}):
+        mbti = origen.get("type") or origen.get("mbti_type") or origen.get("MBTI")
+        if isinstance(mbti, str) and len(mbti) == 4:
+            return mbti.upper()
     return None
 
 

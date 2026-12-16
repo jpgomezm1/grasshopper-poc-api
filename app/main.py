@@ -68,6 +68,9 @@ from app.api.v1 import (
     commercial,
     clinical,
     school_admin,
+    school_equipo,
+    equipo_clinico,
+    admin_equipo,
     parent_panel,
     me as me_router,
     users_admin,
@@ -288,9 +291,11 @@ app.include_router(commercial.router, prefix="/api/v1")
 
 # GH-ADVISOR-CLINICAL · gh_advisor clinical toolkit sprint 2026-05-04
 app.include_router(clinical.router, prefix="/api/v1")
+app.include_router(equipo_clinico.router, prefix="/api/v1")
 
 # GH-SCHOOL-ADMIN · school_admin extended sprint 2026-05-04
 app.include_router(school_admin.router, prefix="/api/v1")
+app.include_router(school_equipo.router, prefix="/api/v1")
 app.include_router(parent_panel.router, prefix="/api/v1")
 
 # GH-STUDENT-EXPERIENCE · student-facing sprint 2026-05-05
@@ -300,6 +305,7 @@ app.include_router(me_router.router, prefix="/api/v1")
 # Bloque A·B·E·F (users_admin) + C (search) + D·I·J·K·L (observability) +
 # M·N·O·P (settings).
 app.include_router(users_admin.router, prefix="/api/v1")
+app.include_router(admin_equipo.router, prefix="/api/v1")
 app.include_router(admin_search.router, prefix="/api/v1")
 app.include_router(admin_observability.router, prefix="/api/v1")
 app.include_router(admin_settings.router, prefix="/api/v1")

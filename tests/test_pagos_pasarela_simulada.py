@@ -276,7 +276,28 @@ def test_la_oferta_trae_los_precios_del_backend_y_lo_que_incluye_la_matriz(escen
 # --- 6 · quién paga, renovación y "ya lo tienes" ----------------------------------
 
 
-def test_un_menor_no_paga_solo(escenario):
+def test_con_el_pago_de_prueba_un_menor_activa_su_plan_sin_datos(escenario):
+    """JP, 2026-12-16 · mientras no se cobre nada, es un clic: ni tarjeta ni acudiente."""
+    app, Sesion, ids = escenario
+    with TestClient(app) as c:
+        h = _h(c, "sara@pago.dev")
+        creado = c.post("/api/v1/me/pagos", json={"plan": "vip", "metodo": "tarjeta", "pagador_tipo": "estudiante"}, headers=h)
+        assert creado.status_code in (200, 201), creado.text
+        r = c.post(f"/api/v1/me/pagos/{creado.json()['id']}/confirmar", json={}, headers=h)
+    assert r.json()["estado"] == "aprobado" and r.json()["simulado"] is True
+    assert len(_filas(Sesion, ids["sara"])) == 1
+
+
+def test_con_una_pasarela_real_un_menor_no_paga_solo(escenario, monkeypatch):
+    from app.services import pasarela as modulo
+    from app.services.pasarela.simulada import PasarelaSimulada
+
+    class Real(PasarelaSimulada):
+        proveedor = "real"
+        simulada = False
+
+    monkeypatch.setitem(modulo.PASARELAS, "real", Real)
+    monkeypatch.setenv("PASARELA_PROVEEDOR", "real")
     app, _, _ = escenario
     with TestClient(app) as c:
         h = _h(c, "sara@pago.dev")

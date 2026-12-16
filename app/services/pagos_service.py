@@ -407,7 +407,9 @@ def crear_pago(
 
     nombre = (pagador_nombre or "").strip() or None
     correo = (pagador_correo or "").strip().lower() or None
-    if requiere_acudiente(user):
+    # Con la pasarela simulada no se cobra nada y se activa con un clic (JP,
+    # 2026-12-16): no hay quien pague. Con una real, la regla vuelve sola.
+    if requiere_acudiente(user) and not pasarela.simulada:
         # Habeas Data y sentido común: un menor no paga solo; quien paga es su
         # acudiente, y queda registrado quién fue.
         if pagador_tipo != "acudiente":

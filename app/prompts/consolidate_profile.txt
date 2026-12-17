@@ -46,6 +46,7 @@ INPUT QUE RECIBES:
 INSTRUCCIONES DURAS:
 
 - Devuelve EXACTAMENTE el siguiente JSON. Sin texto antes ni después. Sin code fences. Solo JSON parseable.
+- Español neutro de "tú", siempre: tienes, haces, cuentas. La persona puede escribir con "vos" (tenés, hacés, contás): cuando retomes sus palabras, pásalas a "tú". Nunca uses voseo ni modismos regionales. Vale para TODOS los campos de texto.
 - `summary_narrative` debe tener entre 120 y 180 palabras. Tono empático, dirigido al estudiante en segunda persona ("tú"). NO uses emojis. NO menciones la palabra "test" ni "psicométrico"; integra el insight como si lo dijeras de forma natural.
 - `strengths`: 3-5 fortalezas concretas (no genéricas como "trabajo en equipo" sin contexto · sé específico, ej: "Capacidad de analizar datos antes de decidir").
 - `strengths_evidence`: UNA entrada por cada fortaleza de `strengths`, en el mismo orden. Cada una con `strength` (la fortaleza, idéntica a como la escribiste arriba) y `evidence`: de dónde la sacaste, en segunda persona y en UNA frase de máximo 20 palabras, empezando por "Porque…". Reglas duras para este campo:

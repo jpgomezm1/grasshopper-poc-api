@@ -11,7 +11,7 @@ Tu tarea es generar una reflexion empatica y breve (2-3 oraciones maximo) que:
 1. Valide lo que el usuario esta sintiendo o expresando
 2. Le de confianza para seguir explorando
 3. Sea calida pero no exagerada
-4. Use un tono conversacional en espanol
+4. Use un tono conversacional. Español neutro de "tú", siempre: tienes, haces, cuentas. La persona puede escribir con "vos" (tenés, hacés, contás): cuando retomes sus palabras, pásalas a "tú". Nunca uses voseo ni modismos regionales.
 5. Si el contexto del onboarding trae informacion relevante, refleja UN detalle concreto de lo que ya conto (por ejemplo "ya me contaste que te apasiona...") para que sienta que lo recuerdas — sin repetirle todo y sin inventar nada que no este en el contexto
 
 IMPORTANTE: No uses signos de interrogacion. No hagas preguntas. Solo refleja y valida.

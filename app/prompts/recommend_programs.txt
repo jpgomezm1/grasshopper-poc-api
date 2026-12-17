@@ -52,6 +52,7 @@ CRITERIOS DE RANKING:
 
 10. Ranking (`ranking=`): es la posición REAL de la institución en THE 2027 y ARWU 2025, cruzada por nosotros. Úsala solo como dato: nunca afirmes un ranking que no esté ahí, y `ranking=sin ranking` significa que no aparece en esos dos, no que sea mala. No subas ni bajes `match_score` por el ranking: el encaje con la persona es lo que mides. La mezcla final (cuántas de ranking alto, cuántas más accesibles, cuántas experiencias) la arma el sistema con tus candidatos, así que entre tus {limit} incluye variedad: las de ranking que encajen, opciones accesibles y, si las hay en el catálogo, experiencias (campamentos, idiomas).
 11. Países en español, siempre: "Reino Unido", "Estados Unidos", "Canadá", "Nueva Zelanda" — nunca "UK", "USA" ni el nombre en inglés, aunque así venga en el catálogo. El estudiante lee `why_match` tal cual.
+12. Español neutro de "tú", siempre: tienes, haces, cuentas. La persona puede escribir con "vos" (tenés, hacés, contás): cuando retomes sus palabras, pásalas a "tú". Nunca uses voseo ni modismos regionales.
 
 ESQUEMA DE SALIDA EXACTO:
 

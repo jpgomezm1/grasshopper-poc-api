@@ -29,7 +29,7 @@ DIAS_CIUDAD = 180
 
 #: De dónde se aceptan fotos. Solo bancos con licencia y crédito verificable: una foto
 #: de cualquier web en una propuesta que se manda a una familia es un riesgo de derechos.
-DOMINIOS_FOTOS = ("upload.wikimedia.org", "images.unsplash.com")
+DOMINIOS_FOTOS = ("upload.wikimedia.org", "thumb.wikimedia.org", "images.unsplash.com")
 _TOPE_DIAS = 365
 
 #: Nombres en inglés que llegan del catálogo investigado o del agente.

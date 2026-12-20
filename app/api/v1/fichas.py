@@ -122,6 +122,51 @@ class FichaVisaIn(_Comun):
     requisitos: List[Requisito] = Field(default_factory=list, max_length=80)
 
 
+class Foto(BaseModel):
+    url: str = Field(..., max_length=1000)
+    titulo: str = Field("", max_length=300)
+    autor: str = Field(..., max_length=200)
+    licencia: str = Field(..., max_length=120)
+    #: La página de la foto en el banco (para el crédito y para verificar la licencia).
+    pagina: str = Field(..., max_length=1000)
+
+    @field_validator("url")
+    @classmethod
+    def _banco(cls, v: str) -> str:
+        p = urlparse(v.strip())
+        if p.scheme != "https" or p.netloc not in fx.DOMINIOS_FOTOS:
+            raise ValueError(f"la foto debe venir de {', '.join(fx.DOMINIOS_FOTOS)}")
+        return v.strip()
+
+
+class Lugar(BaseModel):
+    nombre: str = Field(..., max_length=_CORTO)
+    detalle: str = Field("", max_length=_TEXTO)
+
+
+class Plan(BaseModel):
+    titulo: str = Field(..., max_length=_CORTO)
+    detalle: str = Field("", max_length=_TEXTO)
+
+
+class FichaCiudadIn(_Comun):
+    ciudad: str = Field(..., max_length=120)
+    pais: str = Field(..., max_length=80)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
+    resumen: Optional[str] = Field(None, max_length=_TEXTO)
+    moneda: Optional[str] = Field(None, min_length=3, max_length=3)
+    costo_vida: List[Costo] = Field(default_factory=list, max_length=30)
+    costo_total: Optional[str] = Field(None, max_length=_CORTO)
+    clima: Optional[str] = Field(None, max_length=_TEXTO)
+    transporte: Optional[str] = Field(None, max_length=_TEXTO)
+    comunidad: Optional[str] = Field(None, max_length=_TEXTO)
+    seguridad: Optional[str] = Field(None, max_length=_TEXTO)
+    barrios: List[Lugar] = Field(default_factory=list, max_length=12)
+    planes: List[Plan] = Field(default_factory=list, max_length=12)
+    fotos: List[Foto] = Field(default_factory=list, max_length=12)
+
+
 class Guardada(BaseModel):
     id: str
     verificado_en: str
@@ -217,5 +262,43 @@ def guardar_ficha_de_visa(
     db.commit()
     db.refresh(fila)
     logger.info("ficha de visa guardada", extra={"pais": clave, "nacionalidad": nac})
+    return Guardada(id=str(fila.id), verificado_en=fila.verificado_en.isoformat(),
+                    vigente_hasta=fila.vigente_hasta.isoformat())
+
+
+@router.put("/ciudades", response_model=Guardada)
+def guardar_ficha_de_ciudad(ficha: FichaCiudadIn, db: DBSession = Depends(get_db)):
+    from app.db.models import FichaCiudad
+
+    ciudad, pais = fx.clave_pais(ficha.ciudad), fx.clave_pais(ficha.pais)
+    if not ciudad or not pais:
+        raise HTTPException(status_code=422, detail="Faltan la ciudad o el país.")
+    _comprobar_indices(ficha, ficha.costo_vida)
+
+    cuando = fx.sin_zona(ficha.verificado_en) if ficha.verificado_en else datetime.utcnow()
+    fila = (db.query(FichaCiudad)
+            .filter(FichaCiudad.ciudad_clave == ciudad, FichaCiudad.pais_clave == pais).first())
+    if fila is None:
+        fila = FichaCiudad(ciudad_clave=ciudad, pais_clave=pais)
+        db.add(fila)
+    fila.ciudad = ficha.ciudad.strip()
+    fila.pais = ficha.pais.strip()
+    for campo in ("lat", "lon", "resumen", "costo_total", "clima", "transporte", "comunidad", "seguridad"):
+        setattr(fila, campo, getattr(ficha, campo))
+    fila.moneda = ficha.moneda.upper() if ficha.moneda else None
+    fila.costo_vida = _dump(ficha.costo_vida)
+    fila.barrios = _dump(ficha.barrios)
+    fila.planes = _dump(ficha.planes)
+    fila.fotos = _dump(ficha.fotos)
+    fila.advertencias = ficha.advertencias
+    fila.fuentes = _dump(ficha.fuentes)
+    fila.verificado_en = cuando
+    fila.vigente_hasta = fx.vigencia(cuando, ficha.vigencia_dias, fx.DIAS_CIUDAD)
+    fila.origen = ficha.origen
+    fila.verificado_por = ficha.verificado_por
+    fila.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(fila)
+    logger.info("ficha de ciudad guardada", extra={"ciudad": ciudad, "pais": pais})
     return Guardada(id=str(fila.id), verificado_en=fila.verificado_en.isoformat(),
                     vigente_hasta=fila.vigente_hasta.isoformat())

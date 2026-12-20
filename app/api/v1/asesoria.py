@@ -199,6 +199,32 @@ class FichaDeVisa(BaseModel):
     origen: Optional[str] = None
 
 
+class FichaDeCiudad(BaseModel):
+    ciudad: str
+    pais: str
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    resumen: Optional[str] = None
+    moneda: Optional[str] = None
+    #: Referencia con fuente (no es una promesa de la agencia).
+    costo_vida: List[dict] = []
+    costo_total: Optional[str] = None
+    clima: Optional[str] = None
+    transporte: Optional[str] = None
+    comunidad: Optional[str] = None
+    seguridad: Optional[str] = None
+    barrios: List[dict] = []
+    planes: List[dict] = []
+    #: [{url, titulo, autor, licencia, pagina}] · siempre con crédito al mostrarlas.
+    fotos: List[dict] = []
+    advertencias: List[str] = []
+    fuentes: List[dict] = []
+    verificado_en: Optional[str] = None
+    vigente_hasta: Optional[str] = None
+    vigente: bool = False
+    origen: Optional[str] = None
+
+
 class DetalleParaAsesora(BaseModel):
     id: str
     nombre: str
@@ -222,6 +248,8 @@ class DetalleParaAsesora(BaseModel):
     ficha: Optional[FichaDePrograma] = None
     #: La visa de estudiante del país del programa para colombianos, si existe.
     visa: Optional[FichaDeVisa] = None
+    #: Cómo se vive en la ciudad del programa (costo de vida, clima, fotos), si existe.
+    ciudad_ficha: Optional[FichaDeCiudad] = None
 
 
 class InstitucionResumen(Convenio):
@@ -390,6 +418,32 @@ def _visa_de(db: DBSession, pais: Optional[str], nacionalidad: str = "CO") -> Op
     )
 
 
+def _ciudad_de(db: DBSession, ciudad: Optional[str], pais: Optional[str]) -> Optional[FichaDeCiudad]:
+    from app.db.models import FichaCiudad
+
+    c, p = fx.clave_pais(ciudad), fx.clave_pais(pais)
+    if not c or not p:
+        return None
+    try:
+        f = (db.query(FichaCiudad)
+             .filter(FichaCiudad.ciudad_clave == c, FichaCiudad.pais_clave == p).first())
+    except Exception:
+        logger.warning("no se pudo leer la ficha de ciudad", exc_info=True)
+        db.rollback()
+        return None
+    if f is None:
+        return None
+    return FichaDeCiudad(
+        ciudad=f.ciudad, pais=f.pais, lat=f.lat, lon=f.lon, resumen=f.resumen, moneda=f.moneda,
+        costo_vida=f.costo_vida or [], costo_total=f.costo_total, clima=f.clima,
+        transporte=f.transporte, comunidad=f.comunidad, seguridad=f.seguridad,
+        barrios=f.barrios or [], planes=f.planes or [], fotos=f.fotos or [],
+        advertencias=f.advertencias or [], fuentes=f.fuentes or [],
+        verificado_en=_fecha(f.verificado_en), vigente_hasta=_fecha(f.vigente_hasta),
+        vigente=fx.vigente(f.vigente_hasta), origen=f.origen,
+    )
+
+
 def _filtros(pais, area, nivel, ciudad, institucion, etapa, solo_vendible, confianza) -> bp.Filtros:
     if etapa and etapa not in ETAPAS:
         raise HTTPException(status_code=422, detail=f"etapa debe ser una de: {', '.join(ETAPAS)}")
@@ -543,7 +597,29 @@ def detalle_de_programa(programa_id: str, db: DBSession = Depends(get_db)):
         donde_mas=_enriquecer(db, donde_mas),
         ficha=_ficha_de(db, fila.id),
         visa=_visa_de(db, fila.pais),
+        ciudad_ficha=_ciudad_de(db, fila.ciudad, fila.pais),
     )
+
+
+@router.get("/ciudades", response_model=List[FichaDeCiudad])
+def ciudades(
+    ciudad: Optional[str] = Query(None, max_length=120),
+    pais: Optional[str] = Query(None, max_length=80),
+    db: DBSession = Depends(get_db),
+):
+    """Cómo se vive en una ciudad como estudiante · las que ya se investigaron.
+
+    Con ciudad y país, esa sola; con solo país, las de ese país; sin nada, todas.
+    """
+    from app.db.models import FichaCiudad
+
+    if ciudad and pais:
+        f = _ciudad_de(db, ciudad, pais)
+        return [f] if f else []
+    q = db.query(FichaCiudad)
+    if pais:
+        q = q.filter(FichaCiudad.pais_clave == fx.clave_pais(pais))
+    return [_ciudad_de(db, f.ciudad, f.pais) for f in q.order_by(FichaCiudad.pais, FichaCiudad.ciudad).all()]
 
 
 @router.get("/visas", response_model=List[FichaDeVisa])

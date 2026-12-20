@@ -3710,3 +3710,53 @@ class FichaVisa(Base):
     verificado_por = Column(String(120), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class FichaCiudad(Base):
+    """Cómo se vive en una ciudad como estudiante · migración 093 (2026-12-20).
+
+    La usa la propuesta que la asesora le manda a la familia (M4): costo de vida,
+    clima, barrios, transporte, comunidad latina, planes y fotos reales. Como la visa,
+    la comparten todos los programas de la ciudad y se refresca sola (180 días).
+
+    **Costo de vida = referencia**, con fuente y fecha, igual que los costos del
+    programa: no es una promesa de la agencia. Las fotos vienen solo de bancos con
+    licencia (`fichas.DOMINIOS_FOTOS`) y cada una guarda autor y licencia para
+    poder darle crédito.
+    """
+
+    __tablename__ = "fichas_ciudad"
+    __table_args__ = (UniqueConstraint("ciudad_clave", "pais_clave", name="uq_fichas_ciudad"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    ciudad = Column(String(120), nullable=False)
+    ciudad_clave = Column(String(120), nullable=False, index=True)
+    pais = Column(String(80), nullable=False)
+    pais_clave = Column(String(80), nullable=False, index=True)
+    #: Para el mapa de la propuesta y la distancia desde la ciudad del estudiante.
+    lat = Column(Float, nullable=True)
+    lon = Column(Float, nullable=True)
+    resumen = Column(Text, nullable=True)
+    moneda = Column(String(3), nullable=True)
+    #: [{concepto, valor, fuente}] · mensual, para un estudiante.
+    costo_vida = Column(JSON, default=list, nullable=False)
+    #: Una frase: "unos CAD 1.900 al mes en residencia compartida".
+    costo_total = Column(Text, nullable=True)
+    clima = Column(Text, nullable=True)
+    transporte = Column(Text, nullable=True)
+    comunidad = Column(Text, nullable=True)
+    seguridad = Column(Text, nullable=True)
+    #: [{nombre, detalle}]
+    barrios = Column(JSON, default=list, nullable=False)
+    #: [{titulo, detalle}]
+    planes = Column(JSON, default=list, nullable=False)
+    #: [{url, titulo, autor, licencia, pagina}]
+    fotos = Column(JSON, default=list, nullable=False)
+    advertencias = Column(JSON, default=list, nullable=False)
+    fuentes = Column(JSON, default=list, nullable=False)
+    verificado_en = Column(DateTime, nullable=False, default=datetime.utcnow)
+    vigente_hasta = Column(DateTime, nullable=False, index=True)
+    origen = Column(String(20), nullable=False, default="agente")
+    verificado_por = Column(String(120), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

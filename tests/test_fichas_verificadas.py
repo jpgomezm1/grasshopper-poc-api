@@ -188,8 +188,56 @@ def test_las_rutas_de_escritura_piden_su_token():
     from app.main import app
 
     rutas = [r for r in app.routes if getattr(r, "path", "").startswith("/api/v1/asesoria/fichas/")]
-    assert len(rutas) == 2
+    assert len(rutas) == 3
     for r in rutas:
         nombres = [getattr(d.call, "__qualname__", "") for d in r.dependant.dependencies]
         assert "token_de_escritura" in nombres, r.path
         assert "_token_de_servicio" not in nombres, r.path
+
+
+def _ciudad(**extra):
+    base = {
+        "ciudad": "Vancouver", "pais": "Canada", "moneda": "cad", "lat": 49.28, "lon": -123.12,
+        "costo_vida": [{"concepto": "Casa de familia", "valor": "CAD 1.100 al mes", "fuente": 0}],
+        "costo_total": "Unos CAD 1.900 al mes",
+        "planes": [{"titulo": "Stanley Park", "detalle": "En bici por el seawall"}],
+        "fotos": [{"url": "https://upload.wikimedia.org/x/vancouver.jpg", "titulo": "Skyline",
+                   "autor": "Ana", "licencia": "CC BY-SA 4.0",
+                   "pagina": "https://commons.wikimedia.org/wiki/File:Vancouver.jpg"}],
+        "fuentes": [{"titulo": "Ciudad", "url": "https://vancouver.ca"}],
+    }
+    base.update(extra)
+    return base
+
+
+def test_ciudad_se_guarda_y_sale_en_el_detalle(app_with_db, tokens):
+    app, SessionLocal = app_with_db
+    c = TestClient(app)
+    from app.db.models import ProgramaInvestigado
+
+    db = SessionLocal()
+    pid = uuid.uuid4()
+    db.add(ProgramaInvestigado(id=pid, nombre="Diseño", institucion="Alfa", pais="Canadá",
+                               ciudad="Vancouver", nivel="diplomado", activo=True))
+    db.commit(); db.close()
+    r = c.put("/api/v1/asesoria/fichas/ciudades", json=_ciudad(), headers=tokens["escribe"])
+    assert r.status_code == 200, r.text
+    d = c.get(f"/api/v1/asesoria/programas/{pid}", headers=tokens["mcp"]).json()["ciudad_ficha"]
+    assert d["moneda"] == "CAD" and d["vigente"] is True and d["lat"] == 49.28
+    assert d["fotos"][0]["licencia"] == "CC BY-SA 4.0"
+    lista = c.get("/api/v1/asesoria/ciudades?pais=Canadá", headers=tokens["mcp"]).json()
+    assert [x["ciudad"] for x in lista] == ["Vancouver"]
+
+
+def test_fotos_solo_de_bancos_con_licencia(app_with_db, tokens):
+    app, _ = app_with_db
+    mala = _ciudad(fotos=[{"url": "https://cualquier-blog.com/foto.jpg", "autor": "x",
+                           "licencia": "?", "pagina": "https://cualquier-blog.com"}])
+    r = TestClient(app).put("/api/v1/asesoria/fichas/ciudades", json=mala, headers=tokens["escribe"])
+    assert r.status_code == 422
+
+
+def test_ciudad_el_token_del_mcp_no_escribe(app_with_db, tokens):
+    app, _ = app_with_db
+    r = TestClient(app).put("/api/v1/asesoria/fichas/ciudades", json=_ciudad(), headers=tokens["mcp"])
+    assert r.status_code == 401

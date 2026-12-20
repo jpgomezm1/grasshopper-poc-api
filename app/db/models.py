@@ -3622,3 +3622,91 @@ class AplicacionUniversidad(Base):
 
     def __repr__(self) -> str:
         return f"<AplicacionUniversidad {self.universidad!r} user={self.user_id}>"
+
+
+class FichaPrograma(Base):
+    """Lo verificado de un programa del catálogo · migración 092 (2026-12-19).
+
+    `programas_investigados` dice QUÉ existe (nombre, nivel, enlace oficial); esta
+    tabla dice lo que una familia necesita para decidir y aplicar: requisitos de
+    admisión, idioma, fechas, trámites y costos de referencia, cada dato con la
+    URL de donde salió y la fecha en que se miró. La llena el agente de
+    investigación de la app de leads cuando una asesora investiga una opción,
+    así que la base se completa con el uso y no con una carga masiva.
+
+    **Costos (decisión de JP del 2026-12-19):** se guardan, pero como
+    *referencia pública* con fuente y fecha, nunca como tarifa de la agencia.
+    Siguen fuera de `programas_investigados` (ver su docstring): ahí la ausencia
+    de la columna es la garantía de que el recomendador no ordena por precio.
+    Quien muestre estos costos debe decir que son de la web oficial y que la
+    agencia puede tener tarifa negociada.
+
+    Una ficha por programa: se reemplaza entera al re-verificar, porque mezclar
+    requisitos de dos fechas daría una lista que nunca existió.
+    """
+
+    __tablename__ = "fichas_programa"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    programa_id = Column(
+        UUID(as_uuid=True), ForeignKey("programas_investigados.id", ondelete="CASCADE"),
+        nullable=False, unique=True, index=True,
+    )
+    resumen = Column(Text, nullable=True)
+    #: Examen y puntaje mínimo, en una frase ("IELTS 7.0 sin banda < 6.5 · TOEFL 100").
+    idioma = Column(Text, nullable=True)
+    #: [{tipo: admision|tramite, nombre, detalle, obligatorio, fuente}]
+    requisitos = Column(JSON, default=list, nullable=False)
+    #: [{que, cuando, fuente}] · cierres de aplicación, intakes, depósitos.
+    fechas = Column(JSON, default=list, nullable=False)
+    #: [{concepto, valor, fuente}] · referencia pública, ver docstring.
+    costos = Column(JSON, default=list, nullable=False)
+    advertencias = Column(JSON, default=list, nullable=False)
+    #: [{titulo, url}]
+    fuentes = Column(JSON, default=list, nullable=False)
+    verificado_en = Column(DateTime, nullable=False, default=datetime.utcnow)
+    vigente_hasta = Column(DateTime, nullable=False, index=True)
+    #: `agente` · `asesora` · quién la escribió, para saber cuánto confiar.
+    origen = Column(String(20), nullable=False, default="agente")
+    verificado_por = Column(String(120), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class FichaVisa(Base):
+    """La visa de estudiante de un país para una nacionalidad · migración 092.
+
+    Va aparte de la ficha del programa porque la comparten cientos de programas
+    del mismo país y cambia por su cuenta (Australia dejó de aceptar parejas
+    dependientes en la visa 500 el 2026-10-02; el Reino Unido acortó la Graduate
+    visa desde el 2027-01-01). Una sola fila por (país, nacionalidad) que se
+    refresca más seguido que las de programa.
+
+    `pais_clave` es el país sin tildes y en minúsculas: el catálogo escribe
+    "Canadá" y "Canada" según de dónde vino el dato.
+    """
+
+    __tablename__ = "fichas_visa"
+    __table_args__ = (UniqueConstraint("pais_clave", "nacionalidad", name="uq_fichas_visa_pais_nacionalidad"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    pais = Column(String(80), nullable=False)
+    pais_clave = Column(String(80), nullable=False, index=True)
+    #: ISO-3166 alfa-2 · "CO" para colombianos, que es casi todo el negocio.
+    nacionalidad = Column(String(2), nullable=False, default="CO")
+    tipo = Column(String(200), nullable=True)
+    resumen = Column(Text, nullable=True)
+    tiempo_tramite = Column(Text, nullable=True)
+    puede_trabajar = Column(Text, nullable=True)
+    #: Lo que hay que demostrar (monto, meses, formato) · es requisito, no precio.
+    fondos = Column(Text, nullable=True)
+    #: [{nombre, detalle, obligatorio, fuente}]
+    requisitos = Column(JSON, default=list, nullable=False)
+    advertencias = Column(JSON, default=list, nullable=False)
+    fuentes = Column(JSON, default=list, nullable=False)
+    verificado_en = Column(DateTime, nullable=False, default=datetime.utcnow)
+    vigente_hasta = Column(DateTime, nullable=False, index=True)
+    origen = Column(String(20), nullable=False, default="agente")
+    verificado_por = Column(String(120), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

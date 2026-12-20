@@ -32,6 +32,11 @@ no coinciden — el error nº1 del `CLAUDE.md`.
   dólares sobre eso. Cada programa trae en cambio su fuente oficial y su
   `confianza`, para que la asesora confirme antes de prometer.
 
+  **Actualizado 2026-12-19 (decisión de JP):** requisitos, fechas, visas y costos
+  *de referencia* sí salen, pero solo de las fichas verificadas (`fichas.py`):
+  cada dato con la URL oficial de donde salió, la fecha y si sigue vigente. Lo
+  que nadie investigó sigue sin existir, que es lo que evita inventarlo.
+
 ## Autenticación
 
 Un token de servicio compartido entre Heroku (`MCP_SERVICE_TOKEN`) y Vercel, en
@@ -64,17 +69,23 @@ from app.config import get_settings
 from app.core.rate_limiter import rate_limit
 from app.db.database import get_db
 from app.services import busqueda_programas as bp
+from app.services import fichas as fx
 
 logger = logging.getLogger(__name__)
 
 
 def _token_de_servicio(x_service_token: Optional[str] = Header(None)) -> None:
-    esperado = get_settings().mcp_service_token
+    ajustes = get_settings()
+    esperado = ajustes.mcp_service_token
     if not esperado:
         raise HTTPException(status_code=503, detail="El catálogo para asesoras está apagado.")
+    # Quien escribe fichas (la app de leads, `fichas.py`) también lee: necesita buscar
+    # el programa antes de investigarlo, y repartirle dos tokens a la misma app solo
+    # duplica lo que hay que rotar. Al revés no: el token del MCP no escribe.
+    validos = [t for t in (esperado, ajustes.fichas_service_token) if t]
     # `compare_digest` y no `==`: la comparación normal corta en el primer byte
     # distinto, y el tiempo de respuesta delata cuánto del token se adivinó.
-    if not x_service_token or not hmac.compare_digest(x_service_token, esperado):
+    if not x_service_token or not any(hmac.compare_digest(x_service_token, t) for t in validos):
         raise HTTPException(status_code=401, detail="Token de servicio inválido.")
 
 
@@ -152,6 +163,42 @@ class PaginaAsesora(BaseModel):
     interpretacion: Optional[Interpretacion] = None
 
 
+class FichaDePrograma(BaseModel):
+    """Lo verificado del programa (requisitos, fechas, costos) · ver `FichaPrograma`."""
+
+    resumen: Optional[str] = None
+    idioma: Optional[str] = None
+    requisitos: List[dict] = []
+    fechas: List[dict] = []
+    #: Referencia pública de la web oficial, NO la tarifa de la agencia (que puede
+    #: estar negociada). Quien la muestre debe decirlo así.
+    costos: List[dict] = []
+    advertencias: List[str] = []
+    fuentes: List[dict] = []
+    verificado_en: Optional[str] = None
+    vigente_hasta: Optional[str] = None
+    #: `False` = venció: sirve de pista, no para prometerle nada a una familia.
+    vigente: bool = False
+    origen: Optional[str] = None
+
+
+class FichaDeVisa(BaseModel):
+    pais: str
+    nacionalidad: str
+    tipo: Optional[str] = None
+    resumen: Optional[str] = None
+    tiempo_tramite: Optional[str] = None
+    puede_trabajar: Optional[str] = None
+    fondos: Optional[str] = None
+    requisitos: List[dict] = []
+    advertencias: List[str] = []
+    fuentes: List[dict] = []
+    verificado_en: Optional[str] = None
+    vigente_hasta: Optional[str] = None
+    vigente: bool = False
+    origen: Optional[str] = None
+
+
 class DetalleParaAsesora(BaseModel):
     id: str
     nombre: str
@@ -171,6 +218,10 @@ class DetalleParaAsesora(BaseModel):
     convenio: Optional[Convenio] = None
     otros_de_la_institucion: List[ProgramaParaAsesora] = []
     donde_mas: List[ProgramaParaAsesora] = []
+    #: null = nadie lo ha investigado todavía · no hay requisitos verificados.
+    ficha: Optional[FichaDePrograma] = None
+    #: La visa de estudiante del país del programa para colombianos, si existe.
+    visa: Optional[FichaDeVisa] = None
 
 
 class InstitucionResumen(Convenio):
@@ -294,6 +345,51 @@ def _enriquecer(db: DBSession, resultados) -> List[ProgramaParaAsesora]:
     return salida
 
 
+def _ficha_de(db: DBSession, programa_id) -> Optional[FichaDePrograma]:
+    from app.db.models import FichaPrograma
+
+    try:
+        f = db.query(FichaPrograma).filter(FichaPrograma.programa_id == programa_id).first()
+    except Exception:
+        # Sin la migración 092 todavía (un release a medias) el detalle sigue saliendo.
+        logger.warning("no se pudo leer la ficha del programa", exc_info=True)
+        db.rollback()
+        return None
+    if f is None:
+        return None
+    return FichaDePrograma(
+        resumen=f.resumen, idioma=f.idioma, requisitos=f.requisitos or [], fechas=f.fechas or [],
+        costos=f.costos or [], advertencias=f.advertencias or [], fuentes=f.fuentes or [],
+        verificado_en=_fecha(f.verificado_en), vigente_hasta=_fecha(f.vigente_hasta),
+        vigente=fx.vigente(f.vigente_hasta), origen=f.origen,
+    )
+
+
+def _visa_de(db: DBSession, pais: Optional[str], nacionalidad: str = "CO") -> Optional[FichaDeVisa]:
+    from app.db.models import FichaVisa
+
+    clave = fx.clave_pais(pais)
+    if not clave:
+        return None
+    try:
+        v = (db.query(FichaVisa)
+             .filter(FichaVisa.pais_clave == clave, FichaVisa.nacionalidad == nacionalidad.upper())
+             .first())
+    except Exception:
+        logger.warning("no se pudo leer la ficha de visa", exc_info=True)
+        db.rollback()
+        return None
+    if v is None:
+        return None
+    return FichaDeVisa(
+        pais=v.pais, nacionalidad=v.nacionalidad, tipo=v.tipo, resumen=v.resumen,
+        tiempo_tramite=v.tiempo_tramite, puede_trabajar=v.puede_trabajar, fondos=v.fondos,
+        requisitos=v.requisitos or [], advertencias=v.advertencias or [], fuentes=v.fuentes or [],
+        verificado_en=_fecha(v.verificado_en), vigente_hasta=_fecha(v.vigente_hasta),
+        vigente=fx.vigente(v.vigente_hasta), origen=v.origen,
+    )
+
+
 def _filtros(pais, area, nivel, ciudad, institucion, etapa, solo_vendible, confianza) -> bp.Filtros:
     if etapa and etapa not in ETAPAS:
         raise HTTPException(status_code=422, detail=f"etapa debe ser una de: {', '.join(ETAPAS)}")
@@ -333,8 +429,11 @@ def resumen(db: DBSession = Depends(get_db)):
         por_confianza=por_confianza,
         facetas=Facetas(**bp.facetas(db, f)),
         etapas=list(ETAPAS),
-        nota=("El catálogo NO tiene precios, becas ni visas verificados. Cada programa trae "
-              "su fuente oficial y su confianza (verificable > publicado > indicativo)."),
+        nota=("Cada programa trae su fuente oficial y su confianza (verificable > publicado > "
+              "indicativo). Requisitos, fechas, costos de referencia y visas existen SOLO para "
+              "los programas y países que ya se investigaron (`ficha` y `visa` en el detalle, "
+              "con fecha y fuentes); los costos son de la web oficial, no la tarifa de la "
+              "agencia. Becas: no hay."),
     )
 
 
@@ -442,7 +541,26 @@ def detalle_de_programa(programa_id: str, db: DBSession = Depends(get_db)):
         convenio=_convenio(ic) if ic is not None else None,
         otros_de_la_institucion=_enriquecer(db, otros),
         donde_mas=_enriquecer(db, donde_mas),
+        ficha=_ficha_de(db, fila.id),
+        visa=_visa_de(db, fila.pais),
     )
+
+
+@router.get("/visas", response_model=List[FichaDeVisa])
+def visas(
+    pais: Optional[str] = Query(None, max_length=80, description="Vacío = todas las que hay"),
+    nacionalidad: str = Query("CO", min_length=2, max_length=2),
+    db: DBSession = Depends(get_db),
+):
+    """La visa de estudiante por país · lo que el agente verificó en la web oficial."""
+    from app.db.models import FichaVisa
+
+    if pais:
+        v = _visa_de(db, pais, nacionalidad)
+        return [v] if v else []
+    filas = (db.query(FichaVisa).filter(FichaVisa.nacionalidad == nacionalidad.upper())
+             .order_by(FichaVisa.pais).all())
+    return [_visa_de(db, f.pais, nacionalidad) for f in filas]
 
 
 def _conteo_programas(db: DBSession, nombres: List[str]) -> Dict[str, int]:

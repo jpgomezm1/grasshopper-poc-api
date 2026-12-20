@@ -39,6 +39,7 @@ from app.api.v1 import (
     study_preferences,
     busqueda,
     asesoria,
+    fichas,
     onboarding_chat,
     ofertas,
     lead_profile,
@@ -237,6 +238,7 @@ app.include_router(study_preferences.router, prefix="/api/v1")
 app.include_router(ofertas.router, prefix="/api/v1")
 app.include_router(busqueda.router, prefix="/api/v1")
 app.include_router(asesoria.router, prefix="/api/v1")
+app.include_router(fichas.router, prefix="/api/v1")
 # Los lugares · el eje comun con el que Programas cruza los dos catalogos
 # (instituciones autorizadas + programas investigados) para la lista y el mapa.
 app.include_router(lugares_router.router, prefix="/api/v1")

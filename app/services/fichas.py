@@ -24,6 +24,12 @@ from typing import Optional
 DIAS_PROGRAMA = 120
 #: Las visas cambian más seguido y por decreto: se refrescan antes.
 DIAS_VISA = 45
+#: El costo de vida se mueve con la inflación y el arriendo: medio año.
+DIAS_CIUDAD = 180
+
+#: De dónde se aceptan fotos. Solo bancos con licencia y crédito verificable: una foto
+#: de cualquier web en una propuesta que se manda a una familia es un riesgo de derechos.
+DOMINIOS_FOTOS = ("upload.wikimedia.org", "thumb.wikimedia.org", "images.unsplash.com")
 _TOPE_DIAS = 365
 
 #: Nombres en inglés que llegan del catálogo investigado o del agente.

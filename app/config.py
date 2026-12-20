@@ -128,6 +128,12 @@ class Settings(BaseSettings):
     # Vacío = el router responde 503: apagado por defecto (2026-12-07).
     mcp_service_token: str = ""
 
+    # Escritura de fichas verificadas (`PUT /v1/asesoria/.../ficha`, `/visas/...`) ·
+    # la usa el agente de investigación de la app de leads. Es OTRO token a
+    # propósito: el MCP solo lee, y si su token se filtra no debe poder cambiar
+    # lo que se le dice a una familia. Vacío = la escritura responde 503.
+    fichas_service_token: str = ""
+
     # Rate limiting (GH-S11-INFRA-04 · slowapi · per-IP defaults)
     rate_limit_enabled: bool = True
     rate_limit_login: str = "5/minute"

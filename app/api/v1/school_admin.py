@@ -1279,7 +1279,7 @@ def report_executive(
             f"{school.name} tiene {por_etapa.get('registered', 0)} estudiantes registrados y "
             f"{len(cohorts)} {'grupo activo' if len(cohorts) == 1 else 'grupos activos'}. "
             f"{por_etapa.get('tests_completed', 0)} hicieron al menos un test y "
-            f"{por_etapa.get('decided', 0)} ya tienen su reporte."
+            f"{por_etapa.get('completed', 0)} terminaron el proceso."
         ),
     }
 
@@ -1450,9 +1450,20 @@ def list_legal_documents(
     )
     if not docs:
         return []
+    # QA 2026-12-21 #6 · contaba todas las firmas guardadas, también las de cuentas que
+    # ya no existen: el colegio de prueba decía "21 firmas" con una sola familia. Ahora
+    # cuenta solo a los acudientes de hoy de estudiantes de este colegio.
+    acudientes_de_hoy = (
+        db.query(ParentRelationship.parent_user_id)
+        .join(User, User.id == ParentRelationship.student_user_id)
+        .filter(User.school_id == school.id)
+    )
     counts = dict(
-        db.query(SchoolLegalSignature.document_id, func.count(SchoolLegalSignature.id))
-        .filter(SchoolLegalSignature.document_id.in_([d.id for d in docs]))
+        db.query(SchoolLegalSignature.document_id, func.count(func.distinct(SchoolLegalSignature.signer_user_id)))
+        .filter(
+            SchoolLegalSignature.document_id.in_([d.id for d in docs]),
+            SchoolLegalSignature.signer_user_id.in_(acudientes_de_hoy),
+        )
         .group_by(SchoolLegalSignature.document_id)
         .all()
     )
@@ -1893,7 +1904,9 @@ def list_clinical_alerts(
 def ack_clinical_alert(
     alert_id: UUID,
     payload: ClinicalAlertAck,
-    bundle=Depends(_get_school_admin_caller),
+    # QA 2026-12-21 #8 · solo la coordinación podía atender una alerta, y es la que no
+    # ve de qué trata. Ahora también psicología, que es quien la entiende.
+    bundle=Depends(_get_school_staff_caller),
     db: DBSession = Depends(get_db),
 ):
     school, user = bundle

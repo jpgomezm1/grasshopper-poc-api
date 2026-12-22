@@ -61,6 +61,7 @@ from app.schemas.school_admin import (
     ParentTimelineMilestone,
     ParentTimelineResponse,
 )
+from app.services import avance_service
 from app.services import mensajes_colegio, school_admin_service
 
 logger = logging.getLogger(__name__)
@@ -371,6 +372,9 @@ def child_timeline(
         ),
         journey_completed_at=getattr(student, "journey_completed_at", None),
         milestones=milestones,
+        # QA 2026-12-21 #25 · los pasos del avance, los mismos que ven el colegio y el
+        # estudiante. El acudiente tenía su propia lista de cinco pasos.
+        avance_pasos=avance_service.avance_de(db, student).como_dict()["pasos"],
     )
 
 

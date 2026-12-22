@@ -1251,8 +1251,10 @@ _NOMBRE_DE_SENAL = {
 }
 
 
-SENALES_PRIORITARIAS = "Señales que necesitan atención prioritaria"
-DESCRIPCION_DESDE_ALERTA = "Se creó desde una alerta de la IA: señales que necesitan atención prioritaria."
+# QA 2026-12-21 #36 · decía "prioritaria" junto a una gravedad "Media": se contradecía.
+# La gravedad la dice la etiqueta; el texto no la repite.
+SENALES_PRIORITARIAS = "Señales que necesitan atención"
+DESCRIPCION_DESDE_ALERTA = "Se creó desde una alerta de la IA: señales que necesitan atención."
 # Las dos formas en que se escribió antes, con el nombre de la señal al final.
 _DESCRIPCION_AUTOMATICA = re.compile(
     r"^(Auto-creado desde alerta clínica · |Se creó desde una alerta de la IA: ).+$"
@@ -1264,6 +1266,8 @@ def titulo_neutro(titulo: Optional[str], senal: Optional[str]) -> str:
     limpio = (titulo or "").strip()
     codigo = (senal or "").strip()
     nombres = {codigo, codigo.replace("_", " "), *_NOMBRE_DE_SENAL, *_NOMBRE_DE_SENAL.values()}
+    # El título viejo ("…atención prioritaria") también se trae al nuevo.
+    nombres.add("Señales que necesitan atención prioritaria")
     if not limpio or limpio.rstrip(".").lower() in {n.lower() for n in nombres}:
         return SENALES_PRIORITARIAS
     return limpio
@@ -1462,62 +1466,35 @@ def compute_timeline(
 def compute_funnel(
     db: DBSession, school_id: UUID, *, cohort_id: Optional[UUID] = None
 ) -> List[Dict[str, Any]]:
-    solo = del_grupo(cohort_id)
-    total = (
-        db.query(func.count(User.id))
-        .filter(User.school_id == school_id, *solo, User.role == UserRole.STUDENT)
-        .scalar()
-        or 0
-    )
-    started = (
-        db.query(func.count(User.id))
-        .filter(
-            User.school_id == school_id, *solo,
-            User.role == UserRole.STUDENT,
-            User.onboarding_status != OnboardingStatus.NOT_STARTED,
-        )
-        .scalar()
-        or 0
-    )
-    student_ids = [
-        u.id
-        for u in db.query(User.id)
-        .filter(User.school_id == school_id, *solo, User.role == UserRole.STUDENT)
+    """¿Dónde se quedan? · con los MISMOS pasos del avance (`avance_service`).
+
+    QA 2026-12-21 #17 · antes cada etapa se contaba con su propia regla (estado del
+    onboarding, perfil de IA en caché, PDF generado): el reporte decía "4 terminaron
+    el proceso" y "0 armaron su perfil" a la vez, y "21 empezaron" mientras la lista
+    mostraba 9 "Sin empezar". Ahora todo sale del avance de cada estudiante, el mismo
+    que ven la lista, la ficha, el acudiente y el propio estudiante.
+    """
+    from app.services import avance_service
+    from app.services.school_panel_service import DECIDED_MIN_PCT, PROGRESS_MIN_PCT
+
+    estudiantes = (
+        db.query(User)
+        .filter(User.school_id == school_id, *del_grupo(cohort_id), User.role == UserRole.STUDENT)
         .all()
-    ]
-    with_tests = 0
-    with_profile = 0
-    with_report = 0
-    if student_ids:
-        with_tests = (
-            db.query(func.count(func.distinct(VocationalTestResult.user_id)))
-            .filter(VocationalTestResult.user_id.in_(student_ids))
-            .scalar()
-            or 0
-        )
-        with_profile = (
-            db.query(func.count(func.distinct(ConsolidatedProfileCache.user_id)))
-            .filter(
-                ConsolidatedProfileCache.user_id.in_(student_ids),
-                ConsolidatedProfileCache.invalidated_at.is_(None),
-            )
-            .scalar()
-            or 0
-        )
-        with_report = (
-            db.query(func.count(func.distinct(Report.user_id)))
-            .filter(Report.user_id.in_(student_ids))
-            .scalar()
-            or 0
-        )
+    )
+    avances = list(avance_service.avances_de(db, estudiantes).values())
+
+    def hizo(a, *prefijos) -> bool:
+        return any(p.hecho and p.id.startswith(prefijos) for p in a.pasos)
 
     stages = [
-        ("registered", "Registrados", int(total)),
-        ("onboarding_started", "Empezaron su presentación", int(started)),
-        ("tests_completed", "Tests completados", int(with_tests)),
-        ("profile_built", "Perfil consolidado", int(with_profile)),
-        ("decided", "Con reporte final", int(with_report)),
+        ("registered", "Se registraron", len(estudiantes)),
+        ("started", "Empezaron su proceso", sum(a.porcentaje >= PROGRESS_MIN_PCT for a in avances)),
+        ("tests_completed", "Terminaron un test de su etapa", sum(hizo(a, "test:", "primer-test") for a in avances)),
+        ("with_route", "Tienen al menos una ruta", sum(hizo(a, "rutas") for a in avances)),
+        ("completed", "Terminaron el proceso", sum(a.porcentaje >= DECIDED_MIN_PCT for a in avances)),
     ]
+    total = len(estudiantes)
     out: List[Dict[str, Any]] = []
     prev = total or 1
     for key, label, count in stages:
@@ -1526,7 +1503,7 @@ def compute_funnel(
             {
                 "stage_key": key,
                 "stage_label": label,
-                "count": count,
+                "count": int(count),
                 "drop_off_pct": drop,
             }
         )

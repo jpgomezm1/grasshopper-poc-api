@@ -329,6 +329,8 @@ class ParentTimelineResponse(BaseModel):
     onboarding_completed_at: Optional[datetime] = None
     journey_completed_at: Optional[datetime] = None
     milestones: List[ParentTimelineMilestone]
+    # QA #25 · los mismos pasos del avance que ven el colegio y el estudiante.
+    avance_pasos: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 # ============================================================================

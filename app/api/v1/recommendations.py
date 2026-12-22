@@ -136,6 +136,11 @@ def _generating_bundle(user_id) -> RecommendationsBundle:
 # evitar generaciones duplicadas mientras el FE hace polling. El timeout
 # suelta el lock si un worker murió sin limpiar (deploy/restart a mitad).
 _GENERATING: dict[str, float] = {}
+# QA 2026-12-21 #23 · quién pidió ACTUALIZAR su lectura (botón). Mientras corre,
+# `GET /me` dice "generating" en vez de servir la vieja: si no, el estudiante veía
+# lo mismo con el mismo botón y la nueva salía solo al recargar. Las generaciones
+# automáticas (al terminar un test) no entran aquí: ahí la vieja sigue sirviendo.
+_ACTUALIZANDO: dict[str, float] = {}
 _FAILURES: dict[str, str] = {}
 _GENERATION_TIMEOUT_S = 240.0
 
@@ -168,6 +173,7 @@ def _run_generation_bg(user_id_str: str, limit: int, force_refresh: bool) -> Non
         )
     finally:
         _GENERATING.pop(user_id_str, None)
+        _ACTUALIZANDO.pop(user_id_str, None)
         db.close()
 
 
@@ -247,6 +253,8 @@ def _resolve_bundle(
         raise RecommendationFailure(failure)
 
     _GENERATING[uid] = now
+    if force_refresh:
+        _ACTUALIZANDO[uid] = now
     background_tasks.add_task(_run_generation_bg, uid, limit, force_refresh)
     logger.info(
         "recommendations.bg_generation_scheduled",
@@ -312,6 +320,10 @@ def get_me(
     """
     _ensure_student(current_user)
     uid = str(current_user.id)
+
+    pedida = _ACTUALIZANDO.get(uid)
+    if pedida is not None and (time.time() - pedida) < _GENERATION_TIMEOUT_S:
+        return _generating_bundle(current_user.id)
 
     guardado = leer_lectura_guardada(db, current_user, limit)
     if guardado is not None and not guardado[3]:

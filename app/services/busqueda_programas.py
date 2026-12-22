@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.services import academic_level, areas as areas_mod, lugares
 from app.services.revision_de_enlaces import CAIDAS_PARA_CERRADO
+from app.services.texto_visible import duracion_visible, pais_visible
 
 logger = logging.getLogger(__name__)
 
@@ -373,8 +374,9 @@ def _a_resultado(r, codigos_riasec: Sequence[str],
     sim = float(r["sim"] or 0.0)
     return Resultado(
         id=str(r["id"]), nombre=r["nombre"], institucion=r["institucion"],
-        pais=r["pais"], ciudad=r["ciudad"], nivel=r["nivel"], area=r["area"],
-        duracion=r["duracion"], codigo_oficial=r["codigo_oficial"],
+        # QA #46 · país y duración en español ("International", "3 years").
+        pais=pais_visible(r["pais"]) or r["pais"], ciudad=r["ciudad"], nivel=r["nivel"], area=r["area"],
+        duracion=duracion_visible(r["duracion"]), codigo_oficial=r["codigo_oficial"],
         url_fuente=r["url_fuente"],
         program_id=str(r["program_id"]) if r["program_id"] else None,
         confianza=r["confianza"],

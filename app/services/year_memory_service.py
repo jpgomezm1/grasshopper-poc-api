@@ -88,14 +88,18 @@ _CAMPOS_COMPARABLES = (
     "budget",
 )
 
+# QA 2026-12-21 #43 · se usaba la pregunta entera como etiqueta y la lista salía
+# como "…una actividad., ¿Qué actividades disfrutas…?". Ahora nombres cortos, sin
+# persona gramatical: los lee el estudiante ("cambiaste lo que me dijiste sobre…")
+# y también psicología.
 _LABELS_FALLBACK = {
-    "voice_passion": "Lo que le apasiona",
-    "voice_hobbies": "Sus intereses / tiempo libre",
-    "voice_strengths": "Sus fortalezas",
-    "main_goal": "Qué busca resolver",
-    "international_interest": "Si le interesa el exterior",
-    "countries": "Países de interés",
-    "budget": "Presupuesto",
+    "voice_passion": "pasiones",
+    "voice_hobbies": "tiempo libre",
+    "voice_strengths": "fortalezas",
+    "main_goal": "meta",
+    "international_interest": "estudiar afuera",
+    "countries": "países",
+    "budget": "presupuesto",
 }
 
 @dataclass
@@ -233,7 +237,7 @@ def _campos_que_cambiaron(
             continue
         if v_antes != v_ahora:
             hecho = get_hecho(campo)
-            etiqueta = hecho.pregunta_typeform if hecho else _LABELS_FALLBACK.get(campo, campo)
+            etiqueta = _LABELS_FALLBACK.get(campo) or (hecho.pregunta_typeform.rstrip("?.") if hecho else campo)
             cambios.append(etiqueta)
     return cambios
 

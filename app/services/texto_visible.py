@@ -160,3 +160,25 @@ def sin_siglas_de_pais(texto: Optional[str]) -> Optional[str]:
     for patron, reemplazo in _SIGLAS_DE_PAIS:
         texto = patron.sub(reemplazo, texto)
     return texto
+
+# QA 2026-12-21 #46 · la duración del catálogo llega como la escribió la fuente:
+# "1/2-2 years", "3 years". Se dice en español; lo que no se reconoce queda igual.
+_UNIDADES_EN = (
+    (r"\byears?\b", lambda m: "años" if m.group(0).lower().endswith("s") else "año"),
+    (r"\bmonths?\b", lambda m: "meses" if m.group(0).lower().endswith("s") else "mes"),
+    (r"\bweeks?\b", lambda m: "semanas" if m.group(0).lower().endswith("s") else "semana"),
+    (r"\bsemesters?\b", lambda m: "semestres" if m.group(0).lower().endswith("s") else "semestre"),
+)
+
+
+def duracion_visible(texto: Optional[str]) -> Optional[str]:
+    if not texto:
+        return texto
+    t = texto.strip()
+    t = re.sub(r"\b1/2\b", "½", t)
+    t = re.sub(r"(?<=[\d½])\s*-\s*(?=\d)", " a ", t)
+    for patron, cambio in _UNIDADES_EN:
+        t = re.sub(patron, cambio, t, flags=re.IGNORECASE)
+    # "1 años" → "1 año" cuando el número es exactamente uno.
+    t = re.sub(r"(?<![\d½,.])\b1 años\b", "1 año", t)
+    return t

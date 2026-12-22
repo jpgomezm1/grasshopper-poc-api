@@ -58,3 +58,32 @@ def test_lo_que_abre_la_administracion_lo_sigue_viendo(mundo):  # noqa: F811
                 json={"action": "note", "content": "Hablé con el papá"})
     assert r.status_code == 201
     assert "Hablé con el papá" in m.pedir("rectora", "GET", f"/school/me/cases/{caso}/interventions").text
+
+
+def test_la_coordinacion_no_ve_puntajes_de_personalidad_ni_el_diario(mundo):  # noqa: F811
+    """QA #7 · ve que hizo el test de personalidad, sin sus puntajes, y no ve el diario."""
+    from app.db import models as M
+
+    m = mundo
+    s = m.Sesion()
+    uid = m.ids["ana"]
+    ses = M.Session(user_id=uid, current_step="a", answers={}, completed_steps=[])
+    s.add(ses)
+    s.flush()
+    s.add_all([
+        M.JournalEntry(session_id=ses.id, content="Me gusta la biología", entry_type=M.JournalEntryType.INTEREST),
+        M.VocationalTestResult(user_id=uid, test_id="bigfive", answers={}, scores={"N": 60}),
+        M.VocationalTestResult(user_id=uid, test_id="holland", answers={}, scores={"I": 30}),
+    ])
+    s.commit()
+    s.close()
+
+    def tests(quien):
+        r = m.pedir(quien, "GET", f"/school/me/students/{uid}")
+        assert r.status_code == 200, r.text
+        return {t["test_id"]: t["scores"] for t in r.json()["tests"]}, r.json()["journal_entries"]
+
+    hechos, diario = tests("rectora")
+    assert hechos == {"bigfive": {}, "holland": {"I": 30}} and diario == []
+    hechos, diario = tests("psico")
+    assert hechos["bigfive"] == {"N": 60} and diario[0]["content"] == "Me gusta la biología"

@@ -47,6 +47,7 @@ from sqlalchemy.orm import Session as DBSession
 from app.api.v1.auth import get_current_user
 from app.db.database import get_db
 from app.db.models import Program, ProgramaInvestigado, User, UserRole
+from app.services.texto_visible import duracion_visible
 
 _ROLES_CON_ACCESO = frozenset({UserRole.PSYCHOLOGIST, UserRole.SCHOOL_ADMIN, UserRole.SUPER_ADMIN})
 
@@ -184,7 +185,7 @@ def _conteos(q, columna, tope: int = 60) -> List[OpcionDeFiltro]:
 def _item(p: ProgramaInvestigado) -> ProgramaColegio:
     return ProgramaColegio(
         id=str(p.id), nombre=p.nombre, institucion=p.institucion, pais=p.pais,
-        ciudad=p.ciudad, nivel=p.nivel, area=p.area, duracion=p.duracion,
+        ciudad=p.ciudad, nivel=p.nivel, area=p.area, duracion=duracion_visible(p.duracion),
         url_fuente=p.url_fuente, confianza=p.confianza,
     )
 

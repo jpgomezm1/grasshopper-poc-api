@@ -171,14 +171,37 @@ _UNIDADES_EN = (
 )
 
 
+# QA 2026-12-22 · el catálogo trae más inglés que las unidades: "3 or 4 years",
+# "Full time", "37 hours", "120 credits", "5 week blocks". Se traducen las
+# palabras sueltas que aparecen en la columna; lo raro queda como venía.
+_FRASES_EN = (
+    (r"\b(\d+)[\s-]*weeks?\s+blocks?\b", r"bloques de \1 semanas"),
+    (r"\bfull[\s-]*time\b", "tiempo completo"),
+    (r"\bpart[\s-]*time\b", "medio tiempo"),
+    (r"\bscheduled breaks?\b", "de descansos programados"),
+    (r"\bup to\b", "hasta"),
+    (r"\bper\b", "por"),
+    (r"\bor\b", "o"),
+    (r"\band\b", "y"),
+    (r"\bstudy\b", "de estudio"),
+    (r"\bhours?\b", lambda m: "horas" if m.group(0).lower().endswith("s") else "hora"),
+    (r"\bdays?\b", lambda m: "días" if m.group(0).lower().endswith("s") else "día"),
+    (r"\bcredits?\b", lambda m: "créditos" if m.group(0).lower().endswith("s") else "crédito"),
+    (r"\bunits?\b", lambda m: "unidades" if m.group(0).lower().endswith("s") else "unidad"),
+    (r"\bblocks?\b", lambda m: "bloques" if m.group(0).lower().endswith("s") else "bloque"),
+)
+
 def duracion_visible(texto: Optional[str]) -> Optional[str]:
     if not texto:
         return texto
     t = texto.strip()
     t = re.sub(r"\b1/2\b", "½", t)
     t = re.sub(r"(?<=[\d½])\s*-\s*(?=\d)", " a ", t)
+    for patron, cambio in _FRASES_EN:
+        t = re.sub(patron, cambio, t, flags=re.IGNORECASE)
     for patron, cambio in _UNIDADES_EN:
         t = re.sub(patron, cambio, t, flags=re.IGNORECASE)
     # "1 años" → "1 año" cuando el número es exactamente uno.
     t = re.sub(r"(?<![\d½,.])\b1 años\b", "1 año", t)
-    return t
+    # "Full time 3 años" → "Tiempo completo 3 años": la primera letra en mayúscula.
+    return t[:1].upper() + t[1:] if t else t

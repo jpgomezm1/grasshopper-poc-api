@@ -70,6 +70,7 @@ from app.core.rate_limiter import rate_limit
 from app.db.database import get_db
 from app.services import busqueda_programas as bp
 from app.services import fichas as fx
+from app.services.texto_visible import duracion_visible
 
 logger = logging.getLogger(__name__)
 
@@ -586,7 +587,7 @@ def detalle_de_programa(programa_id: str, db: DBSession = Depends(get_db)):
     return DetalleParaAsesora(
         id=str(fila.id), nombre=fila.nombre, institucion=fila.institucion,
         pais=fila.pais, ciudad=fila.ciudad, nivel=fila.nivel, area=fila.area,
-        duracion=fila.duracion, codigo_oficial=fila.codigo_oficial,
+        duracion=duracion_visible(fila.duracion), codigo_oficial=fila.codigo_oficial,
         url_fuente=fila.url_fuente, confianza=fila.confianza,
         glosa=(fila.glosa if (fila.glosa or "") != "(sin glosa)" else None),
         enlace_revisado_en=_fecha(fila.enlace_revisado_en),

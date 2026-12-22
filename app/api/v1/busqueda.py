@@ -35,6 +35,7 @@ from app.services import busqueda_programas as bp
 logger = logging.getLogger(__name__)
 
 from app.api.v1.llave_plan import requiere  # noqa: E402
+from app.services.texto_visible import duracion_visible
 
 # D-3 · Sprint 4 · la llave del plan, para TODO este router: programas y universidades son pago.
 # Ver `app/api/v1/llave_plan.py` y la matriz en `app/data/permisos.py`.
@@ -515,7 +516,7 @@ def detalle_de_programa(
     return ProgramaDetalle(
         id=str(fila.id), nombre=fila.nombre, institucion=fila.institucion,
         pais=fila.pais, ciudad=fila.ciudad, nivel=fila.nivel, area=fila.area,
-        duracion=fila.duracion, codigo_oficial=fila.codigo_oficial,
+        duracion=duracion_visible(fila.duracion), codigo_oficial=fila.codigo_oficial,
         url_fuente=fila.url_fuente, confianza=fila.confianza,
         # La glosa es la frase que explica de qué va el campo en palabras de un
         # chico de 16 · se generó para el vector y sirve igual para leerla.

@@ -87,6 +87,12 @@ dejando la auditoría vacía en silencio (ya pasó).
   contra el backend local es seguro), y `alembic current` en local **no** dice en qué versión
   está producción — eso se pregunta con `heroku releases:output` o contra la base de Heroku.
   Los tests usan SQLite en memoria a propósito, eso no cambia.
+- **Producción corre UNA sola copia de la app (`--workers 1` en el `Procfile`).** Heroku pone
+  `WEB_CONCURRENCY=2` y uvicorn lo obedece: eran dos procesos de ~250 MB cada uno en un plan de
+  512 MB, así que el servidor arrancaba lleno y cualquier pedido grande (el catálogo, 3,6 MB) lo
+  mandaba a swap: Instituciones tardaba 6–14 s (QA #24, medido el 2026-12-22). Además las cachés
+  y candados en memoria (`_ACTUALIZANDO`, `_REPORTS_CACHE`) sólo son coherentes con una copia.
+  No lo subas sin subir antes el plan. `MALLOC_ARENA_MAX=2` también está puesto en Heroku.
 - **PowerShell suele funcionar donde Bash falla** (el clasificador bloquea comandos de forma
   intermitente).
 

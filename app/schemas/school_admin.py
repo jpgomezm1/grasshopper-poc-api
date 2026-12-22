@@ -637,6 +637,8 @@ class CaseResponse(BaseModel):
     updated_at: datetime
     resolved_at: Optional[datetime] = None
     interventions_count: int = 0
+    # QA #2 · True para la administración en los casos que abrió psicología: no ve sus notas.
+    notas_reservadas: bool = False
 
 
 class InterventionCreate(BaseModel):

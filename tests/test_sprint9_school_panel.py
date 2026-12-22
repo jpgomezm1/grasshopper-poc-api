@@ -445,9 +445,17 @@ def test_staff_journal_filter_strips_private_entries(app_with_db):
     psy_token = _login(client, "psy@priv.com", "schoolpass123")
     _assert_filter_for(psy_token)
 
-    # School admin (same school) · same filter applies
+    # School admin (same school) · QA 2026-12-21 #7: ya no ve el diario, ni lo privado
+    # ni lo visible para psicología.
     admin_token = _login(client, "admin@priv.com", "schoolpass123")
-    _assert_filter_for(admin_token)
+    r = client.get(
+        f"/api/v1/school/me/students/{student.id}",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["journal_entries"] == []
+    for phrase in private_marker_phrases:
+        assert phrase not in r.text
 
     # Note · /school/me/students/{id} requires caller bound to a school.
     # Super_admin without school_id cannot reach this endpoint by design

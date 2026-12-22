@@ -618,11 +618,29 @@ def get_student_detail(
         # do not leak existence of cross-school student
         raise HTTPException(status_code=404, detail="Estudiante no encontrado.")
 
-    return school_panel_service.build_student_detail(
+    ficha = school_panel_service.build_student_detail(
         db,
         student,
         read_only_for_caller=_is_psychologist(caller),
     )
+    if caller.role == UserRole.SCHOOL_ADMIN:
+        ficha = _ficha_para_la_coordinacion(ficha)
+    return ficha
+
+
+# QA 2026-12-21 #7 · La coordinación del colegio veía los puntajes de personalidad
+# ("Sensibilidad emocional 60") y el diario del estudiante. Son datos sensibles que no
+# necesita para acompañar el proceso: ve que hizo esos tests, sin sus puntajes, y el
+# diario no. Psicología lo sigue viendo todo.
+_TESTS_DE_PERSONALIDAD = {"bigfive", "big5", "mbti"}
+
+
+def _ficha_para_la_coordinacion(ficha):
+    tests = [
+        t.model_copy(update={"scores": {}}) if t.test_id.lower() in _TESTS_DE_PERSONALIDAD else t
+        for t in ficha.tests
+    ]
+    return ficha.model_copy(update={"tests": tests, "journal_entries": []})
 
 
 # ============================================================================

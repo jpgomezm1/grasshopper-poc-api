@@ -56,6 +56,7 @@ from app.db.models import (
     SchoolLegalSignature,
     SchoolMassMessage,
     StudentAdminNote,
+    StudentCaseFollowup,
     StudentCohortAssignment,
     User,
     UserRole,
@@ -1702,6 +1703,55 @@ def gh_handoff(
 # ============================================================================
 
 
+# QA 2026-12-21 #2 · La administración del colegio leía y escribía las notas de la
+# psicóloga en Casos. Ahora, en los casos que abrió psicología, ve que el caso existe, su
+# estado y quién lo lleva, pero no la descripción, el cierre ni las notas. Los casos que
+# abre la propia coordinación (un cambio de ciudad, por ejemplo) los sigue viendo enteros.
+def _abiertos_por_psicologia(db: DBSession, abridores) -> set:
+    ids = {x for x in abridores if x}
+    if not ids:
+        return set()
+    return {
+        u.id
+        for u in db.query(User.id).filter(
+            User.id.in_(list(ids)), User.role == UserRole.PSYCHOLOGIST
+        )
+    }
+
+
+def _sin_notas_ajenas(db: DBSession, casos: list, user) -> list:
+    if user.role != UserRole.SCHOOL_ADMIN:
+        return casos
+    psicologia = _abiertos_por_psicologia(db, (c["opened_by_user_id"] for c in casos))
+    for c in casos:
+        if c["opened_by_user_id"] in psicologia:
+            c["notas_reservadas"] = True
+            c["description"] = None
+            c["resolution_notes"] = None
+    return casos
+
+
+def _exigir_notas_visibles(db: DBSession, school_id, case_id: UUID, user) -> None:
+    if user.role != UserRole.SCHOOL_ADMIN:
+        return
+    caso = (
+        db.query(StudentCaseFollowup)
+        .filter(
+            StudentCaseFollowup.id == case_id,
+            StudentCaseFollowup.school_id == school_id,
+            # Igual que el servicio: si el estudiante ya no es de aquí, el caso no existe.
+            StudentCaseFollowup.student_user_id.in_(school_admin_service.de_aqui(school_id)),
+        )
+        .first()
+    )
+    if caso is None:
+        raise HTTPException(status_code=404, detail="Caso no encontrado")
+    if _abiertos_por_psicologia(db, [caso.opened_by_user_id]):
+        raise HTTPException(
+            status_code=403, detail="Las notas de este caso solo las ve psicología."
+        )
+
+
 @router.get("/cases", response_model=List[CaseResponse])
 def list_cases(
     status: Optional[str] = Query(None),
@@ -1709,8 +1759,12 @@ def list_cases(
     db: DBSession = Depends(get_db),
 ):
     school, user = bundle
-    return school_admin_service.list_cases(
-        db, school.id, status=status, sin_detalle_clinico=user.role == UserRole.SCHOOL_ADMIN
+    return _sin_notas_ajenas(
+        db,
+        school_admin_service.list_cases(
+            db, school.id, status=status, sin_detalle_clinico=user.role == UserRole.SCHOOL_ADMIN
+        ),
+        user,
     )
 
 
@@ -1735,7 +1789,17 @@ def create_case(
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     log_action(db, user, "school_admin.case_create", entity_type="case", entity_id=str(case.id))
-    return next(c for c in school_admin_service.list_cases(db, school.id, sin_detalle_clinico=user.role == UserRole.SCHOOL_ADMIN) if c["id"] == case.id)
+    return next(
+        c
+        for c in _sin_notas_ajenas(
+            db,
+            school_admin_service.list_cases(
+                db, school.id, sin_detalle_clinico=user.role == UserRole.SCHOOL_ADMIN
+            ),
+            user,
+        )
+        if c["id"] == case.id
+    )
 
 
 @router.patch("/cases/{case_id}", response_model=CaseResponse)
@@ -1754,7 +1818,17 @@ def update_case(
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     log_action(db, user, "school_admin.case_update", entity_type="case", entity_id=str(case.id))
-    return next(c for c in school_admin_service.list_cases(db, school.id, sin_detalle_clinico=user.role == UserRole.SCHOOL_ADMIN) if c["id"] == case.id)
+    return next(
+        c
+        for c in _sin_notas_ajenas(
+            db,
+            school_admin_service.list_cases(
+                db, school.id, sin_detalle_clinico=user.role == UserRole.SCHOOL_ADMIN
+            ),
+            user,
+        )
+        if c["id"] == case.id
+    )
 
 
 @router.get("/cases/{case_id}/interventions", response_model=List[InterventionResponse])
@@ -1763,7 +1837,8 @@ def list_interventions(
     bundle=Depends(_get_school_staff_caller),
     db: DBSession = Depends(get_db),
 ):
-    school, _ = bundle
+    school, user = bundle
+    _exigir_notas_visibles(db, school.id, case_id, user)
     try:
         return school_admin_service.list_interventions(db, school.id, case_id)
     except LookupError as e:
@@ -1781,6 +1856,7 @@ def add_intervention(
     db: DBSession = Depends(get_db),
 ):
     school, user = bundle
+    _exigir_notas_visibles(db, school.id, case_id, user)
     try:
         inter = school_admin_service.add_intervention(
             db,

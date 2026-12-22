@@ -10,7 +10,7 @@ import pytest
 from tests.test_bot_gratuito_b4 import app_db  # noqa: F401
 from tests.test_equipo_roles import _avisos, buzon, mundo  # noqa: F401
 
-PRIORITARIA = "Señales que necesitan atención prioritaria"
+PRIORITARIA = "Señales que necesitan atención"
 
 
 @pytest.fixture(autouse=True)
@@ -335,9 +335,10 @@ def test_los_reportes_por_grupo_y_la_lista_que_cuenta_la_frase(mundo):  # noqa: 
         return {f["stage_key"]: f["count"] for f in d["funnel"]}, sum(map(sum, d["activity_heatmap"])), len(d["cohorts_kpis"])
 
     e, entradas, _ = embudo()
-    assert (e["registered"], e["tests_completed"], e["profile_built"], entradas) == (2, 2, 1, 3)
+    # QA #17 · el embudo sale del avance: ya no cuenta el perfil de IA en caché.
+    assert (e["registered"], e["started"], e["tests_completed"], e["completed"], entradas) == (2, 2, 2, 0, 3)
     e, entradas, n = embudo("?" + g)
-    assert (e["registered"], e["tests_completed"], e["profile_built"], entradas, n) == (1, 1, 0, 2, 1)
+    assert (e["registered"], e["started"], e["tests_completed"], e["completed"], entradas, n) == (1, 1, 1, 0, 2, 1)
 
     lista = m.pedir("rectora", "GET", "/school/me/students?min_tests=1&has_profile=false").json()
     assert [i["name"] for i in lista["items"]] == ["Ana"] and lista["total"] == todo["tests_sin_perfil"]

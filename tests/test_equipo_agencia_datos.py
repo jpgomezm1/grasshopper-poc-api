@@ -227,7 +227,7 @@ def test_el_caso_creado_desde_una_alerta_se_lee(mundo):  # noqa: F811
                     json={"create_case": True, "case_title": "Hablar", "case_type": "otro"})
         assert r.status_code == 200, r.text
         caso = s.query(M.StudentCaseFollowup).order_by(M.StudentCaseFollowup.created_at.desc()).first()
-        assert caso.description == "Se creó desde una alerta de la IA: señales que necesitan atención prioritaria."
+        assert caso.description == "Se creó desde una alerta de la IA: señales que necesitan atención."
     s.refresh(vieja)
     assert vieja.description.endswith("ansiedad_decision")
     s.close()

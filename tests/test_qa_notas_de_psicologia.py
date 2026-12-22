@@ -87,3 +87,65 @@ def test_la_coordinacion_no_ve_puntajes_de_personalidad_ni_el_diario(mundo):  # 
     assert hechos == {"bigfive": {}, "holland": {"I": 30}} and diario == []
     hechos, diario = tests("psico")
     assert hechos["bigfive"] == {"N": 60} and diario[0]["content"] == "Me gusta la biología"
+
+
+def test_donde_se_quedan_cuadra_con_el_tablero(mundo):  # noqa: F811
+    """QA #17 · el embudo y el tablero cuentan con el mismo avance."""
+    from app.db import models as M
+
+    m = mundo
+    s = m.Sesion()
+    s.add(M.VocationalTestResult(user_id=m.ids["ana"], test_id="motivadores", answers={}, scores={"logro": 3}))
+    s.commit()
+    s.close()
+    from app.core.rate_limiter import limiter
+
+    limiter.reset()
+    tablero = m.pedir("rectora", "GET", "/school/me/dashboard?refresh=true").json()
+    embudo = {
+        f["stage_key"]: f["count"]
+        for f in m.pedir("rectora", "GET", "/school/me/dashboard-rich").json()["funnel"]
+    }
+    assert embudo["registered"] == tablero["total_students"]
+    assert embudo["started"] == tablero["total_students"] - tablero["students_no_iniciado"]
+    assert embudo["completed"] == tablero["students_completado"]
+    assert embudo["tests_completed"] == 1
+
+
+def test_las_firmas_cuentan_solo_acudientes_de_hoy(mundo):  # noqa: F811
+    """QA #6 · las firmas de cuentas borradas o de otro colegio no cuentan."""
+    from app.db import models as M
+
+    m = mundo
+    s = m.Sesion()
+    doc = M.SchoolLegalDocument(school_id=m.ids["norte"], type="parental_consent", version="1.0", content="Texto")
+    s.add(doc)
+    s.flush()
+    s.add_all([
+        M.SchoolLegalSignature(document_id=doc.id, signer_user_id=m.ids["mama"]),
+        M.SchoolLegalSignature(document_id=doc.id, signer_user_id=None),
+        M.SchoolLegalSignature(document_id=doc.id, signer_user_id=None),
+    ])
+    s.commit()
+    s.close()
+    r = m.pedir("rectora", "GET", "/school/me/legal-documents")
+    assert r.status_code == 200, r.text
+    assert r.json()[0]["signatures_count"] == 1
+
+
+def test_psicologia_puede_atender_una_alerta(mundo):  # noqa: F811
+    """QA #8 · antes solo la coordinación convertía o archivaba una alerta."""
+    from app.db import models as M
+
+    m = mundo
+    s = m.Sesion()
+    a = M.ClinicalAlert(student_user_id=m.ids["ana"], school_id=m.ids["norte"], severity="medium",
+                        pattern_type="ansiedad", summary="algo")
+    s.add(a)
+    s.commit()
+    aid = str(a.id)
+    s.close()
+    r = m.pedir("psico", "POST", f"/school/me/clinical-alerts/{aid}/ack",
+                json={"create_case": True, "case_type": "emocional", "case_title": "Seguimiento"})
+    assert r.status_code == 200, r.text
+    assert r.json()["case_id"]

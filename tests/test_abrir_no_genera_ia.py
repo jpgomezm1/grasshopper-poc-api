@@ -66,11 +66,13 @@ def env(monkeypatch):
     from app.core.rate_limiter import limiter
     limiter.reset()
     rec_module._GENERATING.clear()
+    rec_module._ACTUALIZANDO.clear()
     rec_module._FAILURES.clear()
     with TestClient(app) as client:
         yield client, SL
     app.dependency_overrides.clear()
     rec_module._GENERATING.clear()
+    rec_module._ACTUALIZANDO.clear()
     rec_module._FAILURES.clear()
 
 
@@ -278,4 +280,21 @@ def test_brief_del_asesor_y_preview_de_outreach_ya_no_son_get(env, llamadas_al_s
 
     assert client.get(f"/api/v1/advisor-leads/{sid}/brief", headers=H).status_code == 405
     assert client.get("/api/v1/outreach/preview", headers=H).status_code == 405
+    assert llamadas_al_sdk == []
+
+
+def test_mientras_se_actualiza_no_devuelve_la_lectura_vieja(env, llamadas_al_sdk):
+    """QA #23 · al pulsar "Actualizar", la vieja volvía a salir hasta recargar."""
+    import time
+
+    client, SL = env
+    H, uid = _estudiante(client, SL, "abrir.actualiza@example.com")
+    _lectura_guardada(SL, uid, mismo_hash=True, hace=timedelta(hours=30))
+    rec_module._GENERATING[str(uid)] = time.time()
+    rec_module._ACTUALIZANDO[str(uid)] = time.time()
+
+    r = client.get("/api/v1/recommendations/me", headers=H)
+
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "generating"
     assert llamadas_al_sdk == []

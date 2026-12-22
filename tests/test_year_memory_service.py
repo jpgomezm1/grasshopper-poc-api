@@ -215,8 +215,9 @@ def test_changed_fields_detecta_solo_lo_que_cambio(db_session):
     comp = get_year_comparison(db_session, u)
 
     from app.data.onboarding_hechos import get_hecho
-    etiqueta_pasion = get_hecho("voice_passion").pregunta_typeform
-    etiqueta_hobbies = get_hecho("voice_hobbies").pregunta_typeform
+    # QA #43 · nombres cortos, no la pregunta entera.
+    etiqueta_pasion = "pasiones"
+    etiqueta_hobbies = "tiempo libre"
 
     assert etiqueta_pasion in comp.changed_fields
     assert etiqueta_hobbies not in comp.changed_fields

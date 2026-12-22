@@ -541,7 +541,7 @@ VOCATIONAL_TESTS = [
         "name": "Test de Motivadores Iniciales",
         "shortName": "Motivadores",
         "description": "Descubre tu combustible emocional: qué te mueve de verdad — el Logro, el Impacto Social, la Autonomía, el Reconocimiento o la Seguridad.",
-        "academicBasis": "Mide el motor emocional del estudiante en 5 motivadores (Logro, Impacto Social, Autonomía, Estatus/Reconocimiento, Seguridad/Estructura), con motivador primario y secundario.",
+        "academicBasis": "Te muestra qué te mueve por dentro entre cinco motivadores (logro, impacto social, autonomía, reconocimiento y seguridad) y cuáles son los dos más fuertes en ti.",
         "estimatedMinutes": 4,
         "questionCount": 5,
         "icon": "flame",

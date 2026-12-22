@@ -259,4 +259,4 @@ def test_tras_pasar_de_anio_el_lector_ya_tiene_memoria(db_session):
     assert len(despues.changed_fields) == 1
     # S5-05 · la etiqueta sale de `pregunta_typeform` de voice_passion, que pasó
     # de "¿qué te apasiona…?" a "¿Qué te gusta hacer o qué te interesa?…".
-    assert "te gusta hacer" in despues.changed_fields[0]
+    assert despues.changed_fields[0] == "pasiones"  # QA #43 · nombre corto

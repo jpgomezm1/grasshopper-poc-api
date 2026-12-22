@@ -208,7 +208,9 @@ def test_al_modelo_se_le_da_la_edad_calculada():
     bloque = conv._bloque_recolectado({"birthdate": 2009})
     esperada = date.today().year - 2009 - 1  # se cumple años el 31 de diciembre
 
-    assert f"{esperada} años" in bloque
+    # QA 2026-12-21 #15 · con solo el año no se sabe si ya cumplió: las dos edades.
+    assert f"{esperada} o {esperada + 1} años" in bloque
+    assert "No le digas una edad exacta" in bloque
     assert "2009" in bloque
 
 
@@ -924,3 +926,14 @@ def test_el_endpoint_le_pasa_los_hechos_al_saludo():
     fuente = inspect.getsource(onboarding_chat.inicio)
     # B-7 · ahora también recibe `desde_bot`; lo que importa es que lleve los hechos.
     assert "primer_mensaje(hechos" in fuente
+
+
+def test_el_profesional_cierra_sin_pegar_linkedin():
+    """QA #13 · sin LinkedIn la conversación de un profesional no terminaba."""
+    from app.data import onboarding_hechos as cat
+
+    base = {h: "x" for h in cat.OBLIGATORIOS}
+    base.update({"life_stage": "working", "career_target_role": "Gerente de producto"})
+    assert cat.listo_para_cerrar(base)
+    sin_meta = {k: v for k, v in base.items() if k != "career_target_role"}
+    assert not cat.listo_para_cerrar(sin_meta)

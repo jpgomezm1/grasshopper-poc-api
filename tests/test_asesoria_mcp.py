@@ -174,7 +174,7 @@ def test_todas_las_rutas_tienen_token_y_limite_de_uso():
     # Las de `/fichas` escriben con otro token · las cubre `test_fichas_verificadas`.
     rutas = [r for r in app.routes if getattr(r, "path", "").startswith("/api/v1/asesoria/")
              and not r.path.startswith("/api/v1/asesoria/fichas/")]
-    assert len(rutas) == 7
+    assert len(rutas) == 8  # + /riasec/areas (diagnóstico de leads, 2026-12-22)
     for r in rutas:
         nombres = [getattr(d.call, "__qualname__", "") for d in r.dependant.dependencies]
         assert "_token_de_servicio" in nombres, r.path

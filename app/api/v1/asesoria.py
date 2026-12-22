@@ -745,3 +745,73 @@ def detalle_de_institucion(
         programas_en_catalogo=sum(por_nivel.values()),
         programas_por_nivel=por_nivel, programas_por_area=por_area, programas=programas,
     )
+
+
+# ---------------------------------------------------------------------------
+# Código de intereses → áreas del catálogo
+# ---------------------------------------------------------------------------
+# Lo pidió la app de leads para su "Diagnóstico de futuro" (2026-12-22): hace un test
+# corto de intereses y necesita saber qué áreas del catálogo buscar. La relación vive
+# aquí (`areas.RIASEC_AREAS`) y no se duplica allá: si mañana se ajusta qué área va con
+# qué letra, el diagnóstico la sigue sin tocar nada.
+#
+# Sin IA ni embeddings: es una tabla y una cuenta, no gasta tokens ni la clave de
+# OpenAI de producción.
+
+class LetraRiasec(BaseModel):
+    letra: str
+    nombre: str
+    verbo: str
+    descripcion: str
+    carreras: List[str]
+
+
+class AreaAfin(BaseModel):
+    area: str
+    afinidad: float
+
+
+class AreasDeRiasec(BaseModel):
+    codigo: str
+    letras: List[LetraRiasec]
+    areas: List[AreaAfin]
+    version: str
+
+
+_VERSION_RIASEC_AREAS = "riasec-areas-v1"
+
+
+@router.get("/riasec/areas", response_model=AreasDeRiasec)
+def areas_de_riasec(
+    codigo: str = Query(..., min_length=1, max_length=3,
+                        description="1 a 3 letras de R, I, A, S, E, C, de la más fuerte a la menos"),
+):
+    """Qué áreas del catálogo le calzan a un código de intereses, la más afín primero.
+
+    `areas` trae los nombres exactos que acepta el filtro `area` de `/asesoria/programas`.
+    La afinidad va de 0 a 1 respecto del área más afín (la primera siempre es 1.0): sirve
+    para ordenar y para cortar, no para mostrarle un puntaje a nadie.
+
+    Las letras pesan igual, sin importar el orden: un código de dos letras significa que
+    interesa el cruce (ver `areas.afinidad`). El orden se respeta en `letras`, que es lo
+    que se le cuenta a la persona.
+    """
+    from app.data.riasec_letras import RIASEC_LETRAS
+    from app.services.areas import afinidad, areas_para_riasec
+
+    letras = (codigo or "").strip().upper()
+    if not letras or any(l not in RIASEC_LETRAS for l in letras) or len(set(letras)) != len(letras):
+        raise HTTPException(
+            status_code=422,
+            detail="El código lleva de 1 a 3 letras distintas entre R, I, A, S, E y C.",
+        )
+
+    codigos = list(letras)
+    areas = areas_para_riasec(codigos)
+    tope = afinidad(areas[0], codigos) if areas else 1.0
+    return AreasDeRiasec(
+        codigo=letras,
+        letras=[LetraRiasec(letra=l, **RIASEC_LETRAS[l]) for l in codigos],
+        areas=[AreaAfin(area=a, afinidad=round(afinidad(a, codigos) / tope, 2)) for a in areas],
+        version=_VERSION_RIASEC_AREAS,
+    )

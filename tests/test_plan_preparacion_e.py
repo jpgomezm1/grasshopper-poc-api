@@ -232,3 +232,9 @@ def test_http_noveno_no_es_de_su_grado(app_db):
     r = _get(app, Sesion, "n9@e.dev", {"life_stage": "high_school_early", "grade": "9"}, "pago")
     assert r.status_code == 402
     assert r.json()["detail"]["motivo"] == "no_es_de_su_grado"
+
+
+def test_el_profesional_no_ve_el_saber_11(db):
+    """QA #12 · el Saber 11 es de fin de colegio."""
+    u = _estudiante(db, "pro@e.dev", {"life_stage": "working", "international_interest": "intl_no"})
+    assert "saber_11" not in _ids(svc.armar(db, u))

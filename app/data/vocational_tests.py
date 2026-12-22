@@ -493,7 +493,7 @@ VOCATIONAL_TESTS = [
             },
             {
                 "id": "vk-3",
-                "text": "Si un profesor te da la libertad de elegir el formato para entregar un proyecto escolar, ¿cuál elegirías sin dudarlo?",
+                "text": "Si te dan libertad total para elegir cómo presentar un proyecto, en el colegio, la universidad o el trabajo, ¿cuál elegirías sin dudarlo?",
                 "type": "forced_choice",
                 "options": [
                     {"value": "V", "label": "Una infografía gigante, un póster visual bien diseñado o un cómic ilustrado."},
@@ -548,7 +548,7 @@ VOCATIONAL_TESTS = [
         "questions": [
             {
                 "id": "mt-1",
-                "text": "Imagina que participas en un proyecto escolar que gana el primer lugar. ¿Qué es lo que más te haría sentir orgulloso?",
+                "text": "Imagina que participas en un proyecto que gana el primer lugar. ¿Qué es lo que más orgullo te daría?",
                 "type": "forced_choice",
                 "options": [
                     {"value": "LOG", "label": "Saber que resolvimos el problema más difícil, ese que ningún otro grupo pudo solucionar."},
@@ -584,7 +584,7 @@ VOCATIONAL_TESTS = [
             },
             {
                 "id": "mt-4",
-                "text": "¿Qué es lo que más te llega a estresar o desmotivar por completo dentro de un salón de clases?",
+                "text": "¿Qué es lo que más te llega a estresar o desmotivar por completo cuando estudias o trabajas?",
                 "type": "forced_choice",
                 "options": [
                     {"value": "LOG", "label": "Que las tareas sean demasiado fáciles y repetitivas, sintiendo que no aprendo nada nuevo ni me desafío."},

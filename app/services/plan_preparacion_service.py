@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from app.data.onboarding_hechos import RUTA_GRADO_10, RUTA_GRADO_11, RUTA_GRADO_12
+from app.data.onboarding_hechos import RUTA_GRADO_10, RUTA_GRADO_11, RUTA_GRADO_12, RUTA_PROFESIONAL
 
 INTL_SI = "intl_yes"
 INTL_QUIZAS = "intl_maybe"
@@ -177,7 +177,9 @@ def armar(db: Any, user: Any) -> Dict[str, Any]:
         ruta="/programas", cta="Ver programas",
         funcion="programas", con_candado=candado("programas"),
     )]
-    if interes != INTL_SI:
+    # QA 2026-12-21 #12 · el Saber 11 es de fin de colegio: a un universitario o
+    # profesional no se le pide prepararlo.
+    if interes != INTL_SI and p.tramo != RUTA_PROFESIONAL:
         despues.append(_paso(
             "saber_11", "Prepárate para el Saber 11",
             detalle=(

@@ -265,7 +265,7 @@ def _recomendacion_sat(user: Any) -> Dict[str, Any]:
             "recommended": False,
             "reasonCode": "grade_unknown",
             "reason": (
-                "Todavía no sabemos en qué grado vas. Cuéntanoslo y te decimos "
+                "Todavía no sabemos en qué etapa estás (colegio, universidad o trabajo). Cuéntanoslo y te decimos "
                 "si esta preparación te sirve ahora o más adelante."
             ),
         }
@@ -363,7 +363,7 @@ def _recomendacion_saber11(user: Any) -> Dict[str, Any]:
         "recommended": False,
         "reasonCode": "grade_unknown" if grado is None else "grade_too_early",
         "reason": (
-            "Todavía no sabemos en qué grado vas. Cuéntanoslo y te decimos si esta "
+            "Todavía no sabemos en qué etapa estás (colegio, universidad o trabajo). Cuéntanoslo y te decimos si esta "
             "práctica te sirve ahora o más adelante."
             if grado is None
             else f"Vas en {grado}° y esta práctica se aprovecha mejor desde 10°."

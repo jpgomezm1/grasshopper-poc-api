@@ -270,7 +270,13 @@ def _bloque_recolectado(
                 hoy = date.today()
                 edad = hoy.year - anio - (0 if (hoy.month, hoy.day) >= (12, 31) else 1)
                 marca = marca_nuevo if k in nuevos else ""
-                lineas.append(f"- Edad → {edad} años (nació en {anio}){marca}")
+                # QA 2026-12-21 #15 · solo se sabe el año: decirle "14 años" a quien ya
+                # cumplió 15 lo hacía corregir, y el modelo movía el año y llegaba a 16.
+                # Se le dan las dos edades posibles y no se le pide escoger.
+                lineas.append(
+                    f"- Edad → {edad} o {edad + 1} años, según si ya cumplió este año (nació en {anio}). "
+                    f"No le digas una edad exacta{marca}"
+                )
                 continue
             except (TypeError, ValueError):
                 pass  # sin año usable se muestra crudo, como cualquier otro

@@ -140,9 +140,12 @@ _POR_ID = {h.id: h for h in HECHOS_ADULTO}
 # Los tres que el análisis de brecha necesita sí o sí. Se entregan como tupla
 # de ids (no como el `OBLIGATORIOS` global) para que quien engancha decida
 # cómo combinarlos — ver docstring del módulo.
+# QA 2026-12-21 #13 · el perfil de LinkedIn y la satisfacción con el trabajo
+# bloqueaban el cierre: un profesional contestó cinco veces, Hopper le pidió pegar
+# LinkedIn y no terminaba, y a un universitario le pedía lo mismo. Se pueden contar
+# en la conversación, y LinkedIn se pega después en la pantalla de la brecha
+# (`career_gap.py`), que es donde se usa. Para cerrar basta saber a qué apunta.
 OBLIGATORIOS_ADULTO_IDS: Tuple[str, ...] = (
-    "career_linkedin_profile_text",
-    "career_job_satisfaction_score",
     "career_target_role",
 )
 
@@ -155,8 +158,8 @@ SOLO_PERFIL_ADULTO: Dict[str, tuple] = {
 # catálogo: qué hay que saber, no cómo preguntarlo literalmente.
 QUE_AVERIGUAR_ADULTO: Dict[str, str] = {
     "career_linkedin_profile_text": "que pegue el texto de su perfil de "
-        "LinkedIn (o lo copie del PDF que exporta LinkedIn) · es la base de "
-        "todo el análisis de brecha, no se puede avanzar sin esto",
+        "LinkedIn (o lo copie del PDF que exporta LinkedIn) · sirve para el "
+        "análisis de brecha, pero es opcional: si no lo tiene a mano, sigue",
     "career_current_role": "cuál es su cargo o rol actual",
     "career_job_satisfaction_score": "qué tan satisfecho está HOY con su "
         "trabajo, en una escala de 1 (nada) a 5 (totalmente)",

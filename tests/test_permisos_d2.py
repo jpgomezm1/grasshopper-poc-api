@@ -160,6 +160,17 @@ def test_el_grado_se_lee_tambien_de_la_columna(db):
     assert svc.permisos(db, u).tramo == "grado_11"
 
 
+def test_con_grado_en_la_columna_y_sin_etapa_el_gratis_tiene_sus_tests(db):
+    """QA 2026-12-21 #9 · sin la etapa de la conversación, el grado de la cuenta
+    bastaba para saber que es de colegio, pero quedaba sin ruta y sin tests gratis."""
+    u = _estudiante(db, "solo-columna@d2.dev", "gratis")
+    u.grade = 11
+    db.commit()
+    p = svc.permisos(db, u)
+    assert p.tramo == "grado_11"
+    assert set(p.tests_gratis) == {"motivadores", "istrong"}
+
+
 def test_quien_no_es_estudiante_no_se_filtra(db):
     from app.db.models import UserRole
 

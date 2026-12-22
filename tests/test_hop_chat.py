@@ -480,3 +480,15 @@ def test_cost_table_has_project_model():
 
     # 1000 in + 1000 out a (0.003, 0.015) → 0.018 USD
     assert estimate_cost_usd("claude-sonnet-4-5", 1000, 1000) == 0.018
+
+
+def test_sin_vip_hopper_no_ofrece_agendar_con_un_asesor(app_with_db, monkeypatch):
+    """QA 2026-12-21 #26 · la sesión 1:1 es VIP: sin ella, Hopper no la ofrece."""
+    app, SessionLocal = app_with_db
+    _, email = _student(SessionLocal)
+    calls = _mock_ai(monkeypatch)
+    client = TestClient(app)
+    r = _chat(client, _login(client, email), {"message": "¿Cuánto cuesta estudiar en Medellín?"})
+    assert r.status_code == 200, r.text
+    assert "NO incluye sesión con un asesor" in calls[0]["system"]
+    assert "{sesion_block}" not in calls[0]["system"]

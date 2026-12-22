@@ -63,6 +63,12 @@ def tramo_de(user: Any) -> Optional[str]:
     hechos = _hechos_del_usuario(user)
     if not hechos.get("grade") and getattr(user, "grade", None):
         hechos["grade"] = str(user.grade)
+    # QA 2026-12-21 #9 · un estudiante con grado de colegio en su cuenta (lo pone el
+    # colegio o la siembra) pero sin la etapa de la conversación inicial quedaba sin
+    # ruta, y sin ruta no hay tests gratis: el plan gratis no podía hacer ninguno. Un
+    # grado de colegio ya dice que está en el colegio.
+    if not hechos.get("life_stage") and getattr(user, "grade", None):
+        hechos["life_stage"] = "high_school"
     return catalogo.ruta(hechos)
 
 

@@ -268,6 +268,24 @@ def _build_oferta_block(db: DBSession, oferta_id: Optional[str]) -> Tuple[str, b
     return "\n".join(lines), True
 
 
+def _build_sesion_block(db: DBSession, user: User) -> str:
+    """QA 2026-12-21 #26 · Hopper mandaba a "agendar con un asesor" en casi todas sus
+    respuestas, y la sesión 1:1 es del plan VIP: a los demás los mandaba a una puerta
+    cerrada. Ahora sabe si la tiene."""
+    from app.services import permisos_service
+
+    try:
+        tiene = permisos_service.permisos(db, user).funciones["sesion_1a1"].permitido
+    except Exception:  # noqa: BLE001 · sin el dato, lo prudente es no ofrecerla
+        tiene = False
+    if tiene:
+        return "Su plan incluye una sesión 1:1 con un asesor: puedes proponerla cuando un humano ayude más que tú."
+    return (
+        "Su plan NO incluye sesión con un asesor: no le propongas agendar una. Si te falta un "
+        "dato, dile qué puede revisar en la plataforma (Programas, sus tests, su perfil)."
+    )
+
+
 # ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
@@ -291,6 +309,7 @@ def run_hop_chat(
     constraints_block = _build_constraints_block(user)
     oferta_block, oferta_used = _build_oferta_block(db, oferta_id)
     journey_block = _build_journey_block(db, user)
+    sesion_block = _build_sesion_block(db, user)
 
     template = load_prompt(PROMPT_NAME)
     system = (
@@ -298,6 +317,7 @@ def run_hop_chat(
         .replace("{constraints_block}", constraints_block)
         .replace("{oferta_block}", oferta_block)
         .replace("{journey_block}", journey_block)
+        .replace("{sesion_block}", sesion_block)
     )
 
     # Cap server-side ANTES de armar messages (últimos N turnos).
